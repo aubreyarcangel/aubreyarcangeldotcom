@@ -16,7 +16,7 @@ import { RecycleFull } from '@react95/icons/RecycleFull'
 import { Shell3210 } from '@react95/icons/Shell3210'
 import { Sysmon1000 } from '@react95/icons/Sysmon1000'
 import { WindowsExplorer } from '@react95/icons/WindowsExplorer'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { MouseEvent } from 'react'
 import { EvalsweeperIcon } from './apps/EvalsweeperIcon.tsx'
 import {
@@ -41,6 +41,7 @@ import {
   aboutMeAction,
   agentsMdAction,
   isUnlocked,
+  subscribeUnlocked,
   systemPromptAction,
   unlockSystemPrompt,
 } from './fs.ts'
@@ -140,7 +141,7 @@ const keepMenuOpen = (e: MouseEvent<HTMLElement>) => {
 function Desktop() {
   const { open } = useWindows()
   const [selected, setSelected] = useState<string>()
-  const [unlocked, setUnlocked] = useState(isUnlocked)
+  const unlocked = useSyncExternalStore(subscribeUnlocked, isUnlocked)
   const { screen } = usePower()
   const menu = useDesktopMenu()
   const [blink, setBlink] = useState(false)
@@ -183,7 +184,6 @@ function Desktop() {
     : DESKTOP_ICONS
   const reveal = useCallback(() => {
     unlockSystemPrompt()
-    setUnlocked(true)
     runAction(systemPromptAction, open)
   }, [open])
 

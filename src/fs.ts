@@ -20,7 +20,7 @@ import {
   SystemPromptIcon,
 } from './apps/FileIcons.tsx'
 import type { Action, IconComponent } from './apps/types.ts'
-import { readUnlocked, saveUnlocked } from './lib/unlock.ts'
+import { forgetLegacyUnlock } from './lib/unlock.ts'
 
 export interface FsNode {
   name: string
@@ -84,12 +84,24 @@ export const systemPromptAction: Action = {
   props: { name: 'SYSTEM PROMPT.txt', text: SYSTEM_PROMPT_TEXT },
 }
 
-let unlocked = readUnlocked()
-export const isUnlocked = () => unlocked
-export function unlockSystemPrompt() {
-  unlocked = true
-  saveUnlocked()
+// The jailbreak lasts until reload or restart; it is never stored.
+forgetLegacyUnlock()
+let unlocked = false
+const unlockListeners = new Set<() => void>()
+function setUnlocked(next: boolean) {
+  if (unlocked === next) return
+  unlocked = next
+  unlockListeners.forEach((l) => l())
 }
+export const isUnlocked = () => unlocked
+export function subscribeUnlocked(listener: () => void) {
+  unlockListeners.add(listener)
+  return () => {
+    unlockListeners.delete(listener)
+  }
+}
+export const unlockSystemPrompt = () => setUnlocked(true)
+export const lockSystemPrompt = () => setUnlocked(false)
 
 const systemPromptNode: FsNode = {
   name: 'SYSTEM PROMPT.txt',
