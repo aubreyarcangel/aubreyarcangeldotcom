@@ -1,6 +1,6 @@
 {
   "bugs": {
-    "url": "https://github.com/LRNZ09/lrnz09.github.io/issues"
+    "url": "https://github.com/aubreyarcangel/aubreyarcangeldotcom/issues"
   },
   "description": "Just my personal website",
   "private": true,
@@ -39,10 +39,10 @@
     "webp-loader": "^0.6.0"
   },
   "license": "MIT",
-  "name": "lrnz09.github.io",
+  "name": "aubreyarcangeldotcom",
   "repository": {
     "type": "git",
-    "url": "https://github.com/LRNZ09/lrnz09.github.io"
+    "url": "https://github.com/aubreyarcangel/aubreyarcangeldotcom"
   },
   "scripts": {
     "build": "next build && next export",

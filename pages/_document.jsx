@@ -32,18 +32,6 @@ export default class extends Document {
   render() {
     return (
       <Html lang='en'>
-        <script async src="https://www.googletagmanager.com/gtag/js?id=UA-112005485-1" />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              window.dataLayer = window.dataLayer || [];
-              function gtag(){dataLayer.push(arguments);}
-              gtag('js', new Date());
-              gtag('config', 'UA-112005485-1');
-              `,
-          }}
-        />
-
         <Head />
         <body>
           <Main />

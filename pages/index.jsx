@@ -5,8 +5,6 @@ import IconBox from '../components/icon-box'
 import IconText from '../components/icon-text'
 import Page from '../components/page'
 
-const MODAL_DEFAULT_POSITION = { x: 56, y: 56 }
-
 const SOCIAL_ANCHORS_LIST = [
   {
     icon: 'mailnews_20',
@@ -33,19 +31,31 @@ const Home = () => {
 
   return (
     <Page>
-      <a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ">
-      <IconBox>
-        <Icon name='explorer_100' />
-        <IconText>Aubrey's<br />Computer</IconText>
+      <a href='https://www.youtube.com/watch?v=dQw4w9WgXcQ'>
+        <IconBox>
+          <Icon name='explorer_100' />
+          <IconText>
+            Aubrey's
+            <br />
+            Computer
+          </IconText>
         </IconBox>
       </a>
       <IconBox>
         <Icon name='recycle_full' />
-        <IconText>Recycle<br />Bin</IconText>
+        <IconText>
+          Recycle
+          <br />
+          Bin
+        </IconText>
       </IconBox>
       <IconBox>
         <Icon name='ie' />
-        <IconText>Internet<br />Explorer</IconText>
+        <IconText>
+          Internet
+          <br />
+          Explorer
+        </IconText>
       </IconBox>
       <IconBox>
         <Icon name='freecell_1' />
@@ -55,23 +65,24 @@ const Home = () => {
       {showAboutModal && (
         <Modal
           closeModal={handleCloseAboutModal}
-          defaultPosition={{x: 50, y: 50}}
-          width="350"
-          height="200"
+          defaultPosition={{ x: 50, y: 50 }}
+          height='200'
           icon='info_bubble'
           title='About me'
           width={350}
-          buttons={[{ value: 'Ok', onClick: handleCloseAboutModal}]}
+          buttons={[{ value: 'Ok', onClick: handleCloseAboutModal }]}
         >
           <p>
-            Hi, I'm Aubrey Arcangel.<br /> <br />I'm a NYC-area based software engineer specializing in
-            <br /> 
+            Hi, I'm Aubrey Arcangel.
+            <br /> <br />
+            I'm a NYC-area based software engineer specializing in
+            <br />
             JavaScript technologies, frameworks, and libraries.
           </p>
         </Modal>
       )}
-            
-        {/* <Modal
+
+      {/* <Modal
           closeModal={handleCloseAboutModal}
           defaultPosition={{ x: -100, y: 50 }}
           height={100}
@@ -94,8 +105,6 @@ const Home = () => {
             JavaScript technologies, frameworks, and libraries.
           </p>
         </Modal> */}
-      
-      
 
       <TaskBar
         list={
@@ -117,14 +126,6 @@ const Home = () => {
                 ))}
               </List>
             </List.Item>
-            {/* <List.Item
-              as='a'
-              href='mailto: aarcangel at gmail dot com'
-              icon='mail'
-              target='_blank'
-            >
-              Contact me
-            </List.Item> */}
 
             <List.Divider />
 
