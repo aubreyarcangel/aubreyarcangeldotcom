@@ -1,0 +1,427 @@
+/*
+ * Internet Explorer chrome and the pages it draws itself. The chrome follows
+ * the display scheme through the library's --r95-* variables; archived
+ * pages always sit on white, as they expect.
+ */
+.ie {
+  --ie-face: var(--r95-color-material, #c3c7cb);
+  --ie-text: var(--r95-color-materialText, #000);
+  --ie-light: var(--r95-color-borderLightest, #fff);
+  --ie-dark: var(--r95-color-borderDark, #868a8e);
+  --ie-darkest: var(--r95-color-borderDarkest, #000);
+  --ie-raised: inset -1px -1px var(--ie-darkest), inset 1px 1px var(--ie-light),
+    inset -2px -2px var(--ie-dark);
+  --ie-sunken: inset 1px 1px var(--ie-dark), inset -1px -1px var(--ie-light);
+
+  gap: 3px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+/* ---- Menu bar ---- */
+
+.ie-menubar {
+  display: flex;
+  margin-top: -2px;
+}
+
+.ie-menu {
+  position: relative;
+}
+
+.ie-menu-btn,
+.ie-menu-list button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+
+.ie-menu-btn {
+  padding: 2px 8px;
+}
+
+.ie-menu-btn[aria-expanded='true'],
+.ie-menu-btn:hover {
+  box-shadow: var(--ie-sunken);
+}
+
+.ie-menu-btn:focus-visible,
+.ie-menu-list button:focus-visible {
+  outline: 1px dotted currentColor;
+  outline-offset: -3px;
+}
+
+.ie-menu-list,
+.ie-menu-sub {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ie-menu-list {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  left: 0;
+  min-width: 190px;
+  max-width: calc(100vw - 16px);
+  max-height: min(70vh, 460px);
+  padding: 2px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--ie-face);
+  color: var(--ie-text);
+  box-shadow: var(--ie-raised);
+}
+
+.ie-menu-list button {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 3px 12px 3px 18px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.ie-menu-list button:hover,
+.ie-menu-list button:focus-visible {
+  background: var(--hl-bg, #000080);
+  color: var(--hl-fg, #fff);
+}
+
+.ie-menu-group {
+  padding: 3px 8px 1px;
+  color: var(--r95-color-materialTextDisabled, #808080);
+}
+
+.ie-sep {
+  height: 0;
+  margin: 3px 1px;
+  border-top: 1px solid var(--ie-dark);
+  border-bottom: 1px solid var(--ie-light);
+}
+
+/* ---- Toolbar and address bar ---- */
+
+.ie-toolbar,
+.ie-address {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 2px;
+}
+
+.ie-toolbar {
+  flex-wrap: wrap;
+}
+
+.ie-btn {
+  min-width: 0;
+  padding: 3px 9px;
+  border: 0;
+  background: var(--ie-face);
+  color: var(--ie-text);
+  box-shadow: var(--ie-raised);
+  font: inherit;
+  cursor: default;
+}
+
+.ie-btn:active:not(:disabled) {
+  box-shadow: var(--ie-sunken);
+  padding: 4px 8px 2px 10px;
+}
+
+.ie-btn:focus-visible {
+  outline: 1px dotted currentColor;
+  outline-offset: -4px;
+}
+
+.ie-btn:disabled {
+  color: var(--r95-color-materialTextDisabled, #808080);
+  text-shadow: 1px 1px var(--r95-color-materialTextDisabledShadow, #fff);
+}
+
+.ie-address label {
+  padding: 0 4px 0 2px;
+}
+
+.ie-address input {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 22px;
+  padding: 2px 4px;
+  border: 0;
+  background: var(--r95-color-inputBackground, #fff);
+  color: var(--ie-text);
+  box-shadow: var(--r95-shadow-in);
+  font: inherit;
+  font-size: 12px;
+}
+
+.ie-address input:focus-visible {
+  outline: 1px dotted currentColor;
+  outline-offset: 1px;
+}
+
+/* ---- Page area ---- */
+
+.ie-view {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.ie-frame {
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: #fff;
+}
+
+.ie-note {
+  margin: 0;
+  padding: 3px 6px;
+  background: #ffffe1;
+  color: #000;
+  border-bottom: 1px solid #808080;
+}
+
+/* ---- Pages IE draws itself: errors and special addresses ---- */
+
+.ie-doc {
+  --doc-bg: #fff;
+  --doc-text: #000;
+  --doc-muted: #555;
+  --doc-link: #00e;
+  --doc-rule: #c0c0c0;
+
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 18px 22px 24px;
+  background: var(--doc-bg);
+  color: var(--doc-text);
+  font-family: Verdana, Tahoma, 'Segoe UI', sans-serif;
+  font-size: 12px;
+  line-height: 1.5;
+  user-select: text;
+}
+
+.ie-doc > * {
+  max-width: 36em;
+}
+
+.ie-doc-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ie-doc-head h1 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+/* A plain drawn badge: navy disc, white serif mark. */
+.ie-doc-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #000080;
+  box-shadow: inset -2px -2px #00004a, 1px 1px #808080;
+  color: #fff;
+  font: bold 19px/1 Georgia, 'Times New Roman', serif;
+}
+
+.ie-doc hr {
+  height: 0;
+  margin: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--doc-rule);
+}
+
+.ie-doc p {
+  margin: 0 0 10px;
+}
+
+.ie-doc ul {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+
+.ie-doc li {
+  margin: 3px 0;
+}
+
+.ie-doc-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--doc-link);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.ie-doc-link:focus-visible {
+  outline: 1px dotted currentColor;
+  outline-offset: 1px;
+}
+
+.ie-doc-foot {
+  color: var(--doc-muted);
+  font-size: 11px;
+}
+
+/* ---- Home page links ---- */
+
+.geo-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.geo-link:hover {
+  color: #fff;
+}
+
+.geo-link:focus-visible {
+  outline: 2px dotted #fff;
+  outline-offset: 1px;
+}
+
+/* ---- Status bar ---- */
+
+.ie-status {
+  min-width: 0;
+}
+
+.ie-status > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.ie-status-main {
+  overflow: hidden;
+}
+
+.ie-status .ie-status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The base rule outlines every status span; these sit inside a panel. */
+.statusbar.ie-status span span {
+  padding: 0;
+  box-shadow: none;
+}
+
+.ie-short {
+  display: none;
+}
+
+/* Win95-style progress: navy blocks marching across a sunken well. */
+.ie-progress {
+  flex: none;
+  width: 60px;
+  height: 10px;
+  margin-left: auto;
+  background-color: var(--r95-color-inputBackground, #fff);
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--r95-color-progress, #000080) 0 6px,
+    transparent 6px 8px
+  );
+  background-repeat: no-repeat;
+  background-size: 24px 100%;
+  animation: ie-progress 1.2s steps(5) infinite;
+}
+
+@keyframes ie-progress {
+  from {
+    background-position: -24px 0;
+  }
+  to {
+    background-position: 60px 0;
+  }
+}
+
+/* ---- High Contrast ---- */
+
+html[data-scheme='high-contrast'] .ie-doc {
+  --doc-bg: #000;
+  --doc-text: #fff;
+  --doc-muted: #c8c8c8;
+  --doc-link: #ff0;
+  --doc-rule: #fff;
+}
+
+html[data-scheme='high-contrast'] .ie-doc-icon {
+  background: #000;
+  box-shadow: inset 0 0 0 2px #fff;
+}
+
+html[data-scheme='high-contrast'] .ie-note {
+  background: #000;
+  color: #fff;
+  border-bottom-color: #fff;
+}
+
+/* ---- Phones ---- */
+
+@media (max-width: 599px) {
+  .ie-menu-btn {
+    padding: 6px 10px;
+    font-size: 14px;
+  }
+
+  .ie-menu-list button {
+    padding-block: 8px;
+    font-size: 14px;
+  }
+
+  .ie-btn {
+    padding: 6px 7px;
+  }
+
+  .ie-btn:active:not(:disabled) {
+    padding: 7px 6px 5px 8px;
+  }
+
+  .ie-address input {
+    height: 30px;
+    /* 16px stops iOS zooming into the field. */
+    font-size: 16px;
+  }
+
+  .ie-status .ie-status-zone,
+  .ie-status .ie-long {
+    display: none;
+  }
+
+  .ie-status .ie-short {
+    display: inline;
+  }
+
+  .ie-doc {
+    padding: 14px 14px 20px;
+  }
+}
