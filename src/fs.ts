@@ -3,7 +3,6 @@ import { Computer2 } from '@react95/icons/Computer2'
 import { Controls3000 } from '@react95/icons/Controls3000'
 import { Desk100 } from '@react95/icons/Desk100'
 import { FileSettings } from '@react95/icons/FileSettings'
-import { FileText } from '@react95/icons/FileText'
 import { Folder } from '@react95/icons/Folder'
 import { HhctrlIcondisk350 } from '@react95/icons/HhctrlIcondisk350'
 import { MediaCd } from '@react95/icons/MediaCd'
@@ -15,6 +14,11 @@ import { ReaderShared } from '@react95/icons/ReaderShared'
 import { Shell3210 } from '@react95/icons/Shell3210'
 import { Sysmon1000 } from '@react95/icons/Sysmon1000'
 import { EvalsweeperIcon } from './apps/EvalsweeperIcon.tsx'
+import {
+  AboutMeIcon,
+  AgentsMdIcon,
+  SystemPromptIcon,
+} from './apps/FileIcons.tsx'
 import type { Action, IconComponent } from './apps/types.ts'
 import { readUnlocked, saveUnlocked } from './lib/unlock.ts'
 
@@ -89,7 +93,7 @@ export function unlockSystemPrompt() {
 
 const systemPromptNode: FsNode = {
   name: 'SYSTEM PROMPT.txt',
-  icon: FileText,
+  icon: SystemPromptIcon,
   type: 'Text Document',
   size: '1 KB',
   open: systemPromptAction,
@@ -100,14 +104,14 @@ const error = (message: string): Action => ({ type: 'error', message })
 const cDriveFiles: FsNode[] = [
   {
     name: 'About Me.txt',
-    icon: FileText,
+    icon: AboutMeIcon,
     type: 'Text Document',
     size: '1 KB',
     open: aboutMeAction,
   },
   {
     name: 'AGENTS.md',
-    icon: FileText,
+    icon: AgentsMdIcon,
     type: 'Markdown File',
     size: '1 KB',
     open: agentsMdAction,

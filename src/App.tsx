@@ -1,7 +1,6 @@
 import { List, TaskBar } from '@react95/core'
 import { CdMusic } from '@react95/icons/CdMusic'
 import { Computer } from '@react95/icons/Computer'
-import { FileText } from '@react95/icons/FileText'
 import { FolderOpen } from '@react95/icons/FolderOpen'
 import { Globe } from '@react95/icons/Globe'
 import { Freecell1 } from '@react95/icons/Freecell1'
@@ -20,6 +19,11 @@ import { WindowsExplorer } from '@react95/icons/WindowsExplorer'
 import { useCallback, useEffect, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { EvalsweeperIcon } from './apps/EvalsweeperIcon.tsx'
+import {
+  AboutMeIcon,
+  AgentsMdIcon,
+  SystemPromptIcon,
+} from './apps/FileIcons.tsx'
 import { runAction } from './actions.ts'
 import type { Action, IconComponent } from './apps/types.ts'
 import { IconButton, IconLink } from './components/IconButton.tsx'
@@ -116,8 +120,8 @@ const DESKTOP_ICONS: DesktopIcon[] =
       action: { type: 'error', message: 'FreeCell requires 12 GB of VRAM.' },
     },
     { label: 'Evalsweeper', icon: EvalsweeperIcon, action: evalsweeperAction },
-    { label: 'About Me.txt', icon: FileText, action: aboutMeAction },
-    { label: 'AGENTS.md', icon: FileText, action: agentsMdAction },
+    { label: 'About Me.txt', icon: AboutMeIcon, action: aboutMeAction },
+    { label: 'AGENTS.md', icon: AgentsMdIcon, action: agentsMdAction },
   ]
 
 /**
@@ -172,7 +176,7 @@ function Desktop() {
         ...DESKTOP_ICONS,
         {
           label: 'SYSTEM PROMPT.txt',
-          icon: FileText,
+          icon: SystemPromptIcon,
           action: systemPromptAction,
         },
       ]

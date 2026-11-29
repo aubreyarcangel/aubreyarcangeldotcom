@@ -23,6 +23,7 @@ import { ErrorDialog } from './ErrorDialog.tsx'
 import { Evalsweeper } from './Evalsweeper.tsx'
 import { EvalsweeperIcon } from './EvalsweeperIcon.tsx'
 import { Explorer } from './Explorer.tsx'
+import { notepadIconFor } from './FileIcons.tsx'
 import { InternetExplorer } from './InternetExplorer.tsx'
 import { MediaPlayer } from './MediaPlayer.tsx'
 import { Notepad as NotepadApp } from './Notepad.tsx'
@@ -45,6 +46,8 @@ export interface AppDef<K extends AppId> {
   id: K
   title: (props: AppPropsMap[K]) => string
   icon: IconComponent
+  /** Per-window title-bar/taskbar icon; falls back to `icon`. */
+  windowIcon?: (props: AppPropsMap[K]) => IconComponent
   component: ComponentType<AppComponentProps<AppPropsMap[K]>>
   /** Initial size in px. Omit height to size to content (dialogs). */
   size: { width: number; height?: number }
@@ -87,6 +90,7 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     id: 'notepad',
     title: ({ name }) => `${name} - Notepad`,
     icon: Notepad,
+    windowIcon: ({ name }) => notepadIconFor(name),
     component: NotepadApp,
     size: { width: 440, height: 280 },
     minSize: { width: 260, height: 160 },
