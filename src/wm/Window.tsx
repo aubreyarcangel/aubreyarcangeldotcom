@@ -1,9 +1,17 @@
 import { Modal, ModalEvents, TitleBar, useModal } from '@react95/core'
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { getApp } from '../apps/registry.tsx'
 import type { WindowState } from '../apps/types.ts'
+import { ControlMenu } from './ControlMenu.tsx'
 import { useWindows } from './context.ts'
+import {
+  NARROW_QUERY,
+  TASKBAR_H,
+  clampShift,
+  openingPosition,
+} from './placement.ts'
+import type { Point } from './placement.ts'
 
 const focusWindow = (el: HTMLElement | null) => {
   if (!el || el.contains(document.activeElement)) return
@@ -14,9 +22,19 @@ const focusWindow = (el: HTMLElement | null) => {
 /** Chrome around an app: title bar, menu, size, position, keyboard. */
 export function Window({ win }: { win: WindowState }) {
   const { close, update } = useWindows()
-  const { subscribe } = useModal()
+  const { subscribe, minimize, focus } = useModal()
   const def = getApp(win.appId)
   const ref = useRef<HTMLDivElement>(null)
+  const [narrow, setNarrow] = useState(() => matchMedia(NARROW_QUERY).matches)
+  const [pos, setPos] = useState<Point>(() =>
+    openingPosition(
+      def.size,
+      win.slot,
+      def.dialog,
+      matchMedia(NARROW_QUERY).matches,
+    ),
+  )
+  const [epoch, setEpoch] = useState(0)
   const closeSelf = useCallback(() => close(win.id), [close, win.id])
   const updateSelf = useCallback(
     (patch: Parameters<typeof update>[1]) => update(win.id, patch),
@@ -40,6 +58,44 @@ export function Window({ win }: { win: WindowState }) {
     })
   }, [subscribe, win.id])
 
+  // Keep the window on screen when the viewport changes (rotation, resize,
+  // iOS toolbars). neodrag keeps its own offset and ignores `position` while
+  // dragging, so a correction means remounting the Modal at a new
+  // defaultPosition (`epoch` is its key). Phones are pinned by CSS; we only
+  // zero the inline translate there.
+  useEffect(() => {
+    if (def.ghost || def.bare) return
+    const mq = matchMedia(NARROW_QUERY)
+    let wasNarrow = mq.matches
+    const currentOffset = (el: HTMLElement): Point => {
+      const [x = '0', y = '0'] = getComputedStyle(el).translate.split(' ')
+      return { x: parseFloat(x) || 0, y: parseFloat(y) || 0 }
+    }
+    const onResize = () => {
+      setNarrow(mq.matches)
+      const el = ref.current
+      if (!el) return
+      if (mq.matches) {
+        if (!def.dialog) el.style.translate = '0px 0px'
+        wasNarrow = true
+        return
+      }
+      const here = wasNarrow ? { x: 0, y: 0 } : currentOffset(el)
+      const shift = wasNarrow ? { x: 0, y: 0 } : clampShift(el.getBoundingClientRect())
+      if (wasNarrow || shift.x || shift.y) {
+        setPos({ x: here.x + shift.x, y: here.y + shift.y })
+        setEpoch((n) => n + 1)
+      }
+      wasNarrow = false
+    }
+    window.addEventListener('resize', onResize)
+    window.addEventListener('orientationchange', onResize)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('orientationchange', onResize)
+    }
+  }, [def.ghost, def.bare, def.dialog])
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented) return
     if (e.key === 'Escape') {
@@ -55,15 +111,6 @@ export function Window({ win }: { win: WindowState }) {
   }
 
   const { width, height } = def.size
-  const vw = window.innerWidth
-  const vh = window.innerHeight
-  const x = def.dialog
-    ? Math.max(4, (vw - Math.min(width, vw - 8)) / 2)
-    : 100 + win.slot * 26
-  // Modal is `position: fixed; top: 50px`, so subtract that.
-  const y = def.dialog
-    ? Math.max(0, (vh - 28 - (height ?? 160)) / 2 - 50)
-    : win.slot * 26
   const Icon = def.icon
   const App = def.component
   const app = (
@@ -78,6 +125,7 @@ export function Window({ win }: { win: WindowState }) {
 
   return (
     <Modal
+      key={epoch}
       id={win.id}
       ref={ref}
       className={`win${def.dialog ? ' win--dialog' : ''}${def.ghost ? ' win--ghost' : ''}`}
@@ -86,7 +134,13 @@ export function Window({ win }: { win: WindowState }) {
       icon={<Icon variant='32x32_4' />}
       title={def.title(win.props)}
       hasWindowButton={def.taskbar !== false}
-      dragOptions={{ defaultPosition: { x, y } }}
+      dragOptions={{
+        // Phones pin to the origin and can't drag; elsewhere dragging stays
+        // inside the viewport, above the taskbar.
+        defaultPosition: narrow && !def.dialog ? { x: 0, y: 0 } : pos,
+        disabled: narrow && !def.dialog,
+        bounds: { left: 0, top: 0, right: 0, bottom: TASKBAR_H },
+      }}
       menu={def.menu?.({ close: closeSelf })}
       style={{ width, height }}
       titleBarOptions={
@@ -98,6 +152,16 @@ export function Window({ win }: { win: WindowState }) {
             ]
       }
     >
+      {!def.ghost && (
+        <ControlMenu
+          canMinimize={!def.dialog}
+          onMinimize={() => {
+            minimize(win.id)
+            focus('no-id')
+          }}
+          onClose={closeSelf}
+        />
+      )}
       <div className='win-body'>{app}</div>
     </Modal>
   )
