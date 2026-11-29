@@ -1,4 +1,6 @@
 .es {
+  /* Dark text on the grey panel in every display scheme. */
+  color: #000;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -181,6 +183,7 @@
   text-decoration: line-through;
 }
 .es-status {
+  color: #000;
   box-sizing: border-box;
   width: 100%;
   margin: 0;
@@ -194,7 +197,7 @@
 .es-best {
   margin: 0;
   font-size: 11px;
-  color: #404040;
+  color: #303030;
 }
 @keyframes es-shake {
   25% {

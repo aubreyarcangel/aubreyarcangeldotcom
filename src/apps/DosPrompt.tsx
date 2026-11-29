@@ -394,6 +394,17 @@ export function DosPrompt({ close, fullscreen, onExit }: Props) {
     try {
       await run(cmd)
     } finally {
+      // Exactly one blank line after every command's output, as DOS does
+      // (outputs differ in whether they end with one). Not after CLS or an
+      // empty line.
+      if (alive.current && cmd.trim()) {
+        setLines((l) => {
+          if (l.length === 0) return l
+          const t = [...l]
+          while (t.length && t[t.length - 1] === '') t.pop()
+          return [...t, '']
+        })
+      }
       if (alive.current) {
         setBusy(false)
         requestAnimationFrame(() => inputRef.current?.focus())

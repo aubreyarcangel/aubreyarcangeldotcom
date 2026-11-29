@@ -15,6 +15,10 @@
 
 html[data-wp='clouds'],
 .mon-screen[data-wp='clouds'] {
+  /* Light wallpaper: white labels need a dark edge; the pi turns dark. */
+  --wp-dark: 0;
+  --label-shadow: 1px 1px 1px #0a2a55, -1px -1px 1px #0a2a55;
+  --pi-fg: rgba(10, 40, 90, 0.2);
   --wp-color: #4f95d8;
   --wp-size: auto;
   --wp-image:
@@ -34,6 +38,7 @@ html[data-wp='clouds'],
 
 html[data-wp='loss-curve'],
 .mon-screen[data-wp='loss-curve'] {
+  --wp-dark: 1;
   --wp-color: #0d1b2a;
   --wp-size: 100% 100%;
   --wp-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300' preserveAspectRatio='none'%3E%3Crect width='400' height='300' fill='%230d1b2a'/%3E%3Cg stroke='%231f3a58' stroke-width='1' vector-effect='non-scaling-stroke'%3E%3Cpath d='M0 50H400M0 100H400M0 150H400M0 200H400M0 250H400M50 0V300M100 0V300M150 0V300M200 0V300M250 0V300M300 0V300M350 0V300' vector-effect='non-scaling-stroke'/%3E%3C/g%3E%3Cpath d='M0 40C25 150 60 215 120 238S250 258 400 262' fill='none' stroke='%235ec8ff' stroke-width='2' stroke-dasharray='6 5' vector-effect='non-scaling-stroke'/%3E%3Cpath d='M0 28C30 130 70 200 130 228S260 246 400 250' fill='none' stroke='%23ffb454' stroke-width='3' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
@@ -41,6 +46,7 @@ html[data-wp='loss-curve'],
 
 html[data-wp='latent-space'],
 .mon-screen[data-wp='latent-space'] {
+  --wp-dark: 1;
   --wp-color: #080a24;
   --wp-size: auto, 170px 170px;
   --wp-image:
@@ -50,6 +56,7 @@ html[data-wp='latent-space'],
 
 html[data-wp='gradient-descent'],
 .mon-screen[data-wp='gradient-descent'] {
+  --wp-dark: 1;
   --wp-color: #10132f;
   --wp-size: cover;
   --wp-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300' preserveAspectRatio='xMidYMid slice'%3E%3Crect width='400' height='300' fill='%2310132f'/%3E%3Cg transform='rotate(-25 270 170)' fill='none' stroke='%237aa2ff' stroke-width='1.5'%3E%3Cellipse cx='270' cy='170' rx='22' ry='12' opacity='.9'/%3E%3Cellipse cx='270' cy='170' rx='44' ry='24' opacity='.8'/%3E%3Cellipse cx='270' cy='170' rx='68' ry='37' opacity='.7'/%3E%3Cellipse cx='270' cy='170' rx='95' ry='51' opacity='.6'/%3E%3Cellipse cx='270' cy='170' rx='126' ry='67' opacity='.5'/%3E%3Cellipse cx='270' cy='170' rx='162' ry='85' opacity='.4'/%3E%3Cellipse cx='270' cy='170' rx='205' ry='107' opacity='.3'/%3E%3Cellipse cx='270' cy='170' rx='255' ry='132' opacity='.2'/%3E%3C/g%3E%3Cpolyline points='55,55 100,150 150,92 192,192 228,148 252,180 268,168' fill='none' stroke='%23ffd166' stroke-width='1.5' stroke-dasharray='4 3'/%3E%3Cg fill='%23ffd166'%3E%3Ccircle cx='55' cy='55' r='4'/%3E%3Ccircle cx='100' cy='150' r='3.6'/%3E%3Ccircle cx='150' cy='92' r='3.2'/%3E%3Ccircle cx='192' cy='192' r='2.8'/%3E%3Ccircle cx='228' cy='148' r='2.4'/%3E%3Ccircle cx='252' cy='180' r='2'/%3E%3Ccircle cx='268' cy='168' r='3' fill='%23ff6b6b'/%3E%3C/g%3E%3C/svg%3E");
@@ -57,6 +64,7 @@ html[data-wp='gradient-descent'],
 
 html[data-wp='tiles'],
 .mon-screen[data-wp='tiles'] {
+  --wp-dark: 1;
   --wp-color: #0a8a8a;
   --wp-size: 32px 32px;
   --wp-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' shape-rendering='crispEdges'%3E%3Crect width='32' height='32' fill='%230a8a8a'/%3E%3Cpath d='M0 0H32V2H2V32H0Z' fill='%2342bcbc'/%3E%3Cpath d='M32 32H0V30H30V0H32Z' fill='%23046262'/%3E%3C/svg%3E");
@@ -98,6 +106,18 @@ html[data-wp='clouds'] body,
 .mon-screen[data-wp='gradient-descent'],
 .mon-screen[data-wp='clouds'] {
   background-repeat: no-repeat;
+}
+
+/* Desktop icon labels: white (as in Win95), with a dark edge on light
+   wallpapers. Each wallpaper declares --wp-dark (1 dark, 0 light) and the
+   label/pi variables that follow from it. */
+html .icon-btn--desktop .icon-label {
+  color: var(--label-fg, #fff);
+  text-shadow: var(--label-shadow, none);
+}
+
+html[data-scheme] .icon-btn[data-selected] .icon-label {
+  text-shadow: none;
 }
 
 /* ---- Color schemes ----
