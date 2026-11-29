@@ -25,6 +25,7 @@ export type AppPropsMap = {
   defrag: NoProps
   evalsweeper: NoProps
   paint: NoProps
+  freecell: NoProps
   screensaver: NoProps
   'dos-prompt': NoProps
   shutdown: NoProps

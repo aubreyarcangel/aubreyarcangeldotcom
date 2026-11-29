@@ -87,6 +87,7 @@ const evalsweeperAction: Action = {
   props: {},
 }
 const paintAction: Action = { type: 'app', appId: 'paint', props: {} }
+const freecellAction: Action = { type: 'app', appId: 'freecell', props: {} }
 const screensaverAction: Action = {
   type: 'app',
   appId: 'screensaver',
@@ -120,7 +121,7 @@ const DESKTOP_ICONS: DesktopIcon[] =
     {
       label: 'Free Cell',
       icon: Freecell1,
-      action: { type: 'error', message: 'FreeCell requires 12 GB of VRAM.' },
+      action: freecellAction,
     },
     { label: 'Evalsweeper', icon: EvalsweeperIcon, action: evalsweeperAction },
     { label: 'Paint', icon: PaintIcon, action: paintAction },
@@ -299,6 +300,12 @@ function Desktop() {
                   onClick={() => runAction(evalsweeperAction, open)}
                 >
                   Evalsweeper
+                </List.Item>
+                <List.Item
+                  icon={<Freecell1 variant='32x32_4' />}
+                  onClick={() => runAction(freecellAction, open)}
+                >
+                  FreeCell
                 </List.Item>
                 <List.Item
                   icon={<Progman4 variant='32x32_4' />}

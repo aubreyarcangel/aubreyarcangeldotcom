@@ -4,6 +4,7 @@ import { Controls3000 } from '@react95/icons/Controls3000'
 import { Desk100 } from '@react95/icons/Desk100'
 import { FileSettings } from '@react95/icons/FileSettings'
 import { Folder } from '@react95/icons/Folder'
+import { Freecell1 } from '@react95/icons/Freecell1'
 import { HhctrlIcondisk350 } from '@react95/icons/HhctrlIcondisk350'
 import { MediaCd } from '@react95/icons/MediaCd'
 import { CdMusic } from '@react95/icons/CdMusic'
@@ -171,6 +172,13 @@ const cDriveFiles: FsNode[] = [
     type: 'Application',
     size: '40 KB',
     open: { type: 'app', appId: 'paint', props: {} },
+  },
+  {
+    name: 'FreeCell.exe',
+    icon: Freecell1,
+    type: 'Application',
+    size: '40 KB',
+    open: { type: 'app', appId: 'freecell', props: {} },
   },
   {
     name: 'Latent Space.scr',

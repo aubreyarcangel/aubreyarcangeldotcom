@@ -49,8 +49,7 @@ const PROGRAMS: Record<string, Action> = {
   display: { type: 'app', appId: 'display-properties', props: {} },
   desk: { type: 'app', appId: 'display-properties', props: {} },
   control: { type: 'app', appId: 'explorer', props: { path: ['Control Panel'] } },
-  sol: { type: 'error', message: 'FreeCell requires 12 GB of VRAM.' },
-  freecell: { type: 'error', message: 'FreeCell requires 12 GB of VRAM.' },
+  freecell: { type: 'app', appId: 'freecell', props: {} },
 }
 
 const UNITS: Record<string, number> = { KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 }
@@ -256,7 +255,7 @@ export function DosPrompt({ close, fullscreen, onExit }: Props) {
       case 'help':
         return print(
           'Commands: CD, CLS, DATE, DIR, ECHO, EXIT, HELP, MEM, START, TYPE, VER',
-          'Drives: A: C: D: G:   Programs: WINAMP, TASKMGR, DEFRAG, EXPLORER, NOTEPAD, EVALSWEEPER, DISPLAY, CONTROL',
+          'Drives: A: C: D: G:   Programs: WINAMP, TASKMGR, DEFRAG, EXPLORER, NOTEPAD, EVALSWEEPER, FREECELL, DISPLAY, CONTROL',
           'There are other commands. They are not here because there is no room.',
         )
       case 'cls':
