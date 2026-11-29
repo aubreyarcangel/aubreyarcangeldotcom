@@ -651,3 +651,23 @@ body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Wide enough that "Programs" and its arrow both fit. */
+[role='menu'] {
+  min-width: 170px;
+}
+
+.statusbar span {
+  white-space: nowrap;
+}
+
+.statusbar .status-hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.statusbar:has(.status-hint) span:first-child {
+  flex: none;
+}

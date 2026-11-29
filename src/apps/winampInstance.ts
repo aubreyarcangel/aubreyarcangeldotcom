@@ -32,7 +32,10 @@ TRACKS.push({
 export const isWinampPlaying = () => instance?.getMediaStatus() === 'PLAYING'
 
 /** Above our windows (z 2+), below error dialogs (500), taskbar (1000) and the screensaver. */
-const WEBAMP_Z = 100
+export const WEBAMP_FRONT_Z = 100
+/** Below every ordinary window (z 2+) but above the desktop. */
+export const WEBAMP_BACK_Z = 1
+const WEBAMP_Z = WEBAMP_FRONT_Z
 
 /** Resolves to the instance, or null if this browser can't run Webamp. */
 export function loadWinamp(): Promise<Webamp | null> {
@@ -55,8 +58,10 @@ export function loadWinamp(): Promise<Webamp | null> {
     // fits on phones.
     const anchor = document.createElement('div')
     anchor.setAttribute('aria-hidden', 'true')
-    const left = window.innerWidth < 600 ? 0 : 110
-    anchor.style.cssText = `position:fixed;pointer-events:none;visibility:hidden;left:${left}px;top:60px;width:275px;height:232px`
+    // Top-right on desktop so it stays off the window cascade origin; flush
+    // left on phones, where 275px is most of the screen.
+    const left = window.innerWidth < 600 ? 0 : window.innerWidth - 275 - 32
+    anchor.style.cssText = `position:fixed;pointer-events:none;visibility:hidden;left:${left}px;top:40px;width:275px;height:232px`
     document.body.appendChild(anchor)
     await webamp.renderWhenReady(anchor)
     instance = webamp

@@ -1,7 +1,12 @@
 import { ModalEvents, useModal } from '@react95/core'
 import { useEffect } from 'react'
 import { useWindows } from '../wm/context.ts'
-import { SILENCE_URL, loadWinamp } from './winampInstance.ts'
+import {
+  SILENCE_URL,
+  WEBAMP_BACK_Z,
+  WEBAMP_FRONT_Z,
+  loadWinamp,
+} from './winampInstance.ts'
 import type { AppComponentProps, AppPropsMap } from './types.ts'
 
 // Mounted/attached bookkeeping shared across StrictMode double-mounts.
@@ -10,6 +15,10 @@ let attached = 0
 let hidden = false
 
 const webampRoot = () => document.getElementById('webamp')
+const setLayer = (front: boolean) => {
+  const root = webampRoot()
+  if (root) root.style.zIndex = String(front ? WEBAMP_FRONT_Z : WEBAMP_BACK_Z)
+}
 const setShown = (shown: boolean) => {
   const root = webampRoot()
   if (root) root.style.display = shown ? '' : 'none'
@@ -53,7 +62,18 @@ export function Winamp({ id, close }: AppComponentProps<AppPropsMap['winamp']>) 
         hidden = false
       }
       setShown(true)
+      setLayer(true)
+      // Pressing Webamp raises it above our windows (and marks it active).
+      const root = webampRoot()
+      const raise = () => focus(id)
+      root?.addEventListener('pointerdown', raise, true)
       unsubs = [
+        () => root?.removeEventListener('pointerdown', raise, true),
+        // Focus order: whichever of Webamp / our windows was pressed last is
+        // on top. A window opening also counts as focus.
+        subscribe(ModalEvents.ModalVisibilityChanged, ({ id: target }) => {
+          if (target && target !== 'no-id') setLayer(target === id)
+        }),
         webamp.onClose(() => close()),
         webamp.onMinimize(() => {
           minimize(id)
