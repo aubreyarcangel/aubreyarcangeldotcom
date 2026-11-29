@@ -1,4 +1,6 @@
-import type { AppId, AppPropsMap, WindowState } from '../apps/types.ts'
+import { getApp } from '../apps/registry.tsx'
+import type { AppId, AppPropsMap, Geom, WindowState } from '../apps/types.ts'
+import { NARROW_QUERY, openingRect } from './placement.ts'
 
 export interface WmState {
   windows: WindowState[]
@@ -9,6 +11,8 @@ export type WmAction =
   | { type: 'open'; appId: AppId; props: AppPropsMap[AppId] }
   | { type: 'close'; id: string }
   | { type: 'update'; id: string; patch: Partial<AppPropsMap[AppId]> }
+  | { type: 'geom'; id: string; geom: Geom }
+  | { type: 'maximize'; id: string; maximized: boolean }
 
 export const initialState: WmState = { windows: [], seq: 0 }
 
@@ -33,6 +37,13 @@ export function reducer(state: WmState, action: WmAction): WmState {
         appId: action.appId,
         props: action.props,
         slot,
+        maximized: false,
+        geom: openingRect(
+          getApp(action.appId).size,
+          slot,
+          getApp(action.appId).dialog,
+          matchMedia(NARROW_QUERY).matches,
+        ),
       }
       return { windows: [...state.windows, win], seq }
     }
@@ -40,6 +51,20 @@ export function reducer(state: WmState, action: WmAction): WmState {
       return {
         ...state,
         windows: state.windows.filter((w) => w.id !== action.id),
+      }
+    case 'geom':
+      return {
+        ...state,
+        windows: state.windows.map((w) =>
+          w.id === action.id ? { ...w, geom: action.geom } : w,
+        ),
+      }
+    case 'maximize':
+      return {
+        ...state,
+        windows: state.windows.map((w) =>
+          w.id === action.id ? { ...w, maximized: action.maximized } : w,
+        ),
       }
     case 'update':
       return {

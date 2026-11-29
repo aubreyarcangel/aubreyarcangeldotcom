@@ -98,8 +98,13 @@ body {
 
 .win {
   box-sizing: border-box;
-  max-width: calc(100vw - 8px);
-  max-height: calc(100dvh - 90px);
+}
+
+/* Dialogs can't be resized: cap them to the viewport. Ordinary windows are
+   clamped in JS (they can be resized up to the full desktop). */
+.win--dialog {
+  max-width: calc(100% - 8px);
+  max-height: calc(100% - 60px);
 }
 
 .win:focus {
@@ -113,17 +118,17 @@ body {
   min-height: 0;
 }
 
-/* Phones: windows are near full-screen and not draggable. */
+/* Phones: windows fill the area above the taskbar. Sized with insets, not
+   vw/vh, so iOS Safari's toolbars can't push them off-screen. Position is
+   also pinned in JS (translate 0), so this doesn't depend on overriding
+   inline styles that a CSS minifier might drop. */
 @media (max-width: 599px) {
-  .win:not(.win--dialog) {
-    top: 0 !important;
-    left: 0 !important;
-    width: 100vw !important;
-    max-width: 100vw;
-    height: calc(100dvh - 36px) !important;
+  .win:not(.win--dialog):not(.win--ghost) {
+    inset: 0 0 30px 0 !important;
+    width: auto !important;
+    height: auto !important;
+    max-width: none;
     max-height: none;
-    transform: none !important;
-    translate: none !important;
   }
 }
 
@@ -670,4 +675,227 @@ body {
 
 .statusbar:has(.status-hint) span:first-child {
   flex: none;
+}
+
+/* ---- Control menu ---- */
+
+.ctrl {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+}
+
+/* Sits over the 16px title-bar icon (window padding is 2px). */
+.ctrl-btn {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+
+.ctrl-btn:focus-visible {
+  outline: 1px dotted #fff;
+  outline-offset: -2px;
+}
+
+.ctrl-menu {
+  position: absolute;
+  top: 22px;
+  left: 2px;
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+  padding: 2px;
+  background: var(--r95-color-material, #c0c0c0);
+  box-shadow: var(--r95-shadow-out);
+  font-size: 12px;
+}
+
+.ctrl-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 3px 8px 3px 22px;
+  border: 0;
+  background: none;
+  color: #000;
+  font: inherit;
+  text-align: left;
+  cursor: default;
+}
+
+.ctrl-item:focus {
+  outline: none;
+}
+
+.ctrl-item:not([aria-disabled='true']):hover,
+.ctrl-item:not([aria-disabled='true']):focus {
+  background: #000080;
+  color: #fff;
+}
+
+.ctrl-item[aria-disabled='true'] {
+  color: #808080;
+  text-shadow: 1px 1px #fff;
+}
+
+.ctrl-sep {
+  height: 0;
+  margin: 3px 1px;
+  border-top: 1px solid #808080;
+  border-bottom: 1px solid #fff;
+}
+
+/* Comfortable touch targets for the title-bar controls. */
+@media (pointer: coarse), (max-width: 599px) {
+  .win .draggable button {
+    min-width: 28px;
+    min-height: 28px;
+  }
+
+  .ctrl-btn {
+    top: 0;
+    left: 0;
+    width: 28px;
+    height: 28px;
+  }
+
+  .ctrl-menu {
+    top: 30px;
+  }
+
+  .ctrl-item {
+    padding-block: 8px;
+  }
+}
+
+/* Webamp's skin buttons are ~9px; widen their hit area on touch. */
+@media (pointer: coarse) {
+  #webamp #main-window #close::before,
+  #webamp #main-window #minimize::before,
+  #webamp #main-window #shade::before {
+    content: '';
+    position: absolute;
+    inset: -9px;
+  }
+}
+
+/* ---- Maximize, resize, move ---- */
+
+.win--max:not(.win--ghost) {
+  inset: 0 0 30px 0 !important;
+  width: auto !important;
+  height: auto !important;
+  max-width: none;
+  max-height: none;
+}
+
+.win .draggable {
+  touch-action: none;
+}
+
+/* Eight resize zones on the window border. */
+.rz {
+  position: absolute;
+  z-index: 4;
+}
+
+.rz-n,
+.rz-s {
+  left: 12px;
+  right: 12px;
+  height: 5px;
+  cursor: ns-resize;
+}
+
+.rz-e,
+.rz-w {
+  top: 12px;
+  bottom: 12px;
+  width: 5px;
+  cursor: ew-resize;
+}
+
+.rz-n {
+  top: -2px;
+}
+
+.rz-s {
+  bottom: -2px;
+}
+
+.rz-e {
+  right: -2px;
+}
+
+.rz-w {
+  left: -2px;
+}
+
+.rz-ne,
+.rz-nw,
+.rz-se,
+.rz-sw {
+  width: 12px;
+  height: 12px;
+}
+
+.rz-ne {
+  top: -2px;
+  right: -2px;
+  cursor: nesw-resize;
+}
+
+.rz-sw {
+  bottom: -2px;
+  left: -2px;
+  cursor: nesw-resize;
+}
+
+.rz-nw {
+  top: -2px;
+  left: -2px;
+  cursor: nwse-resize;
+}
+
+.rz-se {
+  right: -2px;
+  bottom: -2px;
+  cursor: nwse-resize;
+}
+
+/* Full-screen catcher while a window is in Move/Size mode. */
+.win-mode {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+}
+
+/* Content grows with the window. */
+.media-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+
+.media-screen iframe {
+  width: min(100cqw, 100cqh * 16 / 9);
+  height: min(100cqh, 100cqw * 9 / 16);
+  aspect-ratio: 16 / 9;
+}
+
+.defrag-pane {
+  flex: 1;
+  min-height: 0;
+}
+
+.defrag-pane canvas {
+  height: 100%;
 }

@@ -56,9 +56,25 @@ export function WindowManager({ children }: { children: ReactNode }) {
     [dispatch],
   )
 
+  const setGeom = useCallback<WindowsApi['setGeom']>(
+    (id, geom) => dispatch({ type: 'geom', id, geom }),
+    [dispatch],
+  )
+  const setMaximized = useCallback<WindowsApi['setMaximized']>(
+    (id, maximized) => dispatch({ type: 'maximize', id, maximized }),
+    [dispatch],
+  )
+
   const api = useMemo<WindowsApi>(
-    () => ({ windows: state.windows, open: open as OpenFn, close, update }),
-    [state.windows, open, close, update],
+    () => ({
+      windows: state.windows,
+      open: open as OpenFn,
+      close,
+      update,
+      setGeom,
+      setMaximized,
+    }),
+    [state.windows, open, close, update, setGeom, setMaximized],
   )
 
   return (

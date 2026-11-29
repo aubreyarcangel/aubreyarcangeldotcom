@@ -41,12 +41,22 @@ export type OpenFn = <K extends AppId>(
     : [props: AppPropsMap[K]]
 ) => void
 
+/** A window's normal (non-maximized) rectangle in CSS px. `h` unset = auto. */
+export interface Geom {
+  x: number
+  y: number
+  w: number
+  h?: number
+}
+
 export interface WindowState {
   id: string
   appId: AppId
   props: AppPropsMap[AppId]
   /** Cascade slot used for the window's initial position. */
   slot: number
+  geom: Geom
+  maximized: boolean
 }
 
 export interface AppComponentProps<P> {

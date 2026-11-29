@@ -1,0 +1,106 @@
+import type { Geom } from '../apps/types.ts'
+
+/** Phones and small windows: windows are full-screen, dialogs centered. */
+export const NARROW_QUERY = '(max-width: 599px)'
+
+/** Height of the taskbar; windows keep clear of it. */
+export const TASKBAR_H = 28
+
+export const DEFAULT_MIN = { width: 240, height: 150 }
+
+const clamp = (v: number, lo: number, hi: number) =>
+  Math.min(Math.max(v, lo), Math.max(lo, hi))
+
+/** Actual rendered width: windows never exceed the viewport. */
+export function fitWidth(width: number, dialog: boolean | undefined) {
+  return Math.min(width, window.innerWidth - (dialog ? 16 : 8))
+}
+
+/** Where a window opens: absolute rect, whole title bar on screen. */
+export function openingRect(
+  size: { width: number; height?: number },
+  slot: number,
+  dialog: boolean | undefined,
+  narrow: boolean,
+): Geom {
+  const vw = window.innerWidth
+  const vh = window.innerHeight - TASKBAR_H
+  const w = fitWidth(size.width, dialog)
+  const h = size.height === undefined ? undefined : Math.min(size.height, vh - 8)
+  if (narrow && !dialog) return { x: 0, y: 0, w: vw, h: vh }
+  const hEst = h ?? 160
+  let x: number
+  let y: number
+  if (dialog) {
+    x = (vw - w) / 2
+    y = (vh - hEst) / 2
+  } else {
+    x = 100 + slot * 26
+    y = 50 + slot * 26
+  }
+  return {
+    x: clamp(x, 0, vw - w),
+    y: clamp(y, 0, vh - hEst),
+    w,
+    h,
+  }
+}
+
+export interface Rect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** The area windows may occupy: the viewport above the taskbar. */
+export const bounds = () => ({
+  w: window.innerWidth,
+  h: window.innerHeight - TASKBAR_H,
+})
+
+export function moveClamped(r: Rect, x: number, y: number): Rect {
+  const b = bounds()
+  return { ...r, x: clamp(x, 0, b.w - r.w), y: clamp(y, 0, b.h - r.h) }
+}
+
+/**
+ * Resize by dragging `edge` (any of n/e/s/w, up to two) by (dx, dy) from the
+ * rect `r`, honoring a minimum size and the viewport.
+ */
+export function resizeClamped(
+  r: Rect,
+  edge: string,
+  dx: number,
+  dy: number,
+  min: { width: number; height: number },
+): Rect {
+  const b = bounds()
+  let { x, y, w, h } = r
+  if (edge.includes('e')) w = clamp(r.w + dx, min.width, b.w - r.x)
+  if (edge.includes('w')) {
+    const right = r.x + r.w
+    x = clamp(r.x + dx, 0, right - min.width)
+    w = right - x
+  }
+  if (edge.includes('s')) h = clamp(r.h + dy, min.height, b.h - r.y)
+  if (edge.includes('n')) {
+    const bottom = r.y + r.h
+    y = clamp(r.y + dy, 0, bottom - min.height)
+    h = bottom - y
+  }
+  return { x, y, w, h }
+}
+
+/** Pull a rect back inside the viewport (shrinking if it no longer fits). */
+export function fitRect(r: Rect): Rect {
+  const b = bounds()
+  const w = Math.min(r.w, b.w)
+  const h = Math.min(r.h, b.h)
+  return {
+    w,
+    h,
+    x: clamp(r.x, 0, b.w - w),
+    y: clamp(r.y, 0, b.h - h),
+  }
+}

@@ -1,9 +1,43 @@
 import { Modal, ModalEvents, TitleBar, useModal } from '@react95/core'
-import { useCallback, useEffect, useRef } from 'react'
-import type { KeyboardEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { KeyboardEvent, PointerEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { getApp } from '../apps/registry.tsx'
 import type { WindowState } from '../apps/types.ts'
+import { ControlMenu } from './ControlMenu.tsx'
 import { useWindows } from './context.ts'
+import {
+  DEFAULT_MIN,
+  NARROW_QUERY,
+  fitRect,
+  moveClamped,
+  resizeClamped,
+} from './placement.ts'
+import type { Rect } from './placement.ts'
+
+const EDGES = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']
+const CURSORS: Record<string, string> = {
+  n: 'ns-resize',
+  s: 'ns-resize',
+  e: 'ew-resize',
+  w: 'ew-resize',
+  ne: 'nesw-resize',
+  sw: 'nesw-resize',
+  nw: 'nwse-resize',
+  se: 'nwse-resize',
+}
+const ARROWS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+}
+
+/** 'es' and 'se' name the same corner: put the n/s part first. */
+const cursorKey = (edge: string) =>
+  (edge.match(/[ns]/)?.[0] ?? '') + (edge.match(/[ew]/)?.[0] ?? '')
+
+type Mode = { kind: 'move' } | { kind: 'size'; edge: string }
 
 const focusWindow = (el: HTMLElement | null) => {
   if (!el || el.contains(document.activeElement)) return
@@ -11,17 +45,71 @@ const focusWindow = (el: HTMLElement | null) => {
   target.focus({ preventScroll: true })
 }
 
-/** Chrome around an app: title bar, menu, size, position, keyboard. */
+/**
+ * Chrome around an app: title bar, Control menu, and our own position / size
+ * handling (move, resize, maximize). neodrag is disabled: it keeps a private
+ * offset and ignores `position` mid-drag, which can't coexist with
+ * maximize/restore without remounting (and losing app state).
+ *
+ * Geometry is committed to the window store; while dragging or resizing the
+ * element's inline style is written directly and committed on release.
+ */
 export function Window({ win }: { win: WindowState }) {
-  const { close, update } = useWindows()
-  const { subscribe } = useModal()
+  const { close, update, setGeom, setMaximized } = useWindows()
+  const { subscribe, minimize, focus } = useModal()
   const def = getApp(win.appId)
   const ref = useRef<HTMLDivElement>(null)
+  const [narrow, setNarrow] = useState(() => matchMedia(NARROW_QUERY).matches)
+  const [mode, setMode] = useState<Mode | null>(null)
+
   const closeSelf = useCallback(() => close(win.id), [close, win.id])
   const updateSelf = useCallback(
     (patch: Parameters<typeof update>[1]) => update(win.id, patch),
     [update, win.id],
   )
+
+  const pinned = narrow && !def.dialog // phones: CSS pins non-dialogs
+  const maximized = win.maximized && !def.dialog
+  const canMove = !def.ghost && !maximized && !pinned
+  const canSize = !def.dialog && !def.ghost && !maximized && !pinned
+  const min = def.minSize ?? DEFAULT_MIN
+
+  // Latest values for event handlers that outlive a render.
+  const latest = useRef({ win, mode, min, maximized, pinned })
+  useLayoutEffect(() => {
+    latest.current = { win, mode, min, maximized, pinned }
+  })
+  const live = useRef<Rect | null>(null)
+  const drag = useRef<{
+    kind: 'move' | 'size'
+    edge: string
+    px: number
+    py: number
+    start: Rect
+  } | null>(null)
+  const anchor = useRef<{ px: number; py: number; start: Rect } | null>(null)
+
+  const currentRect = (): Rect => {
+    const r = ref.current!.getBoundingClientRect()
+    return { x: r.left, y: r.top, w: r.width, h: r.height }
+  }
+  /** Write geometry straight to the element (no re-render while dragging). */
+  const apply = (r: Rect) => {
+    const el = ref.current
+    if (!el) return
+    el.style.left = `${r.x}px`
+    el.style.top = `${r.y}px`
+    el.style.width = `${r.w}px`
+    if (latest.current.win.geom.h !== undefined) el.style.height = `${r.h}px`
+    live.current = r
+  }
+  const commit = (r: Rect) =>
+    setGeom(win.id, {
+      x: r.x,
+      y: r.y,
+      w: r.w,
+      h: win.geom.h === undefined ? undefined : r.h,
+    })
 
   // Move keyboard focus into the window when it opens or is brought to front
   // (e.g. from its taskbar button), so Esc and friends reach it.
@@ -40,6 +128,191 @@ export function Window({ win }: { win: WindowState }) {
     })
   }, [subscribe, win.id])
 
+  // Track the breakpoint and keep normal windows inside the viewport.
+  useEffect(() => {
+    if (def.ghost || def.bare) return
+    const mq = matchMedia(NARROW_QUERY)
+    const onResize = () => {
+      setNarrow(mq.matches)
+      const { win: w, maximized: max } = latest.current
+      if (mq.matches || max || !ref.current) return
+      const cur = currentRect()
+      const fit = fitRect(cur)
+      if (
+        Math.abs(fit.x - cur.x) > 0.5 ||
+        Math.abs(fit.y - cur.y) > 0.5 ||
+        Math.abs(fit.w - cur.w) > 0.5 ||
+        Math.abs(fit.h - cur.h) > 0.5
+      ) {
+        apply(fit)
+        setGeom(win.id, {
+          x: fit.x,
+          y: fit.y,
+          w: fit.w,
+          h: w.geom.h === undefined ? undefined : fit.h,
+        })
+      }
+    }
+    window.addEventListener('resize', onResize)
+    window.addEventListener('orientationchange', onResize)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('orientationchange', onResize)
+    }
+    // apply/currentRect only touch refs.
+  }, [def.ghost, def.bare, setGeom, win.id])
+
+  // --- Pointer: title-bar drag and edge resize ---
+  const startDrag = (
+    kind: 'move' | 'size',
+    edge: string,
+    e: PointerEvent<HTMLDivElement>,
+  ) => {
+    drag.current = {
+      kind,
+      edge,
+      px: e.clientX,
+      py: e.clientY,
+      start: currentRect(),
+    }
+    live.current = drag.current.start
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || def.ghost || latest.current.mode) return
+    const t = e.target as HTMLElement
+    const zone = t.closest<HTMLElement>('[data-rz]')
+    if (zone && canSize) {
+      e.preventDefault()
+      startDrag('size', zone.dataset.rz!, e)
+    } else if (canMove && t.closest('.draggable') && !t.closest('button')) {
+      startDrag('move', '', e)
+    }
+  }
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current
+    if (!d) return
+    const dx = e.clientX - d.px
+    const dy = e.clientY - d.py
+    apply(
+      d.kind === 'move'
+        ? moveClamped(d.start, d.start.x + dx, d.start.y + dy)
+        : resizeClamped(d.start, d.edge, dx, dy, min),
+    )
+  }
+  const endDrag = () => {
+    if (!drag.current) return
+    drag.current = null
+    if (live.current) commit(live.current)
+  }
+  const onDoubleClick = (e: React.MouseEvent) => {
+    const t = e.target as HTMLElement
+    if (
+      def.dialog ||
+      def.ghost ||
+      narrow ||
+      !t.closest('.draggable') ||
+      t.closest('button')
+    )
+      return
+    setMaximized(win.id, !win.maximized)
+  }
+
+  // --- Control-menu Move / Size modes ---
+  const enterMode = (m: Mode) => {
+    live.current = currentRect()
+    anchor.current = null
+    setMode(m)
+  }
+  const cancelMode = useCallback(() => {
+    const g = latest.current.win.geom
+    const el = ref.current
+    if (el) {
+      el.style.left = `${g.x}px`
+      el.style.top = `${g.y}px`
+      el.style.width = `${g.w}px`
+      if (g.h !== undefined) el.style.height = `${g.h}px`
+    }
+    live.current = null
+    setMode(null)
+  }, [])
+  const finishMode = () => {
+    if (live.current) commit(live.current)
+    live.current = null
+    setMode(null)
+  }
+  const modeKind = mode?.kind
+  useEffect(() => {
+    if (!modeKind) return
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.key === 'Escape') return cancelMode()
+      if (e.key === 'Enter') {
+        const r = live.current
+        if (r) {
+          const { win: w } = latest.current
+          setGeom(w.id, {
+            x: r.x,
+            y: r.y,
+            w: r.w,
+            h: w.geom.h === undefined ? undefined : r.h,
+          })
+        }
+        live.current = null
+        setMode(null)
+        return
+      }
+      const dir = ARROWS[e.key]
+      if (!dir || !live.current) return
+      const step = e.ctrlKey ? 1 : 10
+      const cur = live.current
+      anchor.current = null
+      const m = latest.current.mode
+      if (m?.kind === 'move') {
+        apply(moveClamped(cur, cur.x + dir[0] * step, cur.y + dir[1] * step))
+      } else if (m?.kind === 'size') {
+        const key =
+          dir[0] !== 0 ? (dir[0] > 0 ? 'e' : 'w') : dir[1] > 0 ? 's' : 'n'
+        const horizontal = dir[0] !== 0
+        let edge = m.edge
+        // First arrow picks the edge; the other axis extends it to a corner.
+        if (!edge || !(horizontal ? /[ew]/ : /[ns]/).test(edge)) edge += key
+        setMode({ kind: 'size', edge })
+        apply(
+          resizeClamped(
+            cur,
+            edge,
+            dir[0] * step,
+            dir[1] * step,
+            latest.current.min,
+          ),
+        )
+      }
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+    // apply only touches refs.
+  }, [modeKind, cancelMode, setGeom])
+
+  const onOverlayMove = (e: PointerEvent) => {
+    const m = latest.current.mode
+    if (!m) return
+    if (!anchor.current) {
+      anchor.current = {
+        px: e.clientX,
+        py: e.clientY,
+        start: live.current ?? currentRect(),
+      }
+      return
+    }
+    const a = anchor.current
+    const dx = e.clientX - a.px
+    const dy = e.clientY - a.py
+    if (m.kind === 'move') apply(moveClamped(a.start, a.start.x + dx, a.start.y + dy))
+    else if (m.edge) apply(resizeClamped(a.start, m.edge, dx, dy, latest.current.min))
+  }
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented) return
     if (e.key === 'Escape') {
@@ -54,16 +327,6 @@ export function Window({ win }: { win: WindowState }) {
     }
   }
 
-  const { width, height } = def.size
-  const vw = window.innerWidth
-  const vh = window.innerHeight
-  const x = def.dialog
-    ? Math.max(4, (vw - Math.min(width, vw - 8)) / 2)
-    : 100 + win.slot * 26
-  // Modal is `position: fixed; top: 50px`, so subtract that.
-  const y = def.dialog
-    ? Math.max(0, (vh - 28 - (height ?? 160)) / 2 - 50)
-    : win.slot * 26
   const Icon = def.icon
   const App = def.component
   const app = (
@@ -76,29 +339,91 @@ export function Window({ win }: { win: WindowState }) {
   )
   if (def.bare) return app
 
+  const toggleMax = () => setMaximized(win.id, !win.maximized)
+  const doMinimize = () => {
+    minimize(win.id)
+    focus('no-id')
+  }
+  const g = win.geom
+
   return (
     <Modal
       id={win.id}
       ref={ref}
-      className={`win${def.dialog ? ' win--dialog' : ''}${def.ghost ? ' win--ghost' : ''}`}
+      className={`win${def.dialog ? ' win--dialog' : ''}${def.ghost ? ' win--ghost' : ''}${maximized ? ' win--max' : ''}`}
       tabIndex={-1}
       onKeyDown={onKeyDown}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onDoubleClick={onDoubleClick}
       icon={<Icon variant='32x32_4' />}
       title={def.title(win.props)}
       hasWindowButton={def.taskbar !== false}
-      dragOptions={{ defaultPosition: { x, y } }}
+      dragOptions={{ disabled: true, defaultPosition: { x: 0, y: 0 } }}
       menu={def.menu?.({ close: closeSelf })}
-      style={{ width, height }}
+      style={{ left: g.x, top: g.y, width: g.w, height: g.h }}
       titleBarOptions={
         def.dialog
           ? [<TitleBar.Close key='close' onClick={closeSelf} />]
-          : [
-              <Modal.Minimize key='min' />,
-              <TitleBar.Close key='close' onClick={closeSelf} />,
-            ]
+          : pinned
+            ? [
+                <Modal.Minimize key='min' />,
+                <TitleBar.Close key='close' onClick={closeSelf} />,
+              ]
+            : [
+                <Modal.Minimize key='min' />,
+                maximized ? (
+                  <TitleBar.Restore key='max' onClick={toggleMax} />
+                ) : (
+                  <TitleBar.Maximize key='max' onClick={toggleMax} />
+                ),
+                <TitleBar.Close key='close' onClick={closeSelf} />,
+              ]
       }
     >
+      {!def.ghost && (
+        <ControlMenu
+          dialog={!!def.dialog}
+          enabled={{
+            restore: maximized,
+            move: canMove,
+            size: canSize,
+            minimize: !def.dialog,
+            maximize: !def.dialog && !maximized && !narrow,
+          }}
+          onRestore={toggleMax}
+          onMove={() => enterMode({ kind: 'move' })}
+          onSize={() => enterMode({ kind: 'size', edge: '' })}
+          onMinimize={doMinimize}
+          onMaximize={toggleMax}
+          onClose={closeSelf}
+        />
+      )}
+      {canSize &&
+        EDGES.map((edge) => (
+          <div key={edge} data-rz={edge} className={`rz rz-${edge}`} />
+        ))}
       <div className='win-body'>{app}</div>
+      {mode &&
+        createPortal(
+          <div
+            className='win-mode'
+            style={{
+              cursor:
+                mode.kind === 'size' && mode.edge
+                  ? (CURSORS[cursorKey(mode.edge)] ?? 'move')
+                  : 'move',
+            }}
+            onPointerMove={onOverlayMove}
+            onPointerDown={(e) => {
+              e.preventDefault()
+              finishMode()
+            }}
+          />,
+          document.body,
+        )}
     </Modal>
   )
 }
