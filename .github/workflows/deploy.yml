@@ -25,16 +25,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: yarn
+          cache: npm
 
       - name: Install dependencies
-        run: yarn install --frozen-lockfile
+        run: npm ci
 
       - name: Build
-        run: yarn build
-        env:
-          # webpack 4 needs the legacy OpenSSL provider on modern Node
-          NODE_OPTIONS: --openssl-legacy-provider
+        run: npm run build
 
       - uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -43,7 +40,7 @@ jobs:
 
       - name: Upload hashed assets
         run: >
-          aws s3 sync out/_next s3://$BUCKET/_next
+          aws s3 sync dist/assets s3://$BUCKET/assets
           --delete
           --cache-control "public,max-age=31536000,immutable"
 
@@ -51,9 +48,9 @@ jobs:
       # objects, and sync would have to list them all before uploading.
       - name: Upload remaining files
         run: >
-          aws s3 cp out s3://$BUCKET
+          aws s3 cp dist s3://$BUCKET
           --recursive
-          --exclude "_next/*"
+          --exclude "assets/*"
           --cache-control "public,max-age=0,must-revalidate"
 
       - name: Invalidate CloudFront
