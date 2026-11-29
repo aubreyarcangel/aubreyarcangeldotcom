@@ -24,6 +24,7 @@ export type AppPropsMap = {
   'task-manager': NoProps
   defrag: NoProps
   evalsweeper: NoProps
+  paint: NoProps
   screensaver: NoProps
   'dos-prompt': NoProps
   shutdown: NoProps

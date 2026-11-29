@@ -27,6 +27,8 @@ import { notepadIconFor } from './FileIcons.tsx'
 import { InternetExplorer } from './InternetExplorer.tsx'
 import { MediaPlayer } from './MediaPlayer.tsx'
 import { Notepad as NotepadApp } from './Notepad.tsx'
+import { Paint } from './Paint.tsx'
+import { PaintIcon } from './PaintIcon.tsx'
 import { RecycleBin } from './RecycleBin.tsx'
 import { Screensaver } from './Screensaver.tsx'
 import { ShutDown } from './ShutDown.tsx'
@@ -183,6 +185,16 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     size: { width: 258 },
     phoneAutoHeight: true,
     fixedSize: true,
+    singleton: true,
+  },
+  paint: {
+    id: 'paint',
+    title: () => 'untitled - Paint',
+    icon: PaintIcon,
+    component: Paint,
+    size: { width: 590, height: 470 },
+    minSize: { width: 300, height: 280 },
+    phoneAutoHeight: true,
     singleton: true,
   },
   screensaver: {

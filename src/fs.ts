@@ -19,6 +19,7 @@ import {
   AgentsMdIcon,
   SystemPromptIcon,
 } from './apps/FileIcons.tsx'
+import { PaintIcon } from './apps/PaintIcon.tsx'
 import type { Action, IconComponent } from './apps/types.ts'
 import { forgetLegacyUnlock } from './lib/unlock.ts'
 
@@ -163,6 +164,13 @@ const cDriveFiles: FsNode[] = [
     type: 'Application',
     size: '48 KB',
     open: { type: 'app', appId: 'evalsweeper', props: {} },
+  },
+  {
+    name: 'PAINT.EXE',
+    icon: PaintIcon,
+    type: 'Application',
+    size: '40 KB',
+    open: { type: 'app', appId: 'paint', props: {} },
   },
   {
     name: 'Latent Space.scr',

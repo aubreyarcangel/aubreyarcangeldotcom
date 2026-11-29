@@ -24,6 +24,7 @@ import {
   AgentsMdIcon,
   SystemPromptIcon,
 } from './apps/FileIcons.tsx'
+import { PaintIcon } from './apps/PaintIcon.tsx'
 import { runAction } from './actions.ts'
 import type { Action, IconComponent } from './apps/types.ts'
 import { IconButton, IconLink } from './components/IconButton.tsx'
@@ -85,6 +86,7 @@ const evalsweeperAction: Action = {
   appId: 'evalsweeper',
   props: {},
 }
+const paintAction: Action = { type: 'app', appId: 'paint', props: {} }
 const screensaverAction: Action = {
   type: 'app',
   appId: 'screensaver',
@@ -121,6 +123,7 @@ const DESKTOP_ICONS: DesktopIcon[] =
       action: { type: 'error', message: 'FreeCell requires 12 GB of VRAM.' },
     },
     { label: 'Evalsweeper', icon: EvalsweeperIcon, action: evalsweeperAction },
+    { label: 'Paint', icon: PaintIcon, action: paintAction },
     { label: 'About Me.txt', icon: AboutMeIcon, action: aboutMeAction },
     { label: 'AGENTS.md', icon: AgentsMdIcon, action: agentsMdAction },
   ]
@@ -259,6 +262,12 @@ function Desktop() {
                   onClick={() => runAction(aboutMeAction, open)}
                 >
                   Notepad
+                </List.Item>
+                <List.Item
+                  icon={<PaintIcon variant='32x32_4' />}
+                  onClick={() => runAction(paintAction, open)}
+                >
+                  Paint
                 </List.Item>
                 <List.Item
                   icon={<CdMusic variant='32x32_4' />}
