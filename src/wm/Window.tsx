@@ -1,5 +1,5 @@
 import { Modal, ModalEvents, TitleBar, useModal } from '@react95/core'
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { KeyboardEvent } from 'react'
 import { getApp } from '../apps/registry.tsx'
 import type { WindowState } from '../apps/types.ts'
@@ -17,7 +17,11 @@ export function Window({ win }: { win: WindowState }) {
   const { subscribe } = useModal()
   const def = getApp(win.appId)
   const ref = useRef<HTMLDivElement>(null)
-  const closeSelf = () => close(win.id)
+  const closeSelf = useCallback(() => close(win.id), [close, win.id])
+  const updateSelf = useCallback(
+    (patch: Parameters<typeof update>[1]) => update(win.id, patch),
+    [update, win.id],
+  )
 
   // Move keyboard focus into the window when it opens or is brought to front
   // (e.g. from its taskbar button), so Esc and friends reach it.
@@ -62,12 +66,21 @@ export function Window({ win }: { win: WindowState }) {
     : win.slot * 26
   const Icon = def.icon
   const App = def.component
+  const app = (
+    <App
+      id={win.id}
+      props={win.props}
+      close={closeSelf}
+      update={updateSelf}
+    />
+  )
+  if (def.bare) return app
 
   return (
     <Modal
       id={win.id}
       ref={ref}
-      className={def.dialog ? 'win win--dialog' : 'win'}
+      className={`win${def.dialog ? ' win--dialog' : ''}${def.ghost ? ' win--ghost' : ''}`}
       tabIndex={-1}
       onKeyDown={onKeyDown}
       icon={<Icon variant='32x32_4' />}
@@ -85,14 +98,7 @@ export function Window({ win }: { win: WindowState }) {
             ]
       }
     >
-      <div className='win-body'>
-        <App
-          id={win.id}
-          props={win.props}
-          close={closeSelf}
-          update={(patch) => update(win.id, patch)}
-        />
-      </div>
+      <div className='win-body'>{app}</div>
     </Modal>
   )
 }

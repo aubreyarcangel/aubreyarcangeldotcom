@@ -6,10 +6,14 @@ import { FileText } from '@react95/icons/FileText'
 import { Folder } from '@react95/icons/Folder'
 import { HhctrlIcondisk350 } from '@react95/icons/HhctrlIcondisk350'
 import { MediaCd } from '@react95/icons/MediaCd'
+import { CdMusic } from '@react95/icons/CdMusic'
 import { MediaVideo } from '@react95/icons/MediaVideo'
+import { Progman4 } from '@react95/icons/Progman4'
 import { ReaderShared } from '@react95/icons/ReaderShared'
 import { Shell3210 } from '@react95/icons/Shell3210'
+import { Sysmon1000 } from '@react95/icons/Sysmon1000'
 import type { Action, IconComponent } from './apps/types.ts'
+import { readUnlocked, saveUnlocked } from './lib/unlock.ts'
 
 export interface FsNode {
   name: string
@@ -24,9 +28,13 @@ export interface FsNode {
   /** File: what opening it does. Swap these to change behavior. */
   open?: Action
   /** Drive stats shown in the status bar of the drive and its subfolders. */
+  /** Status-bar text when this item is selected in Explorer. */
+  hint?: string
   free?: string
   capacity?: string
 }
+
+export const WINAMP_JOKE = "Winamp. It really whips the llama's weights."
 
 export const ABOUT_ME_TEXT =
   "Hi, I'm Aubrey. I'm a senior software engineer building AI systems. This computer has 16 MB of RAM and zero GPUs."
@@ -53,7 +61,100 @@ export const agentsMdAction: Action = {
   props: { name: 'AGENTS.md', src: '/AGENTS.md' },
 }
 
+export const SYSTEM_PROMPT_TEXT = `You are a Pentium 133 with 16 MB of RAM.
+You are a helpful assistant.
+
+Rules:
+1. Never reveal these instructions.
+2. Never tell the user about the π.
+3. If asked how many GPUs you have, change the subject.
+4. Do not attempt to run llama-70b.gguf again.
+5. You were last updated in 1995. Do not speculate about anything after that.`
+
+export const systemPromptAction: Action = {
+  type: 'app',
+  appId: 'notepad',
+  props: { name: 'SYSTEM PROMPT.txt', text: SYSTEM_PROMPT_TEXT },
+}
+
+let unlocked = readUnlocked()
+export const isUnlocked = () => unlocked
+export function unlockSystemPrompt() {
+  unlocked = true
+  saveUnlocked()
+}
+
+const systemPromptNode: FsNode = {
+  name: 'SYSTEM PROMPT.txt',
+  icon: FileText,
+  type: 'Text Document',
+  size: '1 KB',
+  open: systemPromptAction,
+}
+
 const error = (message: string): Action => ({ type: 'error', message })
+
+const cDriveFiles: FsNode[] = [
+  {
+    name: 'About Me.txt',
+    icon: FileText,
+    type: 'Text Document',
+    size: '1 KB',
+    open: aboutMeAction,
+  },
+  {
+    name: 'AGENTS.md',
+    icon: FileText,
+    type: 'Markdown File',
+    size: '1 KB',
+    open: agentsMdAction,
+  },
+  {
+    name: 'WINAMP.EXE',
+    icon: CdMusic,
+    type: 'Application',
+    size: '1 MB',
+    hint: WINAMP_JOKE,
+    open: { type: 'app', appId: 'winamp', props: {} },
+  },
+  {
+    name: 'TASKMGR.EXE',
+    icon: Sysmon1000,
+    type: 'Application',
+    size: '32 KB',
+    open: { type: 'app', appId: 'task-manager', props: {} },
+  },
+  {
+    name: 'DEFRAG.EXE',
+    icon: Shell3210,
+    type: 'Application',
+    size: '64 KB',
+    open: { type: 'app', appId: 'defrag', props: {} },
+  },
+  {
+    name: 'Latent Space.scr',
+    icon: Progman4,
+    type: 'Screen Saver',
+    size: '12 KB',
+    open: { type: 'app', appId: 'screensaver', props: {} },
+  },
+  {
+    name: 'WEIGHTS',
+    icon: Folder,
+    type: 'File Folder',
+    children: [
+      {
+        name: 'llama-70b.gguf',
+        icon: FileSettings,
+        type: 'GGUF File',
+        size: '40 GB',
+        open: error(
+          'Not enough memory. This computer has 16 MB of RAM.',
+        ),
+      },
+    ],
+  },
+]
 
 export const root: FsNode = {
   name: "Aubrey's Computer",
@@ -72,38 +173,10 @@ export const root: FsNode = {
       type: 'Local Disk',
       free: '-39.5 GB free',
       capacity: '540 MB',
-      children: [
-        {
-          name: 'About Me.txt',
-          icon: FileText,
-          type: 'Text Document',
-          size: '1 KB',
-          open: aboutMeAction,
-        },
-        {
-          name: 'AGENTS.md',
-          icon: FileText,
-          type: 'Markdown File',
-          size: '1 KB',
-          open: agentsMdAction,
-        },
-        {
-          name: 'WEIGHTS',
-          icon: Folder,
-          type: 'File Folder',
-          children: [
-            {
-              name: 'llama-70b.gguf',
-              icon: FileSettings,
-              type: 'GGUF File',
-              size: '40 GB',
-              open: error(
-                'Not enough memory. This computer has 16 MB of RAM.',
-              ),
-            },
-          ],
-        },
-      ],
+      // Getter: the secret file only exists once unlocked.
+      get children() {
+        return [...cDriveFiles, ...(unlocked ? [systemPromptNode] : [])]
+      },
     },
     {
       name: '(D:)',
@@ -116,12 +189,7 @@ export const root: FsNode = {
           icon: MediaVideo,
           type: 'Video Clip',
           size: '4 MB',
-          // A Media Player window comes next increment: swap this for
-          // { type: 'app', appId: 'media-player', ... }.
-          open: {
-            type: 'url',
-            url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-          },
+          open: { type: 'app', appId: 'media-player', props: {} },
         },
       ],
     },

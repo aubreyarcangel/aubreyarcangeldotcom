@@ -1,4 +1,5 @@
 import { List, TaskBar } from '@react95/core'
+import { CdMusic } from '@react95/icons/CdMusic'
 import { Computer } from '@react95/icons/Computer'
 import { FileText } from '@react95/icons/FileText'
 import { FolderOpen } from '@react95/icons/FolderOpen'
@@ -9,17 +10,26 @@ import { InfoBubble } from '@react95/icons/InfoBubble'
 import { KeyboardMouse } from '@react95/icons/KeyboardMouse'
 import { Mailnews20 } from '@react95/icons/Mailnews20'
 import { Notepad } from '@react95/icons/Notepad'
+import { Progman4 } from '@react95/icons/Progman4'
 import { RecycleFull } from '@react95/icons/RecycleFull'
+import { Shell3210 } from '@react95/icons/Shell3210'
+import { Sysmon1000 } from '@react95/icons/Sysmon1000'
 import { WindowsExplorer } from '@react95/icons/WindowsExplorer'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { runAction } from './actions.ts'
 import type { Action, IconComponent } from './apps/types.ts'
 import { IconButton, IconLink } from './components/IconButton.tsx'
+import { IdleWatcher } from './components/IdleWatcher.tsx'
+import { PiEgg } from './components/PiEgg.tsx'
 import {
   GITHUB_URL,
   LINKEDIN_URL,
+  WINAMP_JOKE,
   aboutMeAction,
   agentsMdAction,
+  isUnlocked,
+  systemPromptAction,
+  unlockSystemPrompt,
 } from './fs.ts'
 import { useWindows } from './wm/context.ts'
 import { WindowManager } from './wm/WindowManager.tsx'
@@ -48,15 +58,43 @@ const ieAction: Action = {
   props: {},
 }
 
-const DESKTOP_ICONS: { label: string; icon: IconComponent; action: Action }[] =
+const winampAction: Action = { type: 'app', appId: 'winamp', props: {} }
+const taskManagerAction: Action = {
+  type: 'app',
+  appId: 'task-manager',
+  props: {},
+}
+const defragAction: Action = { type: 'app', appId: 'defrag', props: {} }
+const screensaverAction: Action = {
+  type: 'app',
+  appId: 'screensaver',
+  props: {},
+}
+
+type DesktopIcon = {
+  label: string
+  icon: IconComponent
+  action?: Action
+  href?: string
+  title?: string
+}
+
+const DESKTOP_ICONS: DesktopIcon[] =
   [
     { label: "Aubrey's Computer", icon: Computer, action: computerAction },
+    { label: 'LinkedIn', icon: Globe, href: LINKEDIN_URL },
     {
       label: 'Recycle Bin',
       icon: RecycleFull,
       action: { type: 'app', appId: 'recycle-bin', props: {} },
     },
     { label: 'Internet Explorer', icon: Ie, action: ieAction },
+    {
+      label: 'Winamp',
+      icon: CdMusic,
+      action: winampAction,
+      title: WINAMP_JOKE,
+    },
     {
       label: 'Free Cell',
       icon: Freecell1,
@@ -69,6 +107,22 @@ const DESKTOP_ICONS: { label: string; icon: IconComponent; action: Action }[] =
 function Desktop() {
   const { open } = useWindows()
   const [selected, setSelected] = useState<string>()
+  const [unlocked, setUnlocked] = useState(isUnlocked)
+  const icons: DesktopIcon[] = unlocked
+    ? [
+        ...DESKTOP_ICONS,
+        {
+          label: 'SYSTEM PROMPT.txt',
+          icon: FileText,
+          action: systemPromptAction,
+        },
+      ]
+    : DESKTOP_ICONS
+  const reveal = useCallback(() => {
+    unlockSystemPrompt()
+    setUnlocked(true)
+    runAction(systemPromptAction, open)
+  }, [open])
 
   // Deep link: /#about opens About Me.txt.
   useEffect(() => {
@@ -86,19 +140,25 @@ function Desktop() {
         className='desktop'
         onClick={(e) => e.target === e.currentTarget && setSelected(undefined)}
       >
-        {DESKTOP_ICONS.map(({ label, icon, action }) => (
-          <IconButton
-            key={label}
-            tone='desktop'
-            icon={icon}
-            label={label}
-            selected={selected === label}
-            onSelect={() => setSelected(label)}
-            onOpen={() => runAction(action, open)}
-          />
-        ))}
-        <IconLink icon={Globe} label='LinkedIn' href={LINKEDIN_URL} />
+        {icons.map(({ label, icon, action, href, title }) =>
+          href ? (
+            <IconLink key={label} icon={icon} label={label} href={href} />
+          ) : (
+            <IconButton
+              key={label}
+              tone='desktop'
+              icon={icon}
+              label={label}
+              title={title}
+              selected={selected === label}
+              onSelect={() => setSelected(label)}
+              onOpen={() => action && runAction(action, open)}
+            />
+          ),
+        )}
       </main>
+      <IdleWatcher />
+      <PiEgg onReveal={reveal} />
 
       <TaskBar
         list={
@@ -123,6 +183,31 @@ function Desktop() {
                   onClick={() => runAction(aboutMeAction, open)}
                 >
                   Notepad
+                </List.Item>
+                <List.Item
+                  icon={<CdMusic variant='32x32_4' />}
+                  title={WINAMP_JOKE}
+                  onClick={() => runAction(winampAction, open)}
+                >
+                  Winamp
+                </List.Item>
+                <List.Item
+                  icon={<Sysmon1000 variant='32x32_4' />}
+                  onClick={() => runAction(taskManagerAction, open)}
+                >
+                  Task Manager
+                </List.Item>
+                <List.Item
+                  icon={<Shell3210 variant='32x32_4' />}
+                  onClick={() => runAction(defragAction, open)}
+                >
+                  Disk Defragmenter
+                </List.Item>
+                <List.Item
+                  icon={<Progman4 variant='32x32_4' />}
+                  onClick={() => runAction(screensaverAction, open)}
+                >
+                  Latent Space
                 </List.Item>
               </List>
             </List.Item>

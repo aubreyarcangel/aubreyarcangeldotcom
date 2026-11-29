@@ -2,18 +2,28 @@ import { List } from '@react95/core'
 import type { Modal } from '@react95/core'
 import { Computer } from '@react95/icons/Computer'
 import { Computer2 } from '@react95/icons/Computer2'
+import { CdMusic } from '@react95/icons/CdMusic'
 import { Ie } from '@react95/icons/Ie'
+import { Mplayer10 } from '@react95/icons/Mplayer10'
+import { Progman4 } from '@react95/icons/Progman4'
+import { Shell3210 } from '@react95/icons/Shell3210'
+import { Sysmon1000 } from '@react95/icons/Sysmon1000'
 import { Notepad } from '@react95/icons/Notepad'
 import { RecycleFull } from '@react95/icons/RecycleFull'
 import { User4 } from '@react95/icons/User4'
 import type { ComponentProps, ComponentType } from 'react'
 import { resolvePath, root } from '../fs.ts'
+import { Defrag } from './Defrag.tsx'
 import { ErrorDialog } from './ErrorDialog.tsx'
 import { Explorer } from './Explorer.tsx'
 import { InternetExplorer } from './InternetExplorer.tsx'
+import { MediaPlayer } from './MediaPlayer.tsx'
 import { Notepad as NotepadApp } from './Notepad.tsx'
 import { RecycleBin } from './RecycleBin.tsx'
+import { Screensaver } from './Screensaver.tsx'
 import { SystemProperties } from './SystemProperties.tsx'
+import { TaskManager } from './TaskManager.tsx'
+import { Winamp } from './Winamp.tsx'
 import type {
   AppComponentProps,
   AppId,
@@ -36,6 +46,10 @@ export interface AppDef<K extends AppId> {
   instanceKey?: (props: AppPropsMap[K]) => string
   /** Small centered dialog: no minimize, Enter/Esc close it. */
   dialog?: boolean
+  /** Invisible window: only a taskbar button and store entry (Webamp draws itself elsewhere). */
+  ghost?: boolean
+  /** No chrome at all (full-screen overlays). */
+  bare?: boolean
   /** Set false to keep the window off the taskbar. */
   taskbar?: boolean
   menu?: (win: { close: () => void }) => ModalMenus
@@ -89,6 +103,52 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     size: { width: 680, height: 480 },
     singleton: true,
     menu: fileMenu('Close'),
+  },
+  winamp: {
+    id: 'winamp',
+    title: () => 'Winamp',
+    icon: CdMusic,
+    component: Winamp,
+    size: { width: 1, height: 1 },
+    singleton: true,
+    ghost: true,
+  },
+  'media-player': {
+    id: 'media-player',
+    title: () => 'never_gonna.avi - Media Player',
+    icon: Mplayer10,
+    component: MediaPlayer,
+    size: { width: 480, height: 400 },
+    singleton: true,
+    menu: fileMenu('Close'),
+  },
+  'task-manager': {
+    id: 'task-manager',
+    title: () => 'Windows Task Manager',
+    icon: Sysmon1000,
+    component: TaskManager,
+    size: { width: 440, height: 380 },
+    singleton: true,
+    menu: fileMenu('Exit Task Manager'),
+  },
+  defrag: {
+    id: 'defrag',
+    title: () => 'Disk Defragmenter - Context Window (C:)',
+    icon: Shell3210,
+    component: Defrag,
+    size: { width: 540, height: 390 },
+    singleton: true,
+    menu: fileMenu('Exit'),
+  },
+  screensaver: {
+    id: 'screensaver',
+    title: () => 'Latent Space',
+    icon: Progman4,
+    component: Screensaver,
+    size: { width: 1, height: 1 },
+    singleton: true,
+    bare: true,
+    taskbar: false,
   },
   'error-dialog': {
     id: 'error-dialog',

@@ -80,6 +80,7 @@ export function Explorer({
       </div>
       <div className='statusbar'>
         <span>{items.length} object(s)</span>
+        {selectedNode?.hint && <span>{selectedNode.hint}</span>}
         {selectedNode?.size && <span>{selectedNode.size}</span>}
         {drive?.free && <span>{drive.free}</span>}
         {drive?.capacity && <span>Capacity: {drive.capacity}</span>}

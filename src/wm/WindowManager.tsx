@@ -46,14 +46,19 @@ export function WindowManager({ children }: { children: ReactNode }) {
     [dispatch, focus, restore],
   )
 
+  // Stable identities: apps put these in effect dependency lists.
+  const close = useCallback(
+    (id: string) => dispatch({ type: 'close', id }),
+    [dispatch],
+  )
+  const update = useCallback<WindowsApi['update']>(
+    (id, patch) => dispatch({ type: 'update', id, patch }),
+    [dispatch],
+  )
+
   const api = useMemo<WindowsApi>(
-    () => ({
-      windows: state.windows,
-      open: open as OpenFn,
-      close: (id) => dispatch({ type: 'close', id }),
-      update: (id, patch) => dispatch({ type: 'update', id, patch }),
-    }),
-    [state.windows, open, dispatch],
+    () => ({ windows: state.windows, open: open as OpenFn, close, update }),
+    [state.windows, open, close, update],
   )
 
   return (

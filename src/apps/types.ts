@@ -18,7 +18,12 @@ export type AppPropsMap = {
   'recycle-bin': NoProps
   'system-properties': NoProps
   'internet-explorer': NoProps
-  'error-dialog': { message: string; title?: string }
+  'error-dialog': { message: string; title?: string; kind?: 'error' | 'info' }
+  winamp: NoProps
+  'media-player': NoProps
+  'task-manager': NoProps
+  defrag: NoProps
+  screensaver: NoProps
 }
 
 export type AppId = keyof AppPropsMap
