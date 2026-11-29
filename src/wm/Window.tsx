@@ -1,5 +1,12 @@
 import { Modal, ModalEvents, TitleBar, useModal } from '@react95/core'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  createElement,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { getApp } from '../apps/registry.tsx'
@@ -429,7 +436,10 @@ export function Window({ win }: { win: WindowState }) {
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
       onDoubleClick={onDoubleClick}
-      icon={<Icon variant='32x32_4' />}
+      // A module-level icon component chosen per window (e.g. per file).
+      icon={createElement(def.windowIcon?.(win.props) ?? Icon, {
+        variant: '32x32_4',
+      })}
       title={def.title(win.props)}
       hasWindowButton={def.taskbar !== false}
       dragOptions={{ disabled: true, defaultPosition: { x: 0, y: 0 } }}

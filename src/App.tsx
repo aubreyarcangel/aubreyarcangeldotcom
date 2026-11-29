@@ -1,7 +1,6 @@
 import { List, TaskBar } from '@react95/core'
 import { CdMusic } from '@react95/icons/CdMusic'
 import { Computer } from '@react95/icons/Computer'
-import { FileText } from '@react95/icons/FileText'
 import { FolderOpen } from '@react95/icons/FolderOpen'
 import { Globe } from '@react95/icons/Globe'
 import { Freecell1 } from '@react95/icons/Freecell1'
@@ -17,9 +16,15 @@ import { RecycleFull } from '@react95/icons/RecycleFull'
 import { Shell3210 } from '@react95/icons/Shell3210'
 import { Sysmon1000 } from '@react95/icons/Sysmon1000'
 import { WindowsExplorer } from '@react95/icons/WindowsExplorer'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { MouseEvent } from 'react'
 import { EvalsweeperIcon } from './apps/EvalsweeperIcon.tsx'
+import {
+  AboutMeIcon,
+  AgentsMdIcon,
+  SystemPromptIcon,
+} from './apps/FileIcons.tsx'
+import { PaintIcon } from './apps/PaintIcon.tsx'
 import { runAction } from './actions.ts'
 import type { Action, IconComponent } from './apps/types.ts'
 import { IconButton, IconLink } from './components/IconButton.tsx'
@@ -37,6 +42,7 @@ import {
   aboutMeAction,
   agentsMdAction,
   isUnlocked,
+  subscribeUnlocked,
   systemPromptAction,
   unlockSystemPrompt,
 } from './fs.ts'
@@ -80,6 +86,8 @@ const evalsweeperAction: Action = {
   appId: 'evalsweeper',
   props: {},
 }
+const paintAction: Action = { type: 'app', appId: 'paint', props: {} }
+const freecellAction: Action = { type: 'app', appId: 'freecell', props: {} }
 const screensaverAction: Action = {
   type: 'app',
   appId: 'screensaver',
@@ -113,11 +121,12 @@ const DESKTOP_ICONS: DesktopIcon[] =
     {
       label: 'Free Cell',
       icon: Freecell1,
-      action: { type: 'error', message: 'FreeCell requires 12 GB of VRAM.' },
+      action: freecellAction,
     },
     { label: 'Evalsweeper', icon: EvalsweeperIcon, action: evalsweeperAction },
-    { label: 'About Me.txt', icon: FileText, action: aboutMeAction },
-    { label: 'AGENTS.md', icon: FileText, action: agentsMdAction },
+    { label: 'Paint', icon: PaintIcon, action: paintAction },
+    { label: 'About Me.txt', icon: AboutMeIcon, action: aboutMeAction },
+    { label: 'AGENTS.md', icon: AgentsMdIcon, action: agentsMdAction },
   ]
 
 /**
@@ -136,7 +145,7 @@ const keepMenuOpen = (e: MouseEvent<HTMLElement>) => {
 function Desktop() {
   const { open } = useWindows()
   const [selected, setSelected] = useState<string>()
-  const [unlocked, setUnlocked] = useState(isUnlocked)
+  const unlocked = useSyncExternalStore(subscribeUnlocked, isUnlocked)
   const { screen } = usePower()
   const menu = useDesktopMenu()
   const [blink, setBlink] = useState(false)
@@ -172,14 +181,13 @@ function Desktop() {
         ...DESKTOP_ICONS,
         {
           label: 'SYSTEM PROMPT.txt',
-          icon: FileText,
+          icon: SystemPromptIcon,
           action: systemPromptAction,
         },
       ]
     : DESKTOP_ICONS
   const reveal = useCallback(() => {
     unlockSystemPrompt()
-    setUnlocked(true)
     runAction(systemPromptAction, open)
   }, [open])
 
@@ -257,6 +265,12 @@ function Desktop() {
                   Notepad
                 </List.Item>
                 <List.Item
+                  icon={<PaintIcon variant='32x32_4' />}
+                  onClick={() => runAction(paintAction, open)}
+                >
+                  Paint
+                </List.Item>
+                <List.Item
                   icon={<CdMusic variant='32x32_4' />}
                   title={WINAMP_JOKE}
                   onClick={() => runAction(winampAction, open)}
@@ -286,6 +300,12 @@ function Desktop() {
                   onClick={() => runAction(evalsweeperAction, open)}
                 >
                   Evalsweeper
+                </List.Item>
+                <List.Item
+                  icon={<Freecell1 variant='32x32_4' />}
+                  onClick={() => runAction(freecellAction, open)}
+                >
+                  FreeCell
                 </List.Item>
                 <List.Item
                   icon={<Progman4 variant='32x32_4' />}

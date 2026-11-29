@@ -1,18 +1,11 @@
-const KEY = 'latentspace.unlocked'
+/** Older builds remembered the jailbreak under this key; it now lasts one page load. */
+const LEGACY_KEY = 'latentspace.unlocked'
 
-/** Storage can throw (private mode, blocked cookies): fail closed. */
-export function readUnlocked(): boolean {
+/** Storage can throw (private mode, blocked cookies): ignore it. */
+export function forgetLegacyUnlock() {
   try {
-    return window.localStorage.getItem(KEY) === '1'
+    window.localStorage.removeItem(LEGACY_KEY)
   } catch {
-    return false
-  }
-}
-
-export function saveUnlocked() {
-  try {
-    window.localStorage.setItem(KEY, '1')
-  } catch {
-    // Works without storage; it just isn't remembered.
+    // Nothing stored, or nothing we can reach.
   }
 }

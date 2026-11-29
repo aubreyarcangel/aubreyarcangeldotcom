@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DosPrompt } from '../apps/DosPrompt.tsx'
+import { lockSystemPrompt } from '../fs.ts'
 import { useWindows } from '../wm/context.ts'
 import { markBootSeen, usePower } from './context.ts'
 import './power.css'
@@ -80,7 +81,10 @@ export function PowerScreens() {
       open('align')
       return
     }
+    // Shut down / restart / MS-DOS mode all end with a fresh boot: forget the
+    // jailbreak (its windows are closed with the rest).
     closeAll()
+    lockSystemPrompt()
     setScreen(request === 'shutdown' ? 'off' : request === 'restart' ? 'boot' : 'dos')
   }, [request, setRequest, setScreen, closeAll, open])
 
