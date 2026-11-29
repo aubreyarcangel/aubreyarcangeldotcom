@@ -42,6 +42,8 @@ export interface AppDef<K extends AppId> {
   size: { width: number; height?: number }
   /** Smallest size the window can be resized to (title bar stays usable). */
   minSize?: { width: number; height: number }
+  /** Phones: height follows the content (up to the available space) instead of `size.height`. */
+  phoneAutoHeight?: boolean
   /** Only one window ever; opening again focuses it. */
   singleton?: boolean
   /** Opening with an equal key focuses the existing window instead. */
@@ -78,6 +80,7 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     component: NotepadApp,
     size: { width: 440, height: 280 },
     minSize: { width: 260, height: 160 },
+    phoneAutoHeight: true,
     instanceKey: ({ name }) => name,
     menu: fileMenu('Exit'),
   },
