@@ -1,14 +1,18 @@
 import { ModalEvents, useModal } from '@react95/core'
 import { useEffect, useLayoutEffect, useState } from 'react'
-import type { WindowState } from '../apps/types.ts'
+import type { AppId, WindowState } from '../apps/types.ts'
 import { track } from '../lib/analytics.ts'
+import { appName } from '../lib/appNames.ts'
 import { createAppTimer } from '../lib/appTime.ts'
 import type { AppTimeEvent } from '../lib/appTime.ts'
 import { usePower } from '../power/context.ts'
 
 const send = (events: AppTimeEvent[]) =>
   events.forEach(({ appId, seconds }) =>
-    track('app_time', { app_id: appId, app_seconds: seconds }),
+    track('app_time', {
+      app_id: appName(appId as AppId),
+      app_seconds: seconds,
+    }),
   )
 
 /**
@@ -18,7 +22,7 @@ const send = (events: AppTimeEvent[]) =>
  * active title bar): the last `ModalVisibilityChanged` id is the front window,
  * unless it is minimized. Pressing the bare desktop counts as no focus.
  * Counting pauses while the page is hidden, the screensaver is up, or the
- * power screen isn't the desktop. Only app ids and seconds are sent.
+ * power screen isn't the desktop. Only friendly app names and seconds are sent.
  */
 export function useAppTimeTracking(windows: WindowState[]) {
   const { subscribe } = useModal()
@@ -26,7 +30,7 @@ export function useAppTimeTracking(windows: WindowState[]) {
   const [{ timer, live, refocus }] = useState(() => {
     const timer = createAppTimer()
     const live = {
-      windows: new Map<string, string>(), // window id -> app id
+      windows: new Map<string, AppId>(), // window id -> app id
       active: null as string | null, // window id from the modal bus
       minimized: new Set<string>(),
     }
@@ -45,12 +49,12 @@ export function useAppTimeTracking(windows: WindowState[]) {
   // Opens and closes. Layout effect: runs before the new Modal's own focus
   // event, so the window id -> app id map is ready for it.
   useLayoutEffect(() => {
-    const next = new Map(windows.map((w) => [w.id, w.appId as string]))
+    const next = new Map(windows.map((w) => [w.id, w.appId]))
     const now = Date.now()
     for (const [id, appId] of next) {
       if (live.windows.has(id)) continue
       live.windows.set(id, appId)
-      track('app_open', { app_id: appId })
+      track('app_open', { app_id: appName(appId) })
     }
     const closed = [...live.windows].filter(([id]) => !next.has(id))
     for (const [id] of closed) live.windows.delete(id)

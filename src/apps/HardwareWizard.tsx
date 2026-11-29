@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { KeyboardEvent } from 'react'
 import { LINKEDIN_URL } from '../fs.ts'
 import { track } from '../lib/analytics.ts'
+import { appName } from '../lib/appNames.ts'
 import { useWindows } from '../wm/context.ts'
 import { TASKBAR_H } from '../wm/placement.ts'
 import { HumanHardwareIcon } from './HardwareWizardIcon.tsx'
@@ -71,7 +72,7 @@ export function HardwareWizard({
         target='_blank'
         rel='noopener noreferrer'
         data-autofocus
-        onClick={() => track('wizard_linkedin', { app_id: 'hardware-wizard' })}
+        onClick={() => track('wizard_linkedin', { app_id: appName('hardware-wizard') })}
       >
         Connect on LinkedIn
       </Button>
