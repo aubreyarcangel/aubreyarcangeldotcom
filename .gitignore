@@ -20,3 +20,6 @@ dist
 *.swp
 Thumbs.db
 .aws/
+
+# agent worktrees
+.claude/worktrees/
