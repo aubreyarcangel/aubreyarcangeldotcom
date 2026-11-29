@@ -29,6 +29,23 @@
     <meta name="twitter:image" content="https://aubreyarcangel.com/og.png" />
     <meta name="twitter:image:alt" content="A black DOS prompt reading C:\&gt;Aubrey Arcangel with a blinking cursor, and the line Senior software engineer building AI systems." />
     <script>
+      // Google Analytics 4: load gtag.js only on the production hostname (no hits from localhost/preview/tests).
+      ;(function () {
+        var h = location.hostname
+        if (h !== 'aubreyarcangel.com' && h !== 'www.aubreyarcangel.com') return
+        var s = document.createElement('script')
+        s.async = true
+        s.src = 'https://www.googletagmanager.com/gtag/js?id=G-PK7LTDYM62'
+        document.head.appendChild(s)
+        window.dataLayer = window.dataLayer || []
+        window.gtag = function () {
+          window.dataLayer.push(arguments)
+        }
+        window.gtag('js', new Date())
+        window.gtag('config', 'G-PK7LTDYM62')
+      })()
+    </script>
+    <script>
       // Paint saved display settings before first paint (mirrors src/lib/display.ts).
       ;(function () {
         var d = document.documentElement
