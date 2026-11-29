@@ -26,6 +26,7 @@ export type AppPropsMap = {
   evalsweeper: NoProps
   paint: NoProps
   freecell: NoProps
+  'garbage-worm': NoProps
   screensaver: NoProps
   'dos-prompt': NoProps
   shutdown: NoProps

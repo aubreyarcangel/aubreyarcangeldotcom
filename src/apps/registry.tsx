@@ -12,6 +12,7 @@ import { Progman4 } from '@react95/icons/Progman4'
 import { Shell3210 } from '@react95/icons/Shell3210'
 import { Sysmon1000 } from '@react95/icons/Sysmon1000'
 import { Notepad } from '@react95/icons/Notepad'
+import { RecycleFile } from '@react95/icons/RecycleFile'
 import { RecycleFull } from '@react95/icons/RecycleFull'
 import { User4 } from '@react95/icons/User4'
 import type { ComponentProps, ComponentType } from 'react'
@@ -26,6 +27,7 @@ import { EvalsweeperIcon } from './EvalsweeperIcon.tsx'
 import { Explorer } from './Explorer.tsx'
 import { notepadIconFor } from './FileIcons.tsx'
 import { FreeCell } from './freecell/FreeCell.tsx'
+import { GarbageWorm } from './GarbageWorm.tsx'
 import { InternetExplorer } from './InternetExplorer.tsx'
 import { MediaPlayer } from './MediaPlayer.tsx'
 import { Notepad as NotepadApp } from './Notepad.tsx'
@@ -168,6 +170,16 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     minSize: { width: 320, height: 240 },
     singleton: true,
     menu: fileMenu('Exit Task Manager'),
+  },
+  'garbage-worm': {
+    id: 'garbage-worm',
+    title: () => 'garbage',
+    icon: RecycleFile,
+    component: GarbageWorm,
+    size: { width: 440, height: 400 },
+    minSize: { width: 300, height: 260 },
+    singleton: true,
+    menu: fileMenu('Close'),
   },
   defrag: {
     id: 'defrag',
