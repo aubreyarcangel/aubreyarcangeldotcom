@@ -5,6 +5,7 @@ import { Computer2 } from '@react95/icons/Computer2'
 import { CdMusic } from '@react95/icons/CdMusic'
 import { Ie } from '@react95/icons/Ie'
 import { Mplayer10 } from '@react95/icons/Mplayer10'
+import { Progman10 } from '@react95/icons/Progman10'
 import { Progman4 } from '@react95/icons/Progman4'
 import { Shell3210 } from '@react95/icons/Shell3210'
 import { Sysmon1000 } from '@react95/icons/Sysmon1000'
@@ -14,6 +15,7 @@ import { User4 } from '@react95/icons/User4'
 import type { ComponentProps, ComponentType } from 'react'
 import { resolvePath, root } from '../fs.ts'
 import { Defrag } from './Defrag.tsx'
+import { DosPrompt } from './DosPrompt.tsx'
 import { ErrorDialog } from './ErrorDialog.tsx'
 import { Explorer } from './Explorer.tsx'
 import { InternetExplorer } from './InternetExplorer.tsx'
@@ -161,6 +163,15 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     singleton: true,
     bare: true,
     taskbar: false,
+  },
+  'dos-prompt': {
+    id: 'dos-prompt',
+    title: () => 'MS-DOS Prompt',
+    icon: Progman10,
+    component: DosPrompt,
+    size: { width: 580, height: 340 },
+    minSize: { width: 300, height: 180 },
+    menu: fileMenu('Close'),
   },
   'error-dialog': {
     id: 'error-dialog',

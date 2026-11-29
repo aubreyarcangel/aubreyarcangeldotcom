@@ -24,6 +24,7 @@ export type AppPropsMap = {
   'task-manager': NoProps
   defrag: NoProps
   screensaver: NoProps
+  'dos-prompt': NoProps
 }
 
 export type AppId = keyof AppPropsMap

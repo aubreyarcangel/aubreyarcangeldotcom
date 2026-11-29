@@ -1,0 +1,61 @@
+.dos {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  overflow-y: auto;
+  background: #000;
+  color: #c0c0c0;
+  font: 14px/1.25 'Courier New', Courier, monospace;
+  cursor: text;
+  user-select: text;
+}
+
+.dos:focus {
+  outline: none;
+}
+
+.dos--full {
+  position: fixed;
+  inset: 0;
+  z-index: 90002;
+  padding: 12px;
+}
+
+.dos-out {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dos-line {
+  display: flex;
+  align-items: baseline;
+  white-space: pre;
+}
+
+.dos-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  caret-color: #c0c0c0;
+}
+
+.dos-input:focus {
+  outline: none;
+}
+
+/* iOS zooms into inputs under 16px; keep the whole terminal that size on touch. */
+@media (pointer: coarse), (max-width: 599px) {
+  .dos,
+  .dos-input {
+    font-size: 16px;
+  }
+}

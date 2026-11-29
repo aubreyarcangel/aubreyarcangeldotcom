@@ -8,6 +8,7 @@ import { HhctrlIcondisk350 } from '@react95/icons/HhctrlIcondisk350'
 import { MediaCd } from '@react95/icons/MediaCd'
 import { CdMusic } from '@react95/icons/CdMusic'
 import { MediaVideo } from '@react95/icons/MediaVideo'
+import { Progman10 } from '@react95/icons/Progman10'
 import { Progman4 } from '@react95/icons/Progman4'
 import { ReaderShared } from '@react95/icons/ReaderShared'
 import { Shell3210 } from '@react95/icons/Shell3210'
@@ -130,6 +131,13 @@ const cDriveFiles: FsNode[] = [
     type: 'Application',
     size: '64 KB',
     open: { type: 'app', appId: 'defrag', props: {} },
+  },
+  {
+    name: 'MSDOS.EXE',
+    icon: Progman10,
+    type: 'Application',
+    size: '24 KB',
+    open: { type: 'app', appId: 'dos-prompt', props: {} },
   },
   {
     name: 'Latent Space.scr',

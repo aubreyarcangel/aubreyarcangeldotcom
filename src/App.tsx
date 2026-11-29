@@ -10,6 +10,7 @@ import { InfoBubble } from '@react95/icons/InfoBubble'
 import { KeyboardMouse } from '@react95/icons/KeyboardMouse'
 import { Mailnews20 } from '@react95/icons/Mailnews20'
 import { Notepad } from '@react95/icons/Notepad'
+import { Progman10 } from '@react95/icons/Progman10'
 import { Progman4 } from '@react95/icons/Progman4'
 import { RecycleFull } from '@react95/icons/RecycleFull'
 import { Shell3210 } from '@react95/icons/Shell3210'
@@ -64,6 +65,7 @@ const taskManagerAction: Action = {
   appId: 'task-manager',
   props: {},
 }
+const dosAction: Action = { type: 'app', appId: 'dos-prompt', props: {} }
 const defragAction: Action = { type: 'app', appId: 'defrag', props: {} }
 const screensaverAction: Action = {
   type: 'app',
@@ -202,6 +204,12 @@ function Desktop() {
                   onClick={() => runAction(defragAction, open)}
                 >
                   Disk Defragmenter
+                </List.Item>
+                <List.Item
+                  icon={<Progman10 variant='32x32_4' />}
+                  onClick={() => runAction(dosAction, open)}
+                >
+                  MS-DOS Prompt
                 </List.Item>
                 <List.Item
                   icon={<Progman4 variant='32x32_4' />}
