@@ -12,7 +12,7 @@ function idleMs() {
 }
 
 /** Starts the screensaver after a stretch of no input. Renders nothing. */
-export function IdleWatcher() {
+export function IdleWatcher({ suspended = false }: { suspended?: boolean }) {
   const { windows, open } = useWindows()
   const mediaPlayerOpen = windows.some((w) => w.appId === 'media-player')
   const screensaverOpen = windows.some((w) => w.appId === 'screensaver')
@@ -31,6 +31,7 @@ export function IdleWatcher() {
       // Hold the clock while something is "using" the computer.
       if (
         document.hidden ||
+        suspended ||
         reduced ||
         mediaPlayerOpen ||
         screensaverOpen ||
@@ -50,7 +51,7 @@ export function IdleWatcher() {
       ACTIVITY.forEach((t) => window.removeEventListener(t, touch, true))
       document.removeEventListener('visibilitychange', touch)
     }
-  }, [mediaPlayerOpen, screensaverOpen, open])
+  }, [mediaPlayerOpen, screensaverOpen, suspended, open])
 
   return null
 }

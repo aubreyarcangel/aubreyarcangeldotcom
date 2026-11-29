@@ -51,6 +51,7 @@ export function WindowManager({ children }: { children: ReactNode }) {
     (id: string) => dispatch({ type: 'close', id }),
     [dispatch],
   )
+  const closeAll = useCallback(() => dispatch({ type: 'closeAll' }), [dispatch])
   const update = useCallback<WindowsApi['update']>(
     (id, patch) => dispatch({ type: 'update', id, patch }),
     [dispatch],
@@ -70,11 +71,12 @@ export function WindowManager({ children }: { children: ReactNode }) {
       windows: state.windows,
       open: open as OpenFn,
       close,
+      closeAll,
       update,
       setGeom,
       setMaximized,
     }),
-    [state.windows, open, close, update, setGeom, setMaximized],
+    [state.windows, open, close, closeAll, update, setGeom, setMaximized],
   )
 
   return (

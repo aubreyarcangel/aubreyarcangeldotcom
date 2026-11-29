@@ -25,6 +25,8 @@ export type AppPropsMap = {
   defrag: NoProps
   screensaver: NoProps
   'dos-prompt': NoProps
+  shutdown: NoProps
+  align: NoProps
 }
 
 export type AppId = keyof AppPropsMap

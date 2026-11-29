@@ -10,6 +10,7 @@ import { InfoBubble } from '@react95/icons/InfoBubble'
 import { KeyboardMouse } from '@react95/icons/KeyboardMouse'
 import { Mailnews20 } from '@react95/icons/Mailnews20'
 import { Notepad } from '@react95/icons/Notepad'
+import { Computer3 } from '@react95/icons/Computer3'
 import { Progman10 } from '@react95/icons/Progman10'
 import { Progman4 } from '@react95/icons/Progman4'
 import { RecycleFull } from '@react95/icons/RecycleFull'
@@ -22,6 +23,9 @@ import type { Action, IconComponent } from './apps/types.ts'
 import { IconButton, IconLink } from './components/IconButton.tsx'
 import { IdleWatcher } from './components/IdleWatcher.tsx'
 import { PiEgg } from './components/PiEgg.tsx'
+import { PowerProvider } from './power/PowerProvider.tsx'
+import { PowerScreens } from './power/PowerScreens.tsx'
+import { usePower } from './power/context.ts'
 import {
   GITHUB_URL,
   LINKEDIN_URL,
@@ -110,6 +114,7 @@ function Desktop() {
   const { open } = useWindows()
   const [selected, setSelected] = useState<string>()
   const [unlocked, setUnlocked] = useState(isUnlocked)
+  const { screen } = usePower()
   const icons: DesktopIcon[] = unlocked
     ? [
         ...DESKTOP_ICONS,
@@ -159,7 +164,8 @@ function Desktop() {
           ),
         )}
       </main>
-      <IdleWatcher />
+      <IdleWatcher suspended={screen !== 'on'} />
+      <PowerScreens />
       <PiEgg onReveal={reveal} />
 
       <TaskBar
@@ -247,6 +253,15 @@ function Desktop() {
             >
               About Me
             </List.Item>
+
+            <List.Divider />
+
+            <List.Item
+              icon={<Computer3 variant='32x32_4' />}
+              onClick={() => open('shutdown')}
+            >
+              Shut Down…
+            </List.Item>
           </List>
         }
       />
@@ -256,9 +271,11 @@ function Desktop() {
 
 function App() {
   return (
-    <WindowManager>
-      <Desktop />
-    </WindowManager>
+    <PowerProvider>
+      <WindowManager>
+        <Desktop />
+      </WindowManager>
+    </PowerProvider>
   )
 }
 

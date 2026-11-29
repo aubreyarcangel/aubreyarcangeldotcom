@@ -14,6 +14,7 @@ import { RecycleFull } from '@react95/icons/RecycleFull'
 import { User4 } from '@react95/icons/User4'
 import type { ComponentProps, ComponentType } from 'react'
 import { resolvePath, root } from '../fs.ts'
+import { AlignProgress } from './AlignProgress.tsx'
 import { Defrag } from './Defrag.tsx'
 import { DosPrompt } from './DosPrompt.tsx'
 import { ErrorDialog } from './ErrorDialog.tsx'
@@ -23,6 +24,7 @@ import { MediaPlayer } from './MediaPlayer.tsx'
 import { Notepad as NotepadApp } from './Notepad.tsx'
 import { RecycleBin } from './RecycleBin.tsx'
 import { Screensaver } from './Screensaver.tsx'
+import { ShutDown } from './ShutDown.tsx'
 import { SystemProperties } from './SystemProperties.tsx'
 import { TaskManager } from './TaskManager.tsx'
 import { Winamp } from './Winamp.tsx'
@@ -172,6 +174,26 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     size: { width: 580, height: 340 },
     minSize: { width: 300, height: 180 },
     menu: fileMenu('Close'),
+  },
+  shutdown: {
+    id: 'shutdown',
+    title: () => 'Shut Down Windows',
+    icon: Computer2,
+    component: ShutDown,
+    size: { width: 400 },
+    singleton: true,
+    dialog: true,
+    taskbar: false,
+  },
+  align: {
+    id: 'align',
+    title: () => 'Align',
+    icon: Computer2,
+    component: AlignProgress,
+    size: { width: 300 },
+    singleton: true,
+    dialog: true,
+    taskbar: false,
   },
   'error-dialog': {
     id: 'error-dialog',

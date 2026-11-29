@@ -11,6 +11,8 @@ export interface WindowsApi {
   windows: WindowState[]
   open: OpenFn
   close: (id: string) => void
+  /** Close every window (restart / shut down). */
+  closeAll: () => void
   update: (id: string, patch: Partial<AppPropsMap[AppId]>) => void
   setGeom: (id: string, geom: Geom) => void
   setMaximized: (id: string, maximized: boolean) => void
