@@ -194,7 +194,16 @@ function reducer(g: Game, a: Act): Game {
   )
 }
 
-const newSeed = () => Math.floor(Math.random() * 2 ** 31)
+/** `?seed=N` (read once) makes mine placement deterministic, for testing. */
+const FIXED_SEED = (() => {
+  try {
+    const v = new URLSearchParams(window.location.search).get('seed')
+    return v !== null && /^\d+$/.test(v) ? Number(v) : null
+  } catch {
+    return null
+  }
+})()
+const newSeed = () => FIXED_SEED ?? Math.floor(Math.random() * 2 ** 31)
 
 // ---- best times ----
 const BEST_KEY = 'evalsweeper-best'
@@ -298,18 +307,16 @@ const Board = memo(function Board({
 }: BoardProps) {
   const { cols, rows } = g.level
   const refs = useRef<(HTMLButtonElement | null)[]>([])
-  const press = useRef<{
-    timer: number
-    x: number
-    y: number
-    fired: boolean
-  } | null>(null)
+  const timer = useRef<number | null>(null)
+  const origin = useRef<{ x: number; y: number } | null>(null)
+  const fired = useRef(false)
   const lastTouch = useRef(0)
 
   const cancelTimer = () => {
-    if (press.current) window.clearTimeout(press.current.timer)
+    if (timer.current !== null) window.clearTimeout(timer.current)
+    timer.current = null
   }
-  useEffect(() => () => cancelTimer(), [])
+  useEffect(() => cancelTimer, [])
   useEffect(() => {
     const up = () => onPress(false)
     window.addEventListener('pointerup', up)
@@ -326,29 +333,26 @@ const Board = memo(function Board({
   const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
     const i = idx(e)
     cancelTimer()
-    press.current = null
+    fired.current = false
+    origin.current = null
     if (e.pointerType === 'touch') {
       lastTouch.current = Date.now()
-      const p = {
-        x: e.clientX,
-        y: e.clientY,
-        fired: false,
-        timer: window.setTimeout(() => {
-          p.fired = true
-          dispatch({ t: 'flag', i })
-          onPress(false)
-        }, LONG_PRESS_MS),
-      }
-      press.current = p
+      origin.current = { x: e.clientX, y: e.clientY }
+      timer.current = window.setTimeout(() => {
+        timer.current = null
+        fired.current = true
+        dispatch({ t: 'flag', i })
+        onPress(false)
+      }, LONG_PRESS_MS)
     }
     if (e.button === 0 && !g.revealed[i] && !g.flagged[i]) onPress(true)
   }
   const onPointerMove = (e: PointerEvent<HTMLButtonElement>) => {
-    const p = press.current
+    const o = origin.current
     if (
-      p &&
-      !p.fired &&
-      Math.hypot(e.clientX - p.x, e.clientY - p.y) > LONG_PRESS_SLOP
+      o &&
+      timer.current !== null &&
+      Math.hypot(e.clientX - o.x, e.clientY - o.y) > LONG_PRESS_SLOP
     ) {
       cancelTimer()
     }
@@ -356,9 +360,9 @@ const Board = memo(function Board({
   const onClick = (e: MouseEvent<HTMLButtonElement>) => {
     const i = idx(e)
     onFocus(i)
-    if (press.current?.fired) {
+    if (fired.current) {
       // The long press already flagged; don't also reveal.
-      press.current = null
+      fired.current = false
       return
     }
     dispatch({ t: 'reveal', i, seed: newSeed() })
@@ -400,9 +404,8 @@ const Board = memo(function Board({
     refs.current[next]?.focus()
   }
 
-  const cells = []
   const lost = g.status === 'lost'
-  for (let i = 0; i < cols * rows; i++) {
+  const cells = Array.from({ length: cols * rows }, (_, i) => {
     const rev = g.revealed[i]
     const isMine = !!g.mines?.[i]
     const flag = g.flagged[i] && !rev
@@ -423,7 +426,7 @@ const Board = memo(function Board({
       )
     else if (wrong) content = <span className='es-wrong'>🐛</span>
     else if (flag) content = '🚩'
-    cells.push(
+    return (
       <button
         key={i}
         type='button'
@@ -443,9 +446,9 @@ const Board = memo(function Board({
         onClick={onClick}
       >
         {content}
-      </button>,
+      </button>
     )
-  }
+  })
   return (
     <div
       className='es-grid'
@@ -521,15 +524,12 @@ export function Evalsweeper({ id, close }: AppComponentProps<object>) {
   }, [geom, narrow, wantW, id, setGeom])
 
   // Phones can't fit the bigger boards: fall back to the largest that fits.
-  useEffect(() => {
-    if (!available.includes(level)) startLevel(available.at(-1) ?? LEVELS[0])
-  }, [available, level, startLevel])
+  if (!available.includes(level)) startLevel(available.at(-1) ?? LEVELS[0])
 
   // Timer: starts on the first reveal, stops at 999 or when the game ends.
   useEffect(() => {
     if (status !== 'playing') return
     const t0 = Date.now()
-    setElapsed(1)
     const iv = window.setInterval(
       () => setElapsed(Math.min(999, Math.floor((Date.now() - t0) / 1000) + 1)),
       250,
@@ -537,18 +537,20 @@ export function Evalsweeper({ id, close }: AppComponentProps<object>) {
     return () => window.clearInterval(iv)
   }, [status])
 
-  // Record a best time on a win.
-  useEffect(() => {
-    if (status !== 'won') return
-    const prev = readBest()
-    if (prev[level.id] === undefined || elapsed < prev[level.id]) {
-      const next = { ...prev, [level.id]: elapsed }
-      writeBest(next)
-      setBest(next)
+  // Record a best time on a win (state adjusted during render, storage in an effect).
+  const [seenStatus, setSeenStatus] = useState<Status>(status)
+  if (seenStatus !== status) {
+    setSeenStatus(status)
+    if (status === 'won') {
+      const prev = best[level.id]
+      if (prev === undefined || elapsed < prev) {
+        setBest({ ...best, [level.id]: elapsed })
+      }
     }
-    // Only when the status flips to won.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [status])
+  }
+  useEffect(() => {
+    if (status === 'won') writeBest(best)
+  }, [status, best])
 
   // Close the Game menu on an outside click.
   useEffect(() => {
