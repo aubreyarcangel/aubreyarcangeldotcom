@@ -18,11 +18,21 @@ export function reducer(state: WmState, action: WmAction): WmState {
   switch (action.type) {
     case 'open': {
       const seq = state.seq + 1
+      // Lowest cascade slot not used by an open window, so a new window
+      // never lands exactly on top of an existing one.
+      const used = new Set(state.windows.map((w) => w.slot))
+      let slot = seq % SLOTS
+      for (let i = 0; i < SLOTS; i++) {
+        if (!used.has(i)) {
+          slot = i
+          break
+        }
+      }
       const win: WindowState = {
         id: `${action.appId}-${seq}`,
         appId: action.appId,
         props: action.props,
-        slot: seq % SLOTS,
+        slot,
       }
       return { windows: [...state.windows, win], seq }
     }
