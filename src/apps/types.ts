@@ -1,0 +1,52 @@
+import type { ComponentType } from 'react'
+
+/** Every icon in @react95/icons has a 32x32_4 variant; CSS scales it down. */
+export type IconComponent = ComponentType<{ variant?: '32x32_4' }>
+
+type NoProps = Record<string, never>
+
+/** Props each app's windows carry. Add one line per new app. */
+export type AppPropsMap = {
+  explorer: { path: string[] }
+  notepad: {
+    name: string
+    text?: string
+    src?: string
+    /** Real anchors shown under the text. */
+    links?: { label: string; url: string }[]
+  }
+  'recycle-bin': NoProps
+  'system-properties': NoProps
+  'internet-explorer': NoProps
+  'error-dialog': { message: string; title?: string }
+}
+
+export type AppId = keyof AppPropsMap
+
+/** What happens when a desktop icon, menu item or file is opened. */
+export type Action =
+  | { [K in AppId]: { type: 'app'; appId: K; props: AppPropsMap[K] } }[AppId]
+  | { type: 'url'; url: string }
+  | { type: 'error'; message: string }
+
+export type OpenFn = <K extends AppId>(
+  appId: K,
+  ...args: Record<string, never> extends AppPropsMap[K]
+    ? [props?: AppPropsMap[K]]
+    : [props: AppPropsMap[K]]
+) => void
+
+export interface WindowState {
+  id: string
+  appId: AppId
+  props: AppPropsMap[AppId]
+  /** Cascade slot used for the window's initial position. */
+  slot: number
+}
+
+export interface AppComponentProps<P> {
+  id: string
+  props: P
+  close: () => void
+  update: (patch: Partial<P>) => void
+}
