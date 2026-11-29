@@ -13,12 +13,12 @@ const SOCIAL_LINKS = [
   {
     icon: <Mailnews20 variant='16x16_4' />,
     name: 'LinkedIn',
-    url: '//linkedin.com/in/aubreyarcangel',
+    url: 'https://linkedin.com/in/aubreyarcangel',
   },
   {
     icon: <KeyboardMouse variant='32x32_4' />,
     name: 'GitHub',
-    url: '//github.com/aubreyarcangel',
+    url: 'https://github.com/aubreyarcangel',
   },
 ]
 
@@ -88,15 +88,16 @@ function App() {
               Find me
               <List>
                 {SOCIAL_LINKS.map(({ icon, name, url }) => (
-                  <List.Item
-                    as='a'
-                    href={url}
-                    icon={icon}
-                    key={name}
-                    rel='noopener noreferrer'
-                    target='_blank'
-                  >
-                    {name}
+                  <List.Item key={name} style={{ padding: 0 }}>
+                    <a
+                      className='menu-link'
+                      href={url}
+                      rel='noopener noreferrer'
+                      target='_blank'
+                    >
+                      {icon}
+                      {name}
+                    </a>
                   </List.Item>
                 ))}
               </List>
