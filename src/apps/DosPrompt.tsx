@@ -50,6 +50,8 @@ const PROGRAMS: Record<string, Action> = {
   desk: { type: 'app', appId: 'display-properties', props: {} },
   control: { type: 'app', appId: 'explorer', props: { path: ['Control Panel'] } },
   freecell: { type: 'app', appId: 'freecell', props: {} },
+  slop3d: { type: 'app', appId: 'slop', props: {} },
+  slop: { type: 'app', appId: 'slop', props: {} },
 }
 
 const UNITS: Record<string, number> = { KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 }
@@ -280,7 +282,7 @@ export function DosPrompt({ close, fullscreen, onExit }: Props) {
       case 'help':
         return print(
           'Commands: CD, CLS, DATE, DIR, ECHO, EXIT, HELP, MEM, START, TYPE, VER',
-          'Drives: A: C: D: G:   Programs: WINAMP, TASKMGR, DEFRAG, EXPLORER, NOTEPAD, EVALSWEEPER, FREECELL, DISPLAY, CONTROL',
+          'Drives: A: C: D: G:   Programs: WINAMP, TASKMGR, DEFRAG, EXPLORER, NOTEPAD, EVALSWEEPER, FREECELL, SLOP3D, DISPLAY, CONTROL',
           'There are other commands. They are not here because there is no room.',
         )
       case 'cls':

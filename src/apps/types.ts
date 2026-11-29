@@ -33,6 +33,7 @@ export type AppPropsMap = {
   evalsweeper: NoProps
   paint: NoProps
   freecell: NoProps
+  slop: NoProps
   gibson: NoProps
   'garbage-worm': NoProps
   screensaver: NoProps

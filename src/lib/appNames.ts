@@ -20,6 +20,7 @@ export const APP_NAMES: Record<AppId, string> = {
   evalsweeper: 'Evalsweeper',
   paint: 'Paint',
   freecell: 'FreeCell',
+  slop: 'Slop 3D',
   gibson: 'The Gibson',
   'garbage-worm': 'Garbage file',
   screensaver: 'Latent Space',

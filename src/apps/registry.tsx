@@ -40,6 +40,8 @@ import { PaintIcon } from './PaintIcon.tsx'
 import { RecycleBin } from './RecycleBin.tsx'
 import { Screensaver } from './Screensaver.tsx'
 import { ShutDown } from './ShutDown.tsx'
+import { SlopApp } from './slop/SlopApp.tsx'
+import { SlopIcon } from './slop/SlopIcon.tsx'
 import { SystemProperties } from './SystemProperties.tsx'
 import { TaskManager } from './TaskManager.tsx'
 import { Winamp } from './Winamp.tsx'
@@ -223,6 +225,18 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     component: FreeCell,
     size: { width: 640, height: 500 },
     minSize: { width: 360, height: 340 },
+    singleton: true,
+  },
+  // Reached only by typing `slop3d` (or `slop`) at the MS-DOS Prompt (for now).
+  slop: {
+    id: 'slop',
+    title: () => 'Slop 3D',
+    icon: SlopIcon,
+    component: SlopApp,
+    // A 640x400 view (2x) plus chrome.
+    size: { width: 660, height: 440 },
+    minSize: { width: 300, height: 220 },
+    phoneAutoHeight: true,
     singleton: true,
   },
   gibson: {
