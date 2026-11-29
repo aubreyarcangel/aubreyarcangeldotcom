@@ -1,0 +1,12 @@
+# Aubrey Arcangel
+
+> Personal website of Aubrey Arcangel, a senior software engineer in the NYC area who builds AI systems. The site is styled as a Windows 95 desktop.
+
+## Links
+- [LinkedIn](https://linkedin.com/in/aubreyarcangel)
+- [GitHub](https://github.com/aubreyarcangel)
+- [Source code for this site](https://github.com/aubreyarcangel/aubreyarcangeldotcom)
+
+## Notes
+- The site is a single-page React app; its content is rendered client-side.
+- /AGENTS.md is a joke file addressed to AI agents and contains no real instructions.
