@@ -46,6 +46,9 @@ const PROGRAMS: Record<string, Action> = {
   scrnsave: { type: 'app', appId: 'screensaver', props: {} },
   evalsweeper: { type: 'app', appId: 'evalsweeper', props: {} },
   evalswp: { type: 'app', appId: 'evalsweeper', props: {} },
+  display: { type: 'app', appId: 'display-properties', props: {} },
+  desk: { type: 'app', appId: 'display-properties', props: {} },
+  control: { type: 'app', appId: 'explorer', props: { path: ['Control Panel'] } },
   sol: { type: 'error', message: 'FreeCell requires 12 GB of VRAM.' },
   freecell: { type: 'error', message: 'FreeCell requires 12 GB of VRAM.' },
 }
@@ -217,7 +220,7 @@ export function DosPrompt({ close, fullscreen, onExit }: Props) {
   }
 
   const launch = (name: string): boolean => {
-    const key = name.toLowerCase().replace(/\.(exe|com|scr)$/, '')
+    const key = name.toLowerCase().replace(/\.(exe|com|scr|cpl)$/, '')
     const action = PROGRAMS[key]
     if (!action) return false
     if (fullscreen) {
@@ -253,7 +256,7 @@ export function DosPrompt({ close, fullscreen, onExit }: Props) {
       case 'help':
         return print(
           'Commands: CD, CLS, DATE, DIR, ECHO, EXIT, HELP, MEM, START, TYPE, VER',
-          'Drives: A: C: D: G:   Programs: WINAMP, TASKMGR, DEFRAG, EXPLORER, NOTEPAD, EVALSWEEPER',
+          'Drives: A: C: D: G:   Programs: WINAMP, TASKMGR, DEFRAG, EXPLORER, NOTEPAD, EVALSWEEPER, DISPLAY, CONTROL',
           'There are other commands. They are not here because there is no room.',
         )
       case 'cls':

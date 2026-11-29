@@ -2,6 +2,7 @@ import { List } from '@react95/core'
 import type { Modal } from '@react95/core'
 import { Computer } from '@react95/icons/Computer'
 import { Computer2 } from '@react95/icons/Computer2'
+import { Desk100 } from '@react95/icons/Desk100'
 import { CdMusic } from '@react95/icons/CdMusic'
 import { Ie } from '@react95/icons/Ie'
 import { Mplayer10 } from '@react95/icons/Mplayer10'
@@ -17,6 +18,7 @@ import { resolvePath, root } from '../fs.ts'
 import { AlignProgress } from './AlignProgress.tsx'
 import { Defrag } from './Defrag.tsx'
 import { DosPrompt } from './DosPrompt.tsx'
+import { DisplayProperties } from './DisplayProperties.tsx'
 import { ErrorDialog } from './ErrorDialog.tsx'
 import { Evalsweeper } from './Evalsweeper.tsx'
 import { EvalsweeperIcon } from './EvalsweeperIcon.tsx'
@@ -108,6 +110,15 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     icon: Computer2,
     component: SystemProperties,
     size: { width: 340, height: 330 },
+    singleton: true,
+    dialog: true,
+  },
+  'display-properties': {
+    id: 'display-properties',
+    title: () => 'Display Properties',
+    icon: Desk100,
+    component: DisplayProperties,
+    size: { width: 380 },
     singleton: true,
     dialog: true,
   },

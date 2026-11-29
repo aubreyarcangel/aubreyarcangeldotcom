@@ -23,6 +23,8 @@ import { EvalsweeperIcon } from './apps/EvalsweeperIcon.tsx'
 import { runAction } from './actions.ts'
 import type { Action, IconComponent } from './apps/types.ts'
 import { IconButton, IconLink } from './components/IconButton.tsx'
+import { DesktopMenu } from './components/DesktopMenu.tsx'
+import { useDesktopMenu } from './components/useDesktopMenu.ts'
 import { IdleWatcher } from './components/IdleWatcher.tsx'
 import { PiEgg } from './components/PiEgg.tsx'
 import { PowerProvider } from './power/PowerProvider.tsx'
@@ -136,6 +138,35 @@ function Desktop() {
   const [selected, setSelected] = useState<string>()
   const [unlocked, setUnlocked] = useState(isUnlocked)
   const { screen } = usePower()
+  const menu = useDesktopMenu()
+  const [blink, setBlink] = useState(false)
+  const refresh = useCallback(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    setBlink(true)
+    window.setTimeout(() => setBlink(false), 140)
+  }, [])
+  // Never leave the menu open under (or reappearing after) power screens.
+  const { at: menuAt, close: closeMenu, openAt: openMenuAt } = menu
+  useEffect(() => {
+    if (screen !== 'on' && menuAt) closeMenu()
+  }, [screen, menuAt, closeMenu])
+
+  // Keyboard: Shift+F10 / the Menu key opens the desktop menu, anchored to the
+  // focused desktop icon (or the top-left). Not from inside windows or dialogs.
+  useEffect(() => {
+    if (screen !== 'on') return
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return
+      const el = document.activeElement as HTMLElement | null
+      if (el?.closest('.win, [role="dialog"], [role="menu"], input, textarea')) return
+      e.preventDefault()
+      const r = el?.closest('.icon-btn')?.getBoundingClientRect()
+      openMenuAt(r ? { x: r.left + 8, y: r.bottom - 4 } : { x: 24, y: 24 })
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [screen, openMenuAt])
+
   const icons: DesktopIcon[] = unlocked
     ? [
         ...DESKTOP_ICONS,
@@ -165,7 +196,8 @@ function Desktop() {
   return (
     <>
       <main
-        className='desktop'
+        className={blink ? 'desktop desktop--blink' : 'desktop'}
+        {...menu.bind}
         onClick={(e) => e.target === e.currentTarget && setSelected(undefined)}
       >
         {icons.map(({ label, icon, action, href, title }) =>
@@ -185,6 +217,14 @@ function Desktop() {
           ),
         )}
       </main>
+      {menu.at && screen === 'on' && (
+        <DesktopMenu
+          at={menu.at}
+          onClose={menu.close}
+          onRefresh={refresh}
+          onProperties={() => open('display-properties')}
+        />
+      )}
       <IdleWatcher suspended={screen !== 'on'} />
       <PowerScreens />
       <PiEgg onReveal={reveal} />

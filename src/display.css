@@ -1,0 +1,511 @@
+/*
+ * Display settings: wallpapers, color schemes, the desktop context menu and
+ * the Display Properties dialog.
+ *
+ * Wallpapers and schemes are keyed on data-wp / data-scheme attributes. They
+ * match both <html> (the real desktop) and `.mon-screen` (the preview monitor
+ * in Display Properties), so the preview is drawn by the same rules.
+ *
+ * No !important anywhere in here: the production minifier has dropped such
+ * rules before. Library rules live in @layer react95, so any unlayered rule
+ * beats them; our own rules win on specificity (`html[data-scheme] ...`).
+ */
+
+/* ---- Wallpapers: original art, CSS gradients and inline SVG only ---- */
+
+html[data-wp='clouds'],
+.mon-screen[data-wp='clouds'] {
+  --wp-color: #4f95d8;
+  --wp-size: auto;
+  --wp-image:
+    radial-gradient(ellipse 13% 5% at 22% 27%, #fff 0 55%, transparent 72%),
+    radial-gradient(ellipse 9% 6% at 17% 25%, #fff 0 55%, transparent 72%),
+    radial-gradient(ellipse 10% 5.5% at 28% 25%, #fff 0 55%, transparent 72%),
+    radial-gradient(ellipse 15% 5% at 72% 18%, rgba(255, 255, 255, 0.95) 0 50%, transparent 72%),
+    radial-gradient(ellipse 9% 6% at 66% 15%, rgba(255, 255, 255, 0.95) 0 50%, transparent 72%),
+    radial-gradient(ellipse 10% 5% at 79% 16%, rgba(255, 255, 255, 0.95) 0 50%, transparent 72%),
+    radial-gradient(ellipse 16% 6% at 48% 58%, rgba(255, 255, 255, 0.85) 0 50%, transparent 72%),
+    radial-gradient(ellipse 10% 7% at 42% 55%, rgba(255, 255, 255, 0.85) 0 50%, transparent 72%),
+    radial-gradient(ellipse 11% 6% at 56% 55%, rgba(255, 255, 255, 0.85) 0 50%, transparent 72%),
+    radial-gradient(ellipse 14% 5% at 14% 78%, rgba(255, 255, 255, 0.7) 0 50%, transparent 72%),
+    radial-gradient(ellipse 12% 5% at 86% 74%, rgba(255, 255, 255, 0.7) 0 50%, transparent 72%),
+    linear-gradient(#3a7fd0, #8ec5f0 65%, #d6edff);
+}
+
+html[data-wp='loss-curve'],
+.mon-screen[data-wp='loss-curve'] {
+  --wp-color: #0d1b2a;
+  --wp-size: 100% 100%;
+  --wp-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300' preserveAspectRatio='none'%3E%3Crect width='400' height='300' fill='%230d1b2a'/%3E%3Cg stroke='%231f3a58' stroke-width='1' vector-effect='non-scaling-stroke'%3E%3Cpath d='M0 50H400M0 100H400M0 150H400M0 200H400M0 250H400M50 0V300M100 0V300M150 0V300M200 0V300M250 0V300M300 0V300M350 0V300' vector-effect='non-scaling-stroke'/%3E%3C/g%3E%3Cpath d='M0 40C25 150 60 215 120 238S250 258 400 262' fill='none' stroke='%235ec8ff' stroke-width='2' stroke-dasharray='6 5' vector-effect='non-scaling-stroke'/%3E%3Cpath d='M0 28C30 130 70 200 130 228S260 246 400 250' fill='none' stroke='%23ffb454' stroke-width='3' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+}
+
+html[data-wp='latent-space'],
+.mon-screen[data-wp='latent-space'] {
+  --wp-color: #080a24;
+  --wp-size: auto, 170px 170px;
+  --wp-image:
+    radial-gradient(ellipse 60% 50% at 70% 35%, rgba(90, 70, 190, 0.35), transparent 70%),
+    url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27240%27 height=%27240%27%3E%3Ccircle cx=%270%27 cy=%27221%27 r=%270.6%27 fill=%27%23b9a6ff%27 opacity=%270.74%27/%3E%3Ccircle cx=%2779%27 cy=%27180%27 r=%270.9%27 fill=%27%23b9a6ff%27 opacity=%270.80%27/%3E%3Ccircle cx=%27196%27 cy=%2758%27 r=%271.0%27 fill=%27%23b9a6ff%27 opacity=%270.48%27/%3E%3Ccircle cx=%27164%27 cy=%27112%27 r=%271.6%27 fill=%27%239ff0ff%27 opacity=%270.52%27/%3E%3Ccircle cx=%27123%27 cy=%27222%27 r=%271.0%27 fill=%27%23ffe9a8%27 opacity=%270.95%27/%3E%3Ccircle cx=%27218%27 cy=%2789%27 r=%271.1%27 fill=%27%23cfe0ff%27 opacity=%270.53%27/%3E%3Ccircle cx=%2771%27 cy=%27103%27 r=%271.2%27 fill=%27%23ffe9a8%27 opacity=%270.85%27/%3E%3Ccircle cx=%27211%27 cy=%2714%27 r=%270.9%27 fill=%27%23ffe9a8%27 opacity=%270.68%27/%3E%3Ccircle cx=%2746%27 cy=%27218%27 r=%270.8%27 fill=%27%23cfe0ff%27 opacity=%270.82%27/%3E%3Ccircle cx=%27222%27 cy=%27124%27 r=%270.8%27 fill=%27%23cfe0ff%27 opacity=%270.65%27/%3E%3Ccircle cx=%27102%27 cy=%2780%27 r=%270.9%27 fill=%27%23cfe0ff%27 opacity=%270.95%27/%3E%3Ccircle cx=%27110%27 cy=%27207%27 r=%270.9%27 fill=%27%23ffe9a8%27 opacity=%270.73%27/%3E%3Ccircle cx=%27165%27 cy=%27225%27 r=%271.0%27 fill=%27%23cfe0ff%27 opacity=%270.77%27/%3E%3Ccircle cx=%2784%27 cy=%2779%27 r=%271.1%27 fill=%27%239ff0ff%27 opacity=%270.51%27/%3E%3Ccircle cx=%27197%27 cy=%2719%27 r=%270.6%27 fill=%27%23ffffff%27 opacity=%271.00%27/%3E%3Ccircle cx=%2753%27 cy=%27152%27 r=%270.8%27 fill=%27%23ffe9a8%27 opacity=%270.53%27/%3E%3Ccircle cx=%27221%27 cy=%27212%27 r=%271.6%27 fill=%27%239ff0ff%27 opacity=%270.95%27/%3E%3Ccircle cx=%27183%27 cy=%2766%27 r=%270.7%27 fill=%27%23ffffff%27 opacity=%270.45%27/%3E%3Ccircle cx=%27148%27 cy=%2756%27 r=%270.8%27 fill=%27%23b9a6ff%27 opacity=%270.58%27/%3E%3Ccircle cx=%27212%27 cy=%2756%27 r=%271.1%27 fill=%27%23ffffff%27 opacity=%270.72%27/%3E%3Ccircle cx=%271%27 cy=%27219%27 r=%271.1%27 fill=%27%23ffffff%27 opacity=%270.95%27/%3E%3Ccircle cx=%2745%27 cy=%27232%27 r=%271.0%27 fill=%27%23cfe0ff%27 opacity=%270.57%27/%3E%3Ccircle cx=%2750%27 cy=%27135%27 r=%271.0%27 fill=%27%23b9a6ff%27 opacity=%270.84%27/%3E%3Ccircle cx=%27120%27 cy=%278%27 r=%271.1%27 fill=%27%23ffffff%27 opacity=%270.83%27/%3E%3Ccircle cx=%27214%27 cy=%279%27 r=%271.6%27 fill=%27%239ff0ff%27 opacity=%271.00%27/%3E%3Ccircle cx=%27229%27 cy=%27184%27 r=%270.7%27 fill=%27%23b9a6ff%27 opacity=%270.94%27/%3E%3Ccircle cx=%2796%27 cy=%2756%27 r=%271.1%27 fill=%27%23ffe9a8%27 opacity=%270.64%27/%3E%3Ccircle cx=%27149%27 cy=%27176%27 r=%271.0%27 fill=%27%23ffe9a8%27 opacity=%270.56%27/%3E%3Ccircle cx=%2775%27 cy=%27237%27 r=%271.6%27 fill=%27%23b9a6ff%27 opacity=%270.93%27/%3E%3Ccircle cx=%27220%27 cy=%2748%27 r=%270.6%27 fill=%27%23ffe9a8%27 opacity=%270.76%27/%3E%3Ccircle cx=%27185%27 cy=%27227%27 r=%270.6%27 fill=%27%23ffe9a8%27 opacity=%270.54%27/%3E%3Ccircle cx=%27159%27 cy=%27125%27 r=%270.9%27 fill=%27%23b9a6ff%27 opacity=%270.65%27/%3E%3Ccircle cx=%27180%27 cy=%276%27 r=%270.9%27 fill=%27%23cfe0ff%27 opacity=%270.85%27/%3E%3Ccircle cx=%2770%27 cy=%2757%27 r=%270.8%27 fill=%27%23ffffff%27 opacity=%270.88%27/%3E%3Ccircle cx=%27197%27 cy=%27220%27 r=%271.6%27 fill=%27%23b9a6ff%27 opacity=%270.98%27/%3E%3Ccircle cx=%276%27 cy=%27183%27 r=%271.0%27 fill=%27%239ff0ff%27 opacity=%270.47%27/%3E%3Ccircle cx=%2733%27 cy=%2719%27 r=%270.6%27 fill=%27%23ffffff%27 opacity=%270.78%27/%3E%3Ccircle cx=%27227%27 cy=%2746%27 r=%270.6%27 fill=%27%23b9a6ff%27 opacity=%270.58%27/%3E%3Ccircle cx=%27110%27 cy=%27239%27 r=%271.0%27 fill=%27%23b9a6ff%27 opacity=%270.67%27/%3E%3Ccircle cx=%27100%27 cy=%2715%27 r=%271.1%27 fill=%27%239ff0ff%27 opacity=%270.53%27/%3E%3Ccircle cx=%27222%27 cy=%27122%27 r=%270.6%27 fill=%27%23b9a6ff%27 opacity=%270.54%27/%3E%3Ccircle cx=%2719%27 cy=%2765%27 r=%270.9%27 fill=%27%23ffe9a8%27 opacity=%271.00%27/%3E%3Ccircle cx=%2718%27 cy=%2799%27 r=%270.5%27 fill=%27%23ffffff%27 opacity=%270.68%27/%3E%3Ccircle cx=%2722%27 cy=%2756%27 r=%271.6%27 fill=%27%23b9a6ff%27 opacity=%270.87%27/%3E%3Ccircle cx=%27105%27 cy=%27205%27 r=%271.6%27 fill=%27%239ff0ff%27 opacity=%270.81%27/%3E%3Ccircle cx=%27137%27 cy=%2784%27 r=%270.8%27 fill=%27%23ffe9a8%27 opacity=%270.76%27/%3E%3C/svg%3E");
+}
+
+html[data-wp='gradient-descent'],
+.mon-screen[data-wp='gradient-descent'] {
+  --wp-color: #10132f;
+  --wp-size: cover;
+  --wp-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300' preserveAspectRatio='xMidYMid slice'%3E%3Crect width='400' height='300' fill='%2310132f'/%3E%3Cg transform='rotate(-25 270 170)' fill='none' stroke='%237aa2ff' stroke-width='1.5'%3E%3Cellipse cx='270' cy='170' rx='22' ry='12' opacity='.9'/%3E%3Cellipse cx='270' cy='170' rx='44' ry='24' opacity='.8'/%3E%3Cellipse cx='270' cy='170' rx='68' ry='37' opacity='.7'/%3E%3Cellipse cx='270' cy='170' rx='95' ry='51' opacity='.6'/%3E%3Cellipse cx='270' cy='170' rx='126' ry='67' opacity='.5'/%3E%3Cellipse cx='270' cy='170' rx='162' ry='85' opacity='.4'/%3E%3Cellipse cx='270' cy='170' rx='205' ry='107' opacity='.3'/%3E%3Cellipse cx='270' cy='170' rx='255' ry='132' opacity='.2'/%3E%3C/g%3E%3Cpolyline points='55,55 100,150 150,92 192,192 228,148 252,180 268,168' fill='none' stroke='%23ffd166' stroke-width='1.5' stroke-dasharray='4 3'/%3E%3Cg fill='%23ffd166'%3E%3Ccircle cx='55' cy='55' r='4'/%3E%3Ccircle cx='100' cy='150' r='3.6'/%3E%3Ccircle cx='150' cy='92' r='3.2'/%3E%3Ccircle cx='192' cy='192' r='2.8'/%3E%3Ccircle cx='228' cy='148' r='2.4'/%3E%3Ccircle cx='252' cy='180' r='2'/%3E%3Ccircle cx='268' cy='168' r='3' fill='%23ff6b6b'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+html[data-wp='tiles'],
+.mon-screen[data-wp='tiles'] {
+  --wp-color: #0a8a8a;
+  --wp-size: 32px 32px;
+  --wp-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' shape-rendering='crispEdges'%3E%3Crect width='32' height='32' fill='%230a8a8a'/%3E%3Cpath d='M0 0H32V2H2V32H0Z' fill='%2342bcbc'/%3E%3Cpath d='M32 32H0V30H30V0H32Z' fill='%23046262'/%3E%3C/svg%3E");
+}
+
+.mon-screen[data-wp='none'] {
+  --wp-color: initial;
+  --wp-image: initial;
+  --wp-size: initial;
+}
+
+html body,
+.mon-screen {
+  background-color: var(--wp-color, var(--desktop-color, #008080));
+  background-image: var(--wp-image, none);
+  background-size: var(--wp-size, auto);
+  background-position: center;
+}
+
+html[data-wp] body {
+  background-attachment: fixed;
+}
+
+html[data-wp='tiles'] body,
+.mon-screen[data-wp='tiles'] {
+  background-position: 0 0;
+}
+
+html[data-wp='latent-space'] body,
+.mon-screen[data-wp='latent-space'] {
+  background-position: center, 0 0;
+  background-repeat: no-repeat, repeat;
+}
+
+html[data-wp='loss-curve'] body,
+html[data-wp='gradient-descent'] body,
+html[data-wp='clouds'] body,
+.mon-screen[data-wp='loss-curve'],
+.mon-screen[data-wp='gradient-descent'],
+.mon-screen[data-wp='clouds'] {
+  background-repeat: no-repeat;
+}
+
+/* ---- Color schemes ----
+   Standard overrides no library variable, so it is exactly the old look. */
+
+html[data-scheme='standard'],
+.mon-screen[data-scheme='standard'] {
+  --hl-bg: #000080;
+  --hl-fg: #fff;
+  --desktop-color: #008080;
+}
+
+html[data-scheme='rose'],
+.mon-screen[data-scheme='rose'] {
+  --r95-color-headerBackground: #8a2252;
+  --r95-color-progress: #8a2252;
+  --hl-bg: #8a2252;
+  --hl-fg: #fff;
+  --desktop-color: #7d4b57;
+}
+
+html[data-scheme='spruce'],
+.mon-screen[data-scheme='spruce'] {
+  --r95-color-headerBackground: #1d5a3b;
+  --r95-color-progress: #1d5a3b;
+  --hl-bg: #1d5a3b;
+  --hl-fg: #fff;
+  --desktop-color: #355e4b;
+}
+
+html[data-scheme='eggplant'],
+.mon-screen[data-scheme='eggplant'] {
+  --r95-color-headerBackground: #5b2a6e;
+  --r95-color-progress: #5b2a6e;
+  --hl-bg: #5b2a6e;
+  --hl-fg: #fff;
+  --desktop-color: #3a2548;
+}
+
+/* High Contrast Black: white and yellow on black, everything outlined. */
+html[data-scheme='high-contrast'],
+.mon-screen[data-scheme='high-contrast'] {
+  --r95-color-anchor: #ff0;
+  --r95-color-anchorVisited: #0ff;
+  --r95-color-borderDark: #fff;
+  --r95-color-borderDarkest: #fff;
+  --r95-color-borderLight: #fff;
+  --r95-color-borderLighter: #303030;
+  --r95-color-borderLightest: #fff;
+  --r95-color-canvas: #000;
+  --r95-color-canvasText: #fff;
+  --r95-color-headerBackground: #000;
+  --r95-color-headerText: #ff0;
+  --r95-color-headerNotActiveBackground: #000;
+  --r95-color-headerNotActiveText: #c8c8c8;
+  --r95-color-material: #000;
+  --r95-color-materialText: #fff;
+  --r95-color-materialTextDisabled: #a0a0a0;
+  --r95-color-materialTextDisabledShadow: #000;
+  --r95-color-materialTextInvert: #ff0;
+  --r95-color-progress: #ff0;
+  --r95-color-inputBackground: #000;
+  --r95-color-inputBackgroundDisabled: #202020;
+  --r95-shadow-out: inset 0 0 0 1px #fff;
+  --r95-shadow-in: inset 0 0 0 1px #fff, inset 2px 2px 0 0 #808080;
+  --r95-shadow-input: inset 0 0 0 1px #fff;
+  --hl-bg: #ff0;
+  --hl-fg: #000;
+  --desktop-color: #000;
+  color: #fff;
+}
+
+/* Selection / highlight colors that index.css hard-codes as navy. */
+html[data-scheme] .icon-btn[data-selected] .icon-label,
+html[data-scheme] .details tr[data-selected] .details-name {
+  background: var(--hl-bg, #000080);
+  color: var(--hl-fg, #fff);
+}
+
+html[data-scheme] .ctrl-item:not([aria-disabled='true']):hover,
+html[data-scheme] .ctrl-item:not([aria-disabled='true']):focus,
+html[data-scheme] .dmenu-item:not([aria-disabled='true']):hover,
+html[data-scheme] .dmenu-item:not([aria-disabled='true']):focus,
+html[data-scheme] .dp-opt[aria-selected='true'] {
+  background: var(--hl-bg, #000080);
+  color: var(--hl-fg, #fff);
+}
+
+/* High contrast: the pieces that hard-code light colors. */
+html[data-scheme='high-contrast'] a,
+html[data-scheme='high-contrast'] .notepad-links a {
+  color: #ff0;
+}
+
+html[data-scheme='high-contrast'] .icon-btn--desktop .icon-label {
+  background: #000;
+  color: #fff;
+}
+
+html[data-scheme='high-contrast'] .icon-btn--window {
+  color: #fff;
+}
+
+html[data-scheme='high-contrast'] .icon-btn[data-selected] .icon-label,
+html[data-scheme='high-contrast'] .details tr[data-selected] .details-name {
+  outline-color: #000;
+}
+
+html[data-scheme='high-contrast'] .icon-btn[data-selected] svg {
+  opacity: 1;
+}
+
+html[data-scheme='high-contrast'] .pane,
+html[data-scheme='high-contrast'] .notepad,
+html[data-scheme='high-contrast'] .address input {
+  background: #000;
+  color: #fff;
+}
+
+html[data-scheme='high-contrast'] .statusbar span {
+  box-shadow: inset 0 0 0 1px #fff;
+}
+
+html[data-scheme='high-contrast'] .ctrl-item,
+html[data-scheme='high-contrast'] .dmenu-item {
+  color: #fff;
+}
+
+html[data-scheme='high-contrast'] .ctrl-item[aria-disabled='true'],
+html[data-scheme='high-contrast'] .dmenu-item[aria-disabled='true'] {
+  color: #a0a0a0;
+  text-shadow: none;
+}
+
+html[data-scheme='high-contrast'] .ctrl-sep,
+html[data-scheme='high-contrast'] .dmenu-sep {
+  border-color: #fff;
+}
+
+/* Title-bar button glyphs are black SVG images. */
+html[data-scheme='high-contrast'] .win .draggable button img {
+  filter: invert(1);
+}
+
+/* Menus built by the library: highlight inverts to black on yellow. */
+html[data-scheme='high-contrast'] [role='menuitem']:hover,
+html[data-scheme='high-contrast'] [role='menuitem']:focus-visible,
+html[data-scheme='high-contrast'] [role='menuitem'][aria-expanded='true'],
+html[data-scheme='high-contrast'] [role='menu'] li:hover,
+html[data-scheme='high-contrast'] [role='menu'] li:focus-visible {
+  background: #ff0;
+  color: #000;
+}
+
+/* Clearly visible keyboard focus. */
+html[data-scheme='high-contrast'] :focus-visible:not(.win) {
+  outline: 2px solid #ff0;
+  outline-offset: 1px;
+}
+
+html[data-scheme='high-contrast'] .ctrl-btn:focus-visible {
+  outline-offset: -3px;
+}
+
+/* ---- Desktop context menu ---- */
+
+.dmenu {
+  position: fixed;
+  z-index: 3000;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 2px;
+  background: var(--r95-color-material, #c0c0c0);
+  color: var(--r95-color-materialText, #000);
+  box-shadow: var(--r95-shadow-out);
+  font-size: 12px;
+}
+
+.dmenu:focus {
+  outline: none;
+}
+
+.dmenu-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 4px 8px 4px 22px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: default;
+}
+
+.dmenu-item:focus {
+  outline: none;
+}
+
+.dmenu-item[aria-disabled='true'] {
+  color: var(--r95-color-materialTextDisabled, #808080);
+  text-shadow: 1px 1px var(--r95-color-materialTextDisabledShadow, #fff);
+}
+
+.dmenu-sep {
+  height: 0;
+  margin: 3px 1px;
+  border-top: 1px solid var(--r95-color-borderDark, #808080);
+  border-bottom: 1px solid var(--r95-color-borderLightest, #fff);
+}
+
+@media (pointer: coarse), (max-width: 599px) {
+  .dmenu-item {
+    padding-block: 9px;
+    font-size: 14px;
+  }
+}
+
+/* Refresh: icons vanish for a beat. Never runs with reduced motion (JS). */
+.desktop--blink .icon-btn {
+  visibility: hidden;
+}
+
+/* ---- Display Properties ---- */
+
+.dp {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px;
+  font-size: 12px;
+}
+
+.dp-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.dp-label {
+  margin: 0;
+}
+
+.dp-list {
+  box-sizing: border-box;
+  height: 118px;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  background: var(--r95-color-inputBackground, #fff);
+  color: var(--r95-color-materialText, #000);
+  box-shadow: var(--r95-shadow-in);
+  list-style: none;
+}
+
+.dp-list:focus-visible {
+  outline: 1px dotted var(--r95-color-materialText, #000);
+  outline-offset: -3px;
+}
+
+.dp-opt {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: default;
+}
+
+.dp-opt:focus {
+  outline: none;
+}
+
+.dp-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.dp-buttons button {
+  min-width: 72px;
+}
+
+/* The monitor preview. */
+.mon {
+  align-self: center;
+  box-sizing: border-box;
+  width: 168px;
+  padding: 10px 10px 14px;
+  border-radius: 3px;
+  background: #c3c3c3;
+  box-shadow: inset 1px 1px #fff, inset -1px -1px #6b6b6b, 1px 1px #000;
+}
+
+html[data-scheme='high-contrast'] .mon {
+  background: #000;
+  box-shadow: inset 0 0 0 1px #fff;
+}
+
+.mon-screen {
+  position: relative;
+  box-sizing: border-box;
+  height: 102px;
+  overflow: hidden;
+  box-shadow: inset 1px 1px #6b6b6b, inset -1px -1px #fff;
+}
+
+.mon-icon {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 40px;
+  font-size: 7px;
+  line-height: 1;
+  color: #fff;
+}
+
+.mon-icon i {
+  width: 12px;
+  height: 10px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px #000;
+}
+
+.mon-icon span {
+  padding: 1px 2px;
+  background: var(--hl-bg, #000080);
+  color: var(--hl-fg, #fff);
+}
+
+.mon-win {
+  position: absolute;
+  top: 26px;
+  left: 30px;
+  right: 8px;
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 1px;
+  background: var(--r95-color-material, #c0c0c0);
+  box-shadow: var(--r95-shadow-out);
+}
+
+.mon-title {
+  padding: 1px 3px;
+  background: var(--r95-color-headerBackground, #000e7a);
+  color: var(--r95-color-headerText, #fff);
+  font-size: 7px;
+  font-weight: bold;
+  line-height: 1.3;
+}
+
+.mon-text {
+  padding: 3px 4px;
+  color: var(--r95-color-materialText, #000);
+  font-size: 7px;
+}
+
+.mon-text b {
+  font-weight: normal;
+  padding: 0 2px;
+  background: var(--hl-bg, #000080);
+  color: var(--hl-fg, #fff);
+}
+
+.mon-task {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 9px;
+  background: var(--r95-color-material, #c0c0c0);
+  box-shadow: var(--r95-shadow-out);
+}
+
+.mon-task::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  width: 18px;
+  height: 5px;
+  background: var(--r95-color-materialText, #000);
+  opacity: 0.55;
+}
+
+@media (max-width: 599px) {
+  .dp {
+    padding: 6px;
+  }
+
+  .dp-opt {
+    padding-block: 5px;
+  }
+}
+
+.desktop {
+  -webkit-touch-callout: none;
+}

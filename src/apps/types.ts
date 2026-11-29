@@ -28,6 +28,7 @@ export type AppPropsMap = {
   'dos-prompt': NoProps
   shutdown: NoProps
   align: NoProps
+  'display-properties': NoProps
 }
 
 export type AppId = keyof AppPropsMap

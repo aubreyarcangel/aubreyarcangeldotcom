@@ -87,3 +87,14 @@
     white-space: nowrap;
   }
 }
+
+/* Boot, shutdown and MS-DOS mode stay black with their own text colors in every scheme. */
+html[data-scheme] .power-screen--boot {
+  background: #000;
+  color: #c0c0c0;
+}
+
+html[data-scheme] .power-screen--off {
+  background: #000;
+  color: #ff9a1f;
+}

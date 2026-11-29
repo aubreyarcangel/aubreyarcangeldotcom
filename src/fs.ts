@@ -1,6 +1,7 @@
 import { Computer } from '@react95/icons/Computer'
 import { Computer2 } from '@react95/icons/Computer2'
 import { Controls3000 } from '@react95/icons/Controls3000'
+import { Desk100 } from '@react95/icons/Desk100'
 import { FileSettings } from '@react95/icons/FileSettings'
 import { FileText } from '@react95/icons/FileText'
 import { Folder } from '@react95/icons/Folder'
@@ -225,6 +226,12 @@ export const root: FsNode = {
           icon: Computer2,
           type: 'Control Panel Item',
           open: { type: 'app', appId: 'system-properties', props: {} },
+        },
+        {
+          name: 'Display',
+          icon: Desk100,
+          type: 'Control Panel Item',
+          open: { type: 'app', appId: 'display-properties', props: {} },
         },
       ],
     },

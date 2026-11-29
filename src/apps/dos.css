@@ -59,3 +59,19 @@
     font-size: 16px;
   }
 }
+
+/* The terminal keeps its own colors in every display scheme; no scheme focus ring on its input. */
+html[data-scheme] .dos,
+html[data-scheme] .dos-out,
+html[data-scheme] .dos-input {
+  background: transparent;
+  color: #c0c0c0;
+}
+
+html[data-scheme] .dos {
+  background: #000;
+}
+
+html[data-scheme] .dos-input:focus-visible {
+  outline: none;
+}
