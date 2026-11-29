@@ -893,3 +893,10 @@ body {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+
+/* Touch: no hover, so a tapped Start-menu parent shows its submenu while focused. */
+@media (hover: none) {
+  [role='menuitem'][aria-haspopup='menu']:focus-within > ul {
+    display: block;
+  }
+}

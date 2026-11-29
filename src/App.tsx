@@ -18,6 +18,7 @@ import { Shell3210 } from '@react95/icons/Shell3210'
 import { Sysmon1000 } from '@react95/icons/Sysmon1000'
 import { WindowsExplorer } from '@react95/icons/WindowsExplorer'
 import { useCallback, useEffect, useState } from 'react'
+import type { MouseEvent } from 'react'
 import { EvalsweeperIcon } from './apps/EvalsweeperIcon.tsx'
 import { runAction } from './actions.ts'
 import type { Action, IconComponent } from './apps/types.ts'
@@ -117,6 +118,19 @@ const DESKTOP_ICONS: DesktopIcon[] =
     { label: 'AGENTS.md', icon: FileText, action: agentsMdAction },
   ]
 
+/**
+ * Clicking a submenu parent ("Programs", "Find me") must not close the Start
+ * menu (the TaskBar closes it on any click). On touch there is no hover, so
+ * focus the row; the CSS below shows its submenu while focused.
+ */
+const keepMenuOpen = (e: MouseEvent<HTMLElement>) => {
+  const row = e.currentTarget
+  if ((e.target as HTMLElement).closest('[role="menu"]') === row.parentElement) {
+    e.stopPropagation()
+    row.focus()
+  }
+}
+
 function Desktop() {
   const { open } = useWindows()
   const [selected, setSelected] = useState<string>()
@@ -178,7 +192,10 @@ function Desktop() {
       <TaskBar
         list={
           <List>
-            <List.Item icon={<FolderOpen variant='32x32_4' />}>
+            <List.Item
+              icon={<FolderOpen variant='32x32_4' />}
+              onClick={keepMenuOpen}
+            >
               Programs
               <List>
                 <List.Item
@@ -239,7 +256,10 @@ function Desktop() {
               </List>
             </List.Item>
 
-            <List.Item icon={<WindowsExplorer variant='32x32_4' />}>
+            <List.Item
+              icon={<WindowsExplorer variant='32x32_4' />}
+              onClick={keepMenuOpen}
+            >
               Find me
               <List>
                 {SOCIAL_LINKS.map(({ icon, name, url }) => (
