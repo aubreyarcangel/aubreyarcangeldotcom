@@ -98,8 +98,13 @@ body {
 
 .win {
   box-sizing: border-box;
+}
+
+/* Dialogs can't be resized: cap them to the viewport. Ordinary windows are
+   clamped in JS (they can be resized up to the full desktop). */
+.win--dialog {
   max-width: calc(100% - 8px);
-  max-height: calc(100% - 90px);
+  max-height: calc(100% - 60px);
 }
 
 .win:focus {
@@ -779,4 +784,118 @@ body {
     position: absolute;
     inset: -9px;
   }
+}
+
+/* ---- Maximize, resize, move ---- */
+
+.win--max:not(.win--ghost) {
+  inset: 0 0 30px 0 !important;
+  width: auto !important;
+  height: auto !important;
+  max-width: none;
+  max-height: none;
+}
+
+.win .draggable {
+  touch-action: none;
+}
+
+/* Eight resize zones on the window border. */
+.rz {
+  position: absolute;
+  z-index: 4;
+}
+
+.rz-n,
+.rz-s {
+  left: 12px;
+  right: 12px;
+  height: 5px;
+  cursor: ns-resize;
+}
+
+.rz-e,
+.rz-w {
+  top: 12px;
+  bottom: 12px;
+  width: 5px;
+  cursor: ew-resize;
+}
+
+.rz-n {
+  top: -2px;
+}
+
+.rz-s {
+  bottom: -2px;
+}
+
+.rz-e {
+  right: -2px;
+}
+
+.rz-w {
+  left: -2px;
+}
+
+.rz-ne,
+.rz-nw,
+.rz-se,
+.rz-sw {
+  width: 12px;
+  height: 12px;
+}
+
+.rz-ne {
+  top: -2px;
+  right: -2px;
+  cursor: nesw-resize;
+}
+
+.rz-sw {
+  bottom: -2px;
+  left: -2px;
+  cursor: nesw-resize;
+}
+
+.rz-nw {
+  top: -2px;
+  left: -2px;
+  cursor: nwse-resize;
+}
+
+.rz-se {
+  right: -2px;
+  bottom: -2px;
+  cursor: nwse-resize;
+}
+
+/* Full-screen catcher while a window is in Move/Size mode. */
+.win-mode {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+}
+
+/* Content grows with the window. */
+.media-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+
+.media-screen iframe {
+  width: min(100cqw, 100cqh * 16 / 9);
+  height: min(100cqh, 100cqw * 9 / 16);
+  aspect-ratio: 16 / 9;
+}
+
+.defrag-pane {
+  flex: 1;
+  min-height: 0;
+}
+
+.defrag-pane canvas {
+  height: 100%;
 }

@@ -1,11 +1,19 @@
 import { createContext, useContext } from 'react'
-import type { AppId, AppPropsMap, OpenFn, WindowState } from '../apps/types.ts'
+import type {
+  AppId,
+  AppPropsMap,
+  Geom,
+  OpenFn,
+  WindowState,
+} from '../apps/types.ts'
 
 export interface WindowsApi {
   windows: WindowState[]
   open: OpenFn
   close: (id: string) => void
   update: (id: string, patch: Partial<AppPropsMap[AppId]>) => void
+  setGeom: (id: string, geom: Geom) => void
+  setMaximized: (id: string, maximized: boolean) => void
 }
 
 export const WindowsContext = createContext<WindowsApi | null>(null)

@@ -1,67 +1,106 @@
+import type { Geom } from '../apps/types.ts'
+
 /** Phones and small windows: windows are full-screen, dialogs centered. */
 export const NARROW_QUERY = '(max-width: 599px)'
 
 /** Height of the taskbar; windows keep clear of it. */
 export const TASKBAR_H = 28
-/** Modal is `position: fixed; top: 50px`; offsets below are relative to that. */
-export const TOP_OFFSET = 50
 
-export interface Point {
-  x: number
-  y: number
-}
+export const DEFAULT_MIN = { width: 240, height: 150 }
 
 const clamp = (v: number, lo: number, hi: number) =>
   Math.min(Math.max(v, lo), Math.max(lo, hi))
 
-/** Actual rendered width: CSS caps windows to the viewport minus a margin. */
-export function renderedWidth(width: number, dialog: boolean | undefined) {
+/** Actual rendered width: windows never exceed the viewport. */
+export function fitWidth(width: number, dialog: boolean | undefined) {
   return Math.min(width, window.innerWidth - (dialog ? 16 : 8))
 }
 
-/**
- * Where a window opens, as a translate offset from its CSS origin
- * (left: auto, top: 50px). Always keeps the whole title bar on screen.
- */
-export function openingPosition(
+/** Where a window opens: absolute rect, whole title bar on screen. */
+export function openingRect(
   size: { width: number; height?: number },
   slot: number,
   dialog: boolean | undefined,
   narrow: boolean,
-): Point {
-  if (narrow && !dialog) return { x: 0, y: 0 }
+): Geom {
   const vw = window.innerWidth
-  const vh = window.innerHeight
-  const w = renderedWidth(size.width, dialog)
-  const h = Math.min(size.height ?? 160, vh - TASKBAR_H - 8)
-  let left: number
-  let top: number
+  const vh = window.innerHeight - TASKBAR_H
+  const w = fitWidth(size.width, dialog)
+  const h = size.height === undefined ? undefined : Math.min(size.height, vh - 8)
+  if (narrow && !dialog) return { x: 0, y: 0, w: vw, h: vh }
+  const hEst = h ?? 160
+  let x: number
+  let y: number
   if (dialog) {
-    left = (vw - w) / 2
-    top = (vh - TASKBAR_H - h) / 2
+    x = (vw - w) / 2
+    y = (vh - hEst) / 2
   } else {
-    left = 100 + slot * 26
-    top = TOP_OFFSET + slot * 26
+    x = 100 + slot * 26
+    y = 50 + slot * 26
   }
-  left = clamp(left, 0, vw - w)
-  top = clamp(top, 0, vh - TASKBAR_H - h)
-  // Windows are flush-left by default, so `left` is the translate x; the top
-  // offset is relative to top: 50px.
-  return { x: left, y: top - TOP_OFFSET }
+  return {
+    x: clamp(x, 0, vw - w),
+    y: clamp(y, 0, vh - hEst),
+    w,
+    h,
+  }
+}
+
+export interface Rect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** The area windows may occupy: the viewport above the taskbar. */
+export const bounds = () => ({
+  w: window.innerWidth,
+  h: window.innerHeight - TASKBAR_H,
+})
+
+export function moveClamped(r: Rect, x: number, y: number): Rect {
+  const b = bounds()
+  return { ...r, x: clamp(x, 0, b.w - r.w), y: clamp(y, 0, b.h - r.h) }
 }
 
 /**
- * Shift needed so a window's rectangle sits inside the viewport above the
- * taskbar (title bar included). Zero if it already does.
+ * Resize by dragging `edge` (any of n/e/s/w, up to two) by (dx, dy) from the
+ * rect `r`, honoring a minimum size and the viewport.
  */
-export function clampShift(rect: DOMRect): Point {
-  const vw = window.innerWidth
-  const vh = window.innerHeight - TASKBAR_H
-  let dx = 0
-  let dy = 0
-  if (rect.right > vw) dx = vw - rect.right
-  if (rect.left + dx < 0) dx = -rect.left
-  if (rect.bottom > vh) dy = vh - rect.bottom
-  if (rect.top + dy < 0) dy = -rect.top
-  return { x: dx, y: dy }
+export function resizeClamped(
+  r: Rect,
+  edge: string,
+  dx: number,
+  dy: number,
+  min: { width: number; height: number },
+): Rect {
+  const b = bounds()
+  let { x, y, w, h } = r
+  if (edge.includes('e')) w = clamp(r.w + dx, min.width, b.w - r.x)
+  if (edge.includes('w')) {
+    const right = r.x + r.w
+    x = clamp(r.x + dx, 0, right - min.width)
+    w = right - x
+  }
+  if (edge.includes('s')) h = clamp(r.h + dy, min.height, b.h - r.y)
+  if (edge.includes('n')) {
+    const bottom = r.y + r.h
+    y = clamp(r.y + dy, 0, bottom - min.height)
+    h = bottom - y
+  }
+  return { x, y, w, h }
+}
+
+/** Pull a rect back inside the viewport (shrinking if it no longer fits). */
+export function fitRect(r: Rect): Rect {
+  const b = bounds()
+  const w = Math.min(r.w, b.w)
+  const h = Math.min(r.h, b.h)
+  return {
+    w,
+    h,
+    x: clamp(r.x, 0, b.w - w),
+    y: clamp(r.y, 0, b.h - h),
+  }
 }

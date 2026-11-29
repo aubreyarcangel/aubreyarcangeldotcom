@@ -40,6 +40,8 @@ export interface AppDef<K extends AppId> {
   component: ComponentType<AppComponentProps<AppPropsMap[K]>>
   /** Initial size in px. Omit height to size to content (dialogs). */
   size: { width: number; height?: number }
+  /** Smallest size the window can be resized to (title bar stays usable). */
+  minSize?: { width: number; height: number }
   /** Only one window ever; opening again focuses it. */
   singleton?: boolean
   /** Opening with an equal key focuses the existing window instead. */
@@ -66,6 +68,7 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     icon: Computer,
     component: Explorer,
     size: { width: 500, height: 360 },
+    minSize: { width: 320, height: 220 },
     menu: fileMenu('Close'),
   },
   notepad: {
@@ -74,6 +77,7 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     icon: Notepad,
     component: NotepadApp,
     size: { width: 440, height: 280 },
+    minSize: { width: 260, height: 160 },
     instanceKey: ({ name }) => name,
     menu: fileMenu('Exit'),
   },
@@ -83,6 +87,7 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     icon: RecycleFull,
     component: RecycleBin,
     size: { width: 540, height: 300 },
+    minSize: { width: 360, height: 200 },
     singleton: true,
     menu: fileMenu('Close'),
   },
@@ -101,6 +106,7 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     icon: Ie,
     component: InternetExplorer,
     size: { width: 680, height: 480 },
+    minSize: { width: 400, height: 260 },
     singleton: true,
     menu: fileMenu('Close'),
   },
@@ -119,6 +125,7 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     icon: Mplayer10,
     component: MediaPlayer,
     size: { width: 480, height: 400 },
+    minSize: { width: 320, height: 260 },
     singleton: true,
     menu: fileMenu('Close'),
   },
@@ -128,6 +135,7 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     icon: Sysmon1000,
     component: TaskManager,
     size: { width: 440, height: 380 },
+    minSize: { width: 320, height: 240 },
     singleton: true,
     menu: fileMenu('Exit Task Manager'),
   },
@@ -137,6 +145,7 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     icon: Shell3210,
     component: Defrag,
     size: { width: 540, height: 390 },
+    minSize: { width: 400, height: 320 },
     singleton: true,
     menu: fileMenu('Exit'),
   },

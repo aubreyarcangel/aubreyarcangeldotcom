@@ -9,8 +9,20 @@ interface Item {
 }
 
 interface Props {
-  canMinimize: boolean
+  /** Dialogs get a shorter menu: no Minimize or Maximize. */
+  dialog: boolean
+  enabled: {
+    restore: boolean
+    move: boolean
+    size: boolean
+    minimize: boolean
+    maximize: boolean
+  }
+  onRestore: () => void
+  onMove: () => void
+  onSize: () => void
   onMinimize: () => void
+  onMaximize: () => void
   onClose: () => void
 }
 
@@ -18,20 +30,31 @@ interface Props {
  * The Win95 Control menu: a button laid over the title-bar icon (the icon
  * itself is also used by the taskbar, so it has to stay a plain image).
  */
-export function ControlMenu({ canMinimize, onMinimize, onClose }: Props) {
+export function ControlMenu(props: Props) {
+  const { dialog, enabled, onClose } = props
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
   const items: (Item | 'separator')[] = [
-    { label: 'Restore', enabled: false },
-    { label: 'Move', enabled: false },
-    { label: 'Size', enabled: false },
-    ...(canMinimize
-      ? [{ label: 'Minimize', enabled: true, run: onMinimize }]
-      : []),
-    ...(canMinimize ? [{ label: 'Maximize', enabled: false }] : []),
+    { label: 'Restore', enabled: enabled.restore, run: props.onRestore },
+    { label: 'Move', enabled: enabled.move, run: props.onMove },
+    { label: 'Size', enabled: enabled.size, run: props.onSize },
+    ...(dialog
+      ? []
+      : [
+          {
+            label: 'Minimize',
+            enabled: enabled.minimize,
+            run: props.onMinimize,
+          },
+          {
+            label: 'Maximize',
+            enabled: enabled.maximize,
+            run: props.onMaximize,
+          },
+        ]),
     'separator' as const,
     { label: 'Close', shortcut: 'Alt+F4', enabled: true, run: onClose },
   ]
