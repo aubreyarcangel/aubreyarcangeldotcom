@@ -11,6 +11,11 @@ export const PHONE_STEP = 28
 /** Smallest content-sized phone window, so it doesn't look like a strip. */
 export const PHONE_MIN_H = 200
 
+/** Pointer travel before a touch on the title bar becomes a drag. */
+export const TOUCH_SLOP = 6
+/** Least height a phone window keeps above the taskbar when dragged low. */
+export const PHONE_KEEP_H = 120
+
 export const DEFAULT_MIN = { width: 240, height: 150 }
 
 const clamp = (v: number, lo: number, hi: number) =>
@@ -32,7 +37,15 @@ export function openingRect(
   const vh = window.innerHeight - TASKBAR_H
   const w = fitWidth(size.width, dialog)
   const h = size.height === undefined ? undefined : Math.min(size.height, vh - 8)
-  if (narrow && !dialog) return { x: 0, y: 0, w: vw, h: vh }
+  if (narrow && !dialog) {
+    // Phones: full width, cascaded from the top (see Window's phone style).
+    return {
+      x: 0,
+      y: clamp(slot * PHONE_STEP, 0, vh - 2 - PHONE_KEEP_H),
+      w: w,
+      h: size.height,
+    }
+  }
   const hEst = h ?? 160
   let x: number
   let y: number
@@ -50,6 +63,13 @@ export function openingRect(
     h,
   }
 }
+
+/** Lowest `top` a phone window may have (its title bar stays above the taskbar). */
+export const phoneMaxTop = (vh = window.innerHeight) =>
+  Math.max(0, vh - TASKBAR_H - 2 - PHONE_KEEP_H)
+
+export const clampPhoneTop = (y: number, vh = window.innerHeight) =>
+  Math.min(Math.max(y, 0), phoneMaxTop(vh))
 
 export interface Rect {
   x: number

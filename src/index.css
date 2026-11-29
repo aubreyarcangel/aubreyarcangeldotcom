@@ -885,3 +885,11 @@ body {
 .defrag-pane canvas {
   height: 100%;
 }
+
+/* Title bar: a finger drags the window, never scrolls or selects the page. */
+.win .draggable {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}

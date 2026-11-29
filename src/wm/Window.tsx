@@ -10,8 +10,9 @@ import {
   DEFAULT_MIN,
   NARROW_QUERY,
   PHONE_MIN_H,
-  PHONE_STEP,
   TASKBAR_H,
+  TOUCH_SLOP,
+  clampPhoneTop,
   fitRect,
   moveClamped,
   resizeClamped,
@@ -74,7 +75,7 @@ export function Window({ win }: { win: WindowState }) {
 
   const pinned = narrow && !def.dialog // phones: CSS pins non-dialogs
   const maximized = win.maximized && !def.dialog && !narrow
-  const canMove = !def.ghost && !maximized && !pinned
+  const canMove = !def.ghost && !maximized
   const canSize = !def.dialog && !def.ghost && !maximized && !pinned
   const min = def.minSize ?? DEFAULT_MIN
 
@@ -90,6 +91,7 @@ export function Window({ win }: { win: WindowState }) {
     px: number
     py: number
     start: Rect
+    started: boolean
   } | null>(null)
   const anchor = useRef<{ px: number; py: number; start: Rect } | null>(null)
 
@@ -101,12 +103,49 @@ export function Window({ win }: { win: WindowState }) {
   const apply = (r: Rect) => {
     const el = ref.current
     if (!el) return
+    if (latest.current.pinned) {
+      // Phones: only the vertical position moves; height re-caps with it.
+      const s = phoneStyle(r.y)
+      el.style.top = `${s.top}px`
+      el.style.height = typeof s.height === 'number' ? `${s.height}px` : s.height
+      el.style.minHeight = s.minHeight === undefined ? '' : `${s.minHeight}px`
+      el.style.maxHeight = s.maxHeight === undefined ? '' : `${s.maxHeight}px`
+      live.current = { ...r, x: 0, y: s.top }
+      return
+    }
     el.style.left = `${r.x}px`
     el.style.top = `${r.y}px`
     el.style.width = `${r.w}px`
     if (latest.current.win.geom.h !== undefined) el.style.height = `${r.h}px`
     live.current = r
   }
+  /** Phone placement for a given top: full width, content/default height, capped above the taskbar. */
+  const phoneStyle = (top: number, vh = window.innerHeight) => {
+    const t = clampPhoneTop(top, vh)
+    const cap = Math.max(0, vh - TASKBAR_H - 2 - t)
+    return def.phoneAutoHeight
+      ? {
+          left: 0,
+          top: t,
+          width: '100%',
+          height: 'auto' as string | number,
+          minHeight: Math.min(PHONE_MIN_H, cap) as number | undefined,
+          maxHeight: cap as number | undefined,
+        }
+      : {
+          left: 0,
+          top: t,
+          width: '100%',
+          height: Math.min(def.size.height ?? cap, cap) as string | number,
+          minHeight: undefined as number | undefined,
+          maxHeight: undefined as number | undefined,
+        }
+  }
+  /** Keep a moved window on screen; phone windows only move vertically. */
+  const clampMove = (r: Rect, x: number, y: number): Rect =>
+    latest.current.pinned
+      ? { ...r, x: 0, y: clampPhoneTop(y) }
+      : moveClamped(r, x, y)
   const commit = (r: Rect) =>
     setGeom(win.id, {
       x: r.x,
@@ -140,7 +179,13 @@ export function Window({ win }: { win: WindowState }) {
       setNarrow(mq.matches)
       setViewportH(window.innerHeight)
       const { win: w, maximized: max } = latest.current
-      if (mq.matches || max || !ref.current) return
+      if (mq.matches && !def.dialog) {
+        // Phone window: re-clamp the dragged position to the new viewport.
+        const y = clampPhoneTop(w.geom.y)
+        if (Math.abs(y - w.geom.y) > 0.5) setGeom(win.id, { ...w.geom, y })
+        return
+      }
+      if (max || !ref.current) return
       const cur = currentRect()
       const fit = fitRect(cur)
       if (
@@ -165,7 +210,8 @@ export function Window({ win }: { win: WindowState }) {
       window.removeEventListener('orientationchange', onResize)
     }
     // apply/currentRect only touch refs.
-  }, [def.ghost, def.bare, setGeom, win.id])
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [def.ghost, def.bare, def.dialog, setGeom, win.id])
 
   // --- Pointer: title-bar drag and edge resize ---
   const startDrag = (
@@ -179,9 +225,15 @@ export function Window({ win }: { win: WindowState }) {
       px: e.clientX,
       py: e.clientY,
       start: currentRect(),
+      // Touch must travel a few px first, so taps on the title bar stay taps.
+      started: e.pointerType !== 'touch',
     }
     live.current = drag.current.start
-    e.currentTarget.setPointerCapture(e.pointerId)
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // Not an active pointer (e.g. synthetic events); dragging still works.
+    }
   }
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || def.ghost || latest.current.mode) return
@@ -199,16 +251,21 @@ export function Window({ win }: { win: WindowState }) {
     if (!d) return
     const dx = e.clientX - d.px
     const dy = e.clientY - d.py
+    if (!d.started) {
+      if (Math.hypot(dx, dy) < TOUCH_SLOP) return
+      d.started = true
+    }
     apply(
       d.kind === 'move'
-        ? moveClamped(d.start, d.start.x + dx, d.start.y + dy)
+        ? clampMove(d.start, d.start.x + dx, d.start.y + dy)
         : resizeClamped(d.start, d.edge, dx, dy, min),
     )
   }
   const endDrag = () => {
-    if (!drag.current) return
+    const d = drag.current
+    if (!d) return
     drag.current = null
-    if (live.current) commit(live.current)
+    if (d.started && live.current) commit(live.current)
   }
   const onDoubleClick = (e: React.MouseEvent) => {
     const t = e.target as HTMLElement
@@ -275,7 +332,7 @@ export function Window({ win }: { win: WindowState }) {
       anchor.current = null
       const m = latest.current.mode
       if (m?.kind === 'move') {
-        apply(moveClamped(cur, cur.x + dir[0] * step, cur.y + dir[1] * step))
+        apply(clampMove(cur, cur.x + dir[0] * step, cur.y + dir[1] * step))
       } else if (m?.kind === 'size') {
         const key =
           dir[0] !== 0 ? (dir[0] > 0 ? 'e' : 'w') : dir[1] > 0 ? 's' : 'n'
@@ -298,6 +355,7 @@ export function Window({ win }: { win: WindowState }) {
     document.addEventListener('keydown', onKey, true)
     return () => document.removeEventListener('keydown', onKey, true)
     // apply only touches refs.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [modeKind, cancelMode, setGeom])
 
   const onOverlayMove = (e: PointerEvent) => {
@@ -314,7 +372,7 @@ export function Window({ win }: { win: WindowState }) {
     const a = anchor.current
     const dx = e.clientX - a.px
     const dy = e.clientY - a.py
-    if (m.kind === 'move') apply(moveClamped(a.start, a.start.x + dx, a.start.y + dy))
+    if (m.kind === 'move') apply(clampMove(a.start, a.start.x + dx, a.start.y + dy))
     else if (m.edge) apply(resizeClamped(a.start, m.edge, dx, dy, latest.current.min))
   }
 
@@ -351,26 +409,10 @@ export function Window({ win }: { win: WindowState }) {
   }
   const g = win.geom
   // Phones: full width from x = 0, as tall as the app needs (capped above the
-  // taskbar), at the top with a small cascade. Plain inline geometry, not CSS
-  // overrides, so nothing depends on !important surviving minification.
-  const phoneTop = Math.min(win.slot * PHONE_STEP, Math.max(0, viewportH - TASKBAR_H - 120))
-  const phoneCap = Math.max(0, viewportH - TASKBAR_H - 2 - phoneTop)
+  // taskbar), vertically wherever the user left it (store geometry). Plain
+  // inline geometry, so nothing depends on !important surviving minification.
   const style = pinned
-    ? def.phoneAutoHeight
-      ? {
-          left: 0,
-          top: phoneTop,
-          width: '100%',
-          height: 'auto',
-          minHeight: Math.min(PHONE_MIN_H, phoneCap),
-          maxHeight: phoneCap,
-        }
-      : {
-          left: 0,
-          top: phoneTop,
-          width: '100%',
-          height: Math.min(def.size.height ?? phoneCap, phoneCap),
-        }
+    ? phoneStyle(g.y, viewportH)
     : { left: g.x, top: g.y, width: g.w, height: g.h }
 
   return (
