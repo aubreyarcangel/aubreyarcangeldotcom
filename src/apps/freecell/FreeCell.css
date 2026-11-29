@@ -1,0 +1,373 @@
+/* FreeCell. Card sizes come from the measured table (CSS variables set by
+   FreeCell.tsx); nothing here is sized for a particular screen. Colours are
+   our own in every display scheme, so High Contrast only adjusts the felt
+   and the outlines. */
+.fc {
+  --fc-felt: #008000;
+  --fc-slot-dark: #004d00;
+  --fc-slot-light: #33a633;
+  --fc-sel: #000080;
+  color: #000;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background: #c0c0c0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.fc:focus {
+  outline: none;
+}
+
+/* ---- menu (same look as Evalsweeper's) ---- */
+.fc-menubar {
+  display: flex;
+  padding: 1px 2px;
+}
+.fc-menu {
+  position: relative;
+}
+.fc-menu-btn,
+.fc-menu-list button {
+  font: inherit;
+  font-size: 12px;
+  color: #000;
+  background: transparent;
+  border: 0;
+  cursor: default;
+}
+.fc-menu-btn {
+  padding: 2px 8px;
+}
+.fc-menu-btn[aria-expanded='true'],
+.fc-menu-btn:hover {
+  box-shadow:
+    inset 1px 1px #808080,
+    inset -1px -1px #fff;
+}
+.fc-menu-btn:focus-visible,
+.fc-menu-list button:focus-visible {
+  outline: 1px dotted #000;
+  outline-offset: -3px;
+}
+.fc-menu-list {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 0;
+  min-width: 170px;
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+  background: #c0c0c0;
+  box-shadow:
+    inset -1px -1px #000,
+    inset 1px 1px #fff,
+    inset -2px -2px #808080;
+}
+.fc-menu-list button {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 4px 8px 4px 20px;
+  text-align: left;
+}
+.fc-menu-list button:hover:not(:disabled),
+.fc-menu-list button:focus-visible {
+  color: #fff;
+  background: #000080;
+}
+.fc-menu-list button:disabled {
+  color: #808080;
+  text-shadow: 1px 1px #fff;
+}
+.fc-sep {
+  height: 0;
+  margin: 3px 1px;
+  border-top: 1px solid #808080;
+  border-bottom: 1px solid #fff;
+}
+
+/* ---- table ---- */
+.fc-table {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0 2px;
+  overflow: hidden;
+  background: var(--fc-felt);
+  box-shadow:
+    inset 1px 1px #404040,
+    inset -1px -1px #fff;
+  touch-action: manipulation;
+}
+.fc-board {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fc-gap);
+  height: 100%;
+  padding: var(--fc-pad);
+  /* Centre the board when the window is wider than the cards need. */
+  max-width: calc(8 * var(--fc-w) + 7 * var(--fc-gap) + 2 * var(--fc-pad) + 120px);
+  margin: 0 auto;
+}
+.fc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+}
+.fc-group {
+  display: flex;
+  gap: 2px;
+}
+.fc-king {
+  flex: none;
+  width: min(40px, calc(var(--fc-w) * 0.6));
+  height: min(40px, calc(var(--fc-w) * 0.6));
+}
+.fc-slot {
+  position: relative;
+  box-sizing: border-box;
+  width: var(--fc-w);
+  height: var(--fc-h);
+  border-radius: 4px;
+  box-shadow:
+    inset 1px 1px var(--fc-slot-dark),
+    inset -1px -1px var(--fc-slot-light);
+  outline: 1px solid var(--fc-slot-dark);
+  outline-offset: 0;
+  cursor: default;
+}
+.fc-ghost {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: calc(var(--fc-w) * 0.5);
+  color: var(--fc-slot-dark);
+}
+.fc-tableau {
+  display: grid;
+  grid-template-columns: repeat(8, var(--fc-w));
+  justify-content: space-between;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.fc-col {
+  position: relative;
+  min-height: 100%;
+  cursor: default;
+}
+.fc-col-slot {
+  box-sizing: border-box;
+  width: var(--fc-w);
+  height: var(--fc-h);
+  border-radius: 4px;
+  box-shadow:
+    inset 1px 1px var(--fc-slot-dark),
+    inset -1px -1px var(--fc-slot-light);
+}
+.fc-slot:focus-visible,
+.fc-col:focus-visible {
+  outline: 2px dashed #ff0;
+  outline-offset: 1px;
+}
+.fc-slot[data-bad],
+.fc-col[data-bad] .fc-card:last-of-type,
+.fc-col[data-bad] .fc-col-slot {
+  animation: fc-bad 0.3s;
+}
+@keyframes fc-bad {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+/* ---- cards: original art, text and CSS only ---- */
+.fc-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: var(--fc-w);
+  height: var(--fc-h);
+  overflow: hidden;
+  color: #000;
+  background: #fff;
+  border: 1px solid #000;
+  border-radius: 4px;
+  /* Symbols as text, not emoji (the markup also adds U+FE0E). */
+  font-family: Arial, Helvetica, 'Segoe UI Symbol', 'DejaVu Sans', 'Liberation Sans', sans-serif;
+  font-variant-emoji: text;
+}
+.fc-card--red {
+  color: #d00000;
+}
+.fc-corner {
+  position: absolute;
+  top: 1px;
+  left: 2px;
+  display: flex;
+  align-items: baseline;
+  gap: 1px;
+  font-size: var(--fc-font);
+  font-weight: bold;
+  line-height: 1.05;
+  letter-spacing: -0.5px;
+}
+.fc-corner--end {
+  left: auto;
+  right: 2px;
+}
+/* Narrow cards (phones): one corner index only, so it never collides. */
+.fc-table[data-narrow] .fc-corner--end {
+  display: none;
+}
+.fc-suit {
+  font-family: Arial, 'Segoe UI Symbol', 'DejaVu Sans', sans-serif;
+  font-variant-emoji: text;
+}
+.fc-pip {
+  position: absolute;
+  inset: calc(var(--fc-font) + 2px) 0 0;
+  display: grid;
+  place-items: center;
+  font-size: calc(var(--fc-w) * 0.55);
+  line-height: 1;
+}
+.fc-face {
+  position: absolute;
+  inset: calc(var(--fc-font) * 1.6 + 4px) 18% 8%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  background: repeating-linear-gradient(45deg, transparent 0 3px, rgba(255, 196, 0, 0.18) 3px 5px);
+  font-size: calc(var(--fc-w) * 0.24);
+  line-height: 1;
+}
+.fc-face-rank {
+  font-family: 'Times New Roman', Times, serif;
+  font-size: calc(var(--fc-w) * 0.42);
+  font-weight: bold;
+}
+/* Selected cards invert, as in the classic game. */
+.fc-card--sel {
+  color: #fff;
+  background: #000;
+  border-color: #fff;
+  outline: 1px solid #000;
+}
+.fc-card--red.fc-card--sel {
+  color: #4ff;
+}
+.fc-card--sel .fc-face {
+  background: none;
+}
+
+/* ---- status bar ---- */
+.fc-status {
+  display: flex;
+  gap: 2px;
+  margin: 2px;
+  font-size: 12px;
+}
+.fc-status-cell {
+  padding: 2px 6px;
+  white-space: nowrap;
+  box-shadow:
+    inset 1px 1px #808080,
+    inset -1px -1px #fff;
+}
+.fc-status-msg {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- win dialog (inside the window) ---- */
+.fc-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.fc-dialog {
+  max-width: 100%;
+  padding: 3px;
+  background: #c0c0c0;
+  box-shadow:
+    inset -1px -1px #000,
+    inset 1px 1px #fff,
+    inset -2px -2px #808080,
+    inset 2px 2px #dfdfdf;
+}
+.fc-dialog-title {
+  padding: 3px 6px;
+  font-size: 12px;
+  font-weight: bold;
+  color: #fff;
+  background: #000080;
+}
+.fc-dialog-msg {
+  margin: 0;
+  padding: 16px 18px 12px;
+  font-size: 13px;
+}
+.fc-dialog-btns {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px 10px;
+}
+.fc-dialog-btns button {
+  min-width: 72px;
+}
+
+/* ---- High Contrast: black table, white outlines, all text stays dark-on-light ---- */
+html[data-scheme='high-contrast'] .fc {
+  --fc-felt: #000;
+  --fc-slot-dark: #fff;
+  --fc-slot-light: #fff;
+}
+html[data-scheme='high-contrast'] .fc-ghost {
+  color: #fff;
+}
+html[data-scheme='high-contrast'] .fc-card--sel {
+  outline: 2px solid #ff0;
+}
+html[data-scheme='high-contrast'] .fc-dialog-title {
+  color: #ff0;
+  background: #000;
+}
+html[data-scheme='high-contrast'] .fc-dialog-btns button {
+  color: #000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fc-slot[data-bad],
+  .fc-col[data-bad] .fc-card:last-of-type,
+  .fc-col[data-bad] .fc-col-slot {
+    animation: none;
+    outline: 2px solid #f00;
+  }
+}

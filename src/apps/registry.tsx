@@ -3,6 +3,7 @@ import type { Modal } from '@react95/core'
 import { Computer } from '@react95/icons/Computer'
 import { Computer2 } from '@react95/icons/Computer2'
 import { Desk100 } from '@react95/icons/Desk100'
+import { Freecell1 } from '@react95/icons/Freecell1'
 import { CdMusic } from '@react95/icons/CdMusic'
 import { Ie } from '@react95/icons/Ie'
 import { Mplayer10 } from '@react95/icons/Mplayer10'
@@ -23,6 +24,7 @@ import { ErrorDialog } from './ErrorDialog.tsx'
 import { Evalsweeper } from './Evalsweeper.tsx'
 import { EvalsweeperIcon } from './EvalsweeperIcon.tsx'
 import { Explorer } from './Explorer.tsx'
+import { FreeCell } from './freecell/FreeCell.tsx'
 import { InternetExplorer } from './InternetExplorer.tsx'
 import { MediaPlayer } from './MediaPlayer.tsx'
 import { Notepad as NotepadApp } from './Notepad.tsx'
@@ -179,6 +181,15 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     size: { width: 258 },
     phoneAutoHeight: true,
     fixedSize: true,
+    singleton: true,
+  },
+  freecell: {
+    id: 'freecell',
+    title: () => 'FreeCell',
+    icon: Freecell1,
+    component: FreeCell,
+    size: { width: 640, height: 500 },
+    minSize: { width: 360, height: 340 },
     singleton: true,
   },
   screensaver: {

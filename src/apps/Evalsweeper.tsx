@@ -14,6 +14,7 @@ import type {
   PointerEvent,
   ReactNode,
 } from 'react'
+import { FIXED_SEED } from '../lib/seed.ts'
 import { NARROW_QUERY } from '../wm/placement.ts'
 import { useWindows } from '../wm/context.ts'
 import type { AppComponentProps } from './types.ts'
@@ -194,15 +195,6 @@ function reducer(g: Game, a: Act): Game {
   )
 }
 
-/** `?seed=N` (read once) makes mine placement deterministic, for testing. */
-const FIXED_SEED = (() => {
-  try {
-    const v = new URLSearchParams(window.location.search).get('seed')
-    return v !== null && /^\d+$/.test(v) ? Number(v) : null
-  } catch {
-    return null
-  }
-})()
 const newSeed = () => FIXED_SEED ?? Math.floor(Math.random() * 2 ** 31)
 
 // ---- best times ----
