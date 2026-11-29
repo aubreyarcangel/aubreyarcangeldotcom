@@ -6,6 +6,7 @@ import { Desk100 } from '@react95/icons/Desk100'
 import { Freecell1 } from '@react95/icons/Freecell1'
 import { CdMusic } from '@react95/icons/CdMusic'
 import { Ie } from '@react95/icons/Ie'
+import { Network3 } from '@react95/icons/Network3'
 import { Mplayer10 } from '@react95/icons/Mplayer10'
 import { Progman10 } from '@react95/icons/Progman10'
 import { Progman4 } from '@react95/icons/Progman4'
@@ -26,6 +27,7 @@ import { EvalsweeperIcon } from './EvalsweeperIcon.tsx'
 import { Explorer } from './Explorer.tsx'
 import { notepadIconFor } from './FileIcons.tsx'
 import { FreeCell } from './freecell/FreeCell.tsx'
+import { Gibson } from './Gibson.tsx'
 import { InternetExplorer } from './InternetExplorer.tsx'
 import { MediaPlayer } from './MediaPlayer.tsx'
 import { Notepad as NotepadApp } from './Notepad.tsx'
@@ -206,6 +208,15 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     component: FreeCell,
     size: { width: 640, height: 500 },
     minSize: { width: 360, height: 340 },
+    singleton: true,
+  },
+  gibson: {
+    id: 'gibson',
+    title: () => 'The Gibson',
+    icon: Network3,
+    component: Gibson,
+    size: { width: 600, height: 420 },
+    minSize: { width: 280, height: 220 },
     singleton: true,
   },
   screensaver: {
