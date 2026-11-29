@@ -16,6 +16,7 @@ import { Shell3210 } from '@react95/icons/Shell3210'
 import { Sysmon1000 } from '@react95/icons/Sysmon1000'
 import { WindowsExplorer } from '@react95/icons/WindowsExplorer'
 import { useCallback, useEffect, useState } from 'react'
+import { EvalsweeperIcon } from './apps/EvalsweeperIcon.tsx'
 import { runAction } from './actions.ts'
 import type { Action, IconComponent } from './apps/types.ts'
 import { IconButton, IconLink } from './components/IconButton.tsx'
@@ -65,6 +66,11 @@ const taskManagerAction: Action = {
   props: {},
 }
 const defragAction: Action = { type: 'app', appId: 'defrag', props: {} }
+const evalsweeperAction: Action = {
+  type: 'app',
+  appId: 'evalsweeper',
+  props: {},
+}
 const screensaverAction: Action = {
   type: 'app',
   appId: 'screensaver',
@@ -100,6 +106,7 @@ const DESKTOP_ICONS: DesktopIcon[] =
       icon: Freecell1,
       action: { type: 'error', message: 'FreeCell requires 12 GB of VRAM.' },
     },
+    { label: 'Evalsweeper', icon: EvalsweeperIcon, action: evalsweeperAction },
     { label: 'About Me.txt', icon: FileText, action: aboutMeAction },
     { label: 'AGENTS.md', icon: FileText, action: agentsMdAction },
   ]
@@ -202,6 +209,12 @@ function Desktop() {
                   onClick={() => runAction(defragAction, open)}
                 >
                   Disk Defragmenter
+                </List.Item>
+                <List.Item
+                  icon={<EvalsweeperIcon variant='32x32_4' />}
+                  onClick={() => runAction(evalsweeperAction, open)}
+                >
+                  Evalsweeper
                 </List.Item>
                 <List.Item
                   icon={<Progman4 variant='32x32_4' />}

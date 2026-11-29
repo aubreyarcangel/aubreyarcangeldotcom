@@ -12,6 +12,7 @@ import { Progman4 } from '@react95/icons/Progman4'
 import { ReaderShared } from '@react95/icons/ReaderShared'
 import { Shell3210 } from '@react95/icons/Shell3210'
 import { Sysmon1000 } from '@react95/icons/Sysmon1000'
+import { EvalsweeperIcon } from './apps/EvalsweeperIcon.tsx'
 import type { Action, IconComponent } from './apps/types.ts'
 import { readUnlocked, saveUnlocked } from './lib/unlock.ts'
 
@@ -130,6 +131,13 @@ const cDriveFiles: FsNode[] = [
     type: 'Application',
     size: '64 KB',
     open: { type: 'app', appId: 'defrag', props: {} },
+  },
+  {
+    name: 'Evalsweeper.exe',
+    icon: EvalsweeperIcon,
+    type: 'Application',
+    size: '48 KB',
+    open: { type: 'app', appId: 'evalsweeper', props: {} },
   },
   {
     name: 'Latent Space.scr',

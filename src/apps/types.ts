@@ -23,6 +23,7 @@ export type AppPropsMap = {
   'media-player': NoProps
   'task-manager': NoProps
   defrag: NoProps
+  evalsweeper: NoProps
   screensaver: NoProps
 }
 
