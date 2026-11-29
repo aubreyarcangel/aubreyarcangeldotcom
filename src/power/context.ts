@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import { eventFromUrl } from '../lib/eventRef.ts'
 
 /** What the Shut Down dialog can ask for. */
 export type PowerRequest = 'shutdown' | 'restart' | 'dos' | 'align'
@@ -26,11 +27,14 @@ export function usePower(): PowerApi {
 
 const SEEN_KEY = 'boot.seen'
 
-/** Boot automatically on a first visit only; never for deep links; ?boot=1 forces it. */
+/**
+ * Boot automatically on a first visit only; never for deep links or event QR
+ * codes (they open the hardware wizard straight away); ?boot=1 forces it.
+ */
 export function shouldBootOnLoad(): boolean {
   const { search, hash } = window.location
   if (new URLSearchParams(search).get('boot') === '1') return true
-  if (hash.length > 1) return false
+  if (hash.length > 1 || eventFromUrl(search)) return false
   try {
     return window.localStorage.getItem(SEEN_KEY) !== '1'
   } catch {

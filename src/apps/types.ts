@@ -33,6 +33,8 @@ export type AppPropsMap = {
   shutdown: NoProps
   align: NoProps
   'display-properties': NoProps
+  /** `event`: display name of the conference the visitor came from. */
+  'hardware-wizard': { event: string }
 }
 
 export type AppId = keyof AppPropsMap

@@ -30,6 +30,8 @@ import { notepadIconFor } from './FileIcons.tsx'
 import { FreeCell } from './freecell/FreeCell.tsx'
 import { Gibson } from './Gibson.tsx'
 import { GarbageWorm } from './GarbageWorm.tsx'
+import { HardwareWizard } from './HardwareWizard.tsx'
+import { HumanHardwareIcon } from './HardwareWizardIcon.tsx'
 import { InternetExplorer } from './InternetExplorer.tsx'
 import { MediaPlayer } from './MediaPlayer.tsx'
 import { Notepad as NotepadApp } from './Notepad.tsx'
@@ -279,6 +281,16 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     instanceKey: ({ message }) => message,
     dialog: true,
     taskbar: false,
+  },
+  // Opened only by an event QR code (lib/eventRef.ts); no icon, menu or command.
+  'hardware-wizard': {
+    id: 'hardware-wizard',
+    title: () => 'Add New Hardware Wizard',
+    icon: HumanHardwareIcon,
+    component: HardwareWizard,
+    size: { width: 400 },
+    singleton: true,
+    dialog: true,
   },
 }
 

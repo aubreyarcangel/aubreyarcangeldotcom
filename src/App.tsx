@@ -32,6 +32,7 @@ import { DesktopMenu } from './components/DesktopMenu.tsx'
 import { useDesktopMenu } from './components/useDesktopMenu.ts'
 import { IdleWatcher } from './components/IdleWatcher.tsx'
 import { PiEgg } from './components/PiEgg.tsx'
+import { eventFromUrl } from './lib/eventRef.ts'
 import { PowerProvider } from './power/PowerProvider.tsx'
 import { PowerScreens } from './power/PowerScreens.tsx'
 import { usePower } from './power/context.ts'
@@ -48,6 +49,9 @@ import {
 } from './fs.ts'
 import { useWindows } from './wm/context.ts'
 import { WindowManager } from './wm/WindowManager.tsx'
+
+/** Set once the event wizard has opened, so closing it is final for this page load. */
+let wizardShown = false
 
 const SOCIAL_LINKS = [
   {
@@ -199,6 +203,15 @@ function Desktop() {
     openFromHash()
     window.addEventListener('hashchange', openFromHash)
     return () => window.removeEventListener('hashchange', openFromHash)
+  }, [open])
+
+  // Event QR code (?ref=aidevnyc): the hardware wizard, once per page load.
+  useEffect(() => {
+    if (wizardShown) return
+    const event = eventFromUrl()
+    if (!event) return
+    wizardShown = true
+    open('hardware-wizard', { event })
   }, [open])
 
   return (
