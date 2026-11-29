@@ -44,6 +44,8 @@ const PROGRAMS: Record<string, Action> = {
     props: { name: 'Untitled', text: '' },
   },
   scrnsave: { type: 'app', appId: 'screensaver', props: {} },
+  evalsweeper: { type: 'app', appId: 'evalsweeper', props: {} },
+  evalswp: { type: 'app', appId: 'evalsweeper', props: {} },
   sol: { type: 'error', message: 'FreeCell requires 12 GB of VRAM.' },
   freecell: { type: 'error', message: 'FreeCell requires 12 GB of VRAM.' },
 }
@@ -251,7 +253,7 @@ export function DosPrompt({ close, fullscreen, onExit }: Props) {
       case 'help':
         return print(
           'Commands: CD, CLS, DATE, DIR, ECHO, EXIT, HELP, MEM, START, TYPE, VER',
-          'Drives: A: C: D: G:   Programs: WINAMP, TASKMGR, DEFRAG, EXPLORER, NOTEPAD',
+          'Drives: A: C: D: G:   Programs: WINAMP, TASKMGR, DEFRAG, EXPLORER, NOTEPAD, EVALSWEEPER',
           'There are other commands. They are not here because there is no room.',
         )
       case 'cls':

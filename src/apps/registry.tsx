@@ -18,6 +18,8 @@ import { AlignProgress } from './AlignProgress.tsx'
 import { Defrag } from './Defrag.tsx'
 import { DosPrompt } from './DosPrompt.tsx'
 import { ErrorDialog } from './ErrorDialog.tsx'
+import { Evalsweeper } from './Evalsweeper.tsx'
+import { EvalsweeperIcon } from './EvalsweeperIcon.tsx'
 import { Explorer } from './Explorer.tsx'
 import { InternetExplorer } from './InternetExplorer.tsx'
 import { MediaPlayer } from './MediaPlayer.tsx'
@@ -48,6 +50,8 @@ export interface AppDef<K extends AppId> {
   minSize?: { width: number; height: number }
   /** Phones: height follows the content (up to the available space) instead of `size.height`. */
   phoneAutoHeight?: boolean
+  /** Not resizable or maximizable (the app sizes its own window via setGeom). */
+  fixedSize?: boolean
   /** Only one window ever; opening again focuses it. */
   singleton?: boolean
   /** Opening with an equal key focuses the existing window instead. */
@@ -155,6 +159,16 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     minSize: { width: 400, height: 320 },
     singleton: true,
     menu: fileMenu('Exit'),
+  },
+  evalsweeper: {
+    id: 'evalsweeper',
+    title: () => 'Evalsweeper',
+    icon: EvalsweeperIcon,
+    component: Evalsweeper,
+    size: { width: 258 },
+    phoneAutoHeight: true,
+    fixedSize: true,
+    singleton: true,
   },
   screensaver: {
     id: 'screensaver',
