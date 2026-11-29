@@ -138,13 +138,14 @@ export const registry: { [K in AppId]: AppDef<K> } = {
   },
   'internet-explorer': {
     id: 'internet-explorer',
-    title: () => 'Under Construction - Microsoft Internet Explorer',
+    title: ({ pageTitle }) =>
+      `${pageTitle ?? 'Under Construction'} - Microsoft Internet Explorer`,
     icon: Ie,
     component: InternetExplorer,
-    size: { width: 680, height: 480 },
-    minSize: { width: 400, height: 260 },
+    // Old pages assumed 640-800 px; opening clamps this to the screen.
+    size: { width: 840, height: 620 },
+    minSize: { width: 320, height: 260 },
     singleton: true,
-    menu: fileMenu('Close'),
   },
   winamp: {
     id: 'winamp',

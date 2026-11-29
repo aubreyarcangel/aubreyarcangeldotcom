@@ -17,7 +17,14 @@ export type AppPropsMap = {
   }
   'recycle-bin': NoProps
   'system-properties': NoProps
-  'internet-explorer': NoProps
+  'internet-explorer': {
+    /** Address to open (typed text, e.g. from `iexplore <url>`). */
+    url?: string
+    /** Bumped to re-open `url` in a window that is already open. */
+    req?: number
+    /** Title of the page on show, for the title bar. */
+    pageTitle?: string
+  }
   'error-dialog': { message: string; title?: string; kind?: 'error' | 'info' }
   winamp: NoProps
   'media-player': NoProps

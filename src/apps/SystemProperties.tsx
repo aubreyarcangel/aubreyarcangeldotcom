@@ -19,6 +19,7 @@ export function SystemProperties({
           <dd>Pentium(r) 133</dd>
           <dd>16.0MB RAM</dd>
           <dd>GPUs: 0</dd>
+          <dd>Modem: 28.8 kbps</dd>
           <dd>Context window: 640K</dd>
         </dl>
       </div>

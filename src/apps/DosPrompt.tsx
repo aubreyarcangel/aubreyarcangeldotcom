@@ -87,7 +87,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const GIBSON_PASSWORDS = ['love', 'sex', 'secret', 'god']
 
 export function DosPrompt({ close, fullscreen, onExit }: Props) {
-  const { open } = useWindows()
+  const { open, windows, update } = useWindows()
   const [cwd, setCwd] = useState<Cwd>({ drive: 'C', segs: [] })
   const [lines, setLines] = useState<string[]>(BANNER)
   const [text, setText] = useState('')
@@ -335,6 +335,19 @@ export function DosPrompt({ close, fullscreen, onExit }: Props) {
           return
         }
         return launch(arg) ? undefined : print('Bad command or file name')
+      }
+      case 'iexplore':
+      case 'iexplore.exe': {
+        if (!arg || fullscreen) {
+          launch(cmd)
+          return
+        }
+        // Opens IE at the address, or re-aims the one already open.
+        const req = Date.now()
+        const ie = windows.find((w) => w.appId === 'internet-explorer')
+        if (ie) update(ie.id, { url: arg, req })
+        open('internet-explorer', { url: arg, req })
+        return print('Starting IEXPLORE...')
       }
       // Easter eggs: deliberately missing from HELP.
       case 'gibson':
