@@ -83,12 +83,19 @@ const prefersReducedMotion = () =>
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+/** The four most common passwords, per a certain 1995 sysadmin. */
+const GIBSON_PASSWORDS = ['love', 'sex', 'secret', 'god']
+
 export function DosPrompt({ close, fullscreen, onExit }: Props) {
   const { open } = useWindows()
   const [cwd, setCwd] = useState<Cwd>({ drive: 'C', segs: [] })
   const [lines, setLines] = useState<string[]>(BANNER)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  /** The next line typed is the GIBSON password: masked, not in history. */
+  const [askPassword, setAskPassword] = useState(false)
+  /** Set by `gibson` so the password line follows its output directly. */
+  const passwordNext = useRef(false)
   const history = useRef<string[]>([])
   const histPos = useRef(0)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -234,6 +241,16 @@ export function DosPrompt({ close, fullscreen, onExit }: Props) {
     return true
   }
 
+  /** Opens the Gibson window; false in MS-DOS mode, where it can't. */
+  const openGibson = (): boolean => {
+    if (fullscreen) {
+      print('Cannot start Windows programs in MS-DOS mode. Type EXIT to return.')
+      return false
+    }
+    open('gibson')
+    return true
+  }
+
   const run = async (raw: string) => {
     const cmdline = raw.trim().replace(/^(cd)(\.\.|\\|\/)/i, '$1 $2')
     if (!cmdline) return
@@ -241,6 +258,14 @@ export function DosPrompt({ close, fullscreen, onExit }: Props) {
     const cmd = head.toLowerCase()
     const arg = rest.join(' ')
     const lower = cmdline.toLowerCase()
+
+    // Easter egg phrase: matched on the whole line, not the first word.
+    const phrase = lower.replace(/[!.]+$/, '').replace(/\s+/g, ' ')
+    if (phrase === 'hack the planet' || phrase === 'hacktheplanet') {
+      if (!fullscreen) print('Planet hacked. Skipping the password.')
+      openGibson()
+      return
+    }
 
     if (/^[a-z]:$/i.test(cmdline)) {
       const letter = cmdline[0].toUpperCase()
@@ -311,6 +336,26 @@ export function DosPrompt({ close, fullscreen, onExit }: Props) {
         }
         return launch(arg) ? undefined : print('Bad command or file name')
       }
+      // Easter eggs: deliberately missing from HELP.
+      case 'gibson':
+        print('Connecting to GIBSON (4,096 GPUs, none of them idle)...')
+        passwordNext.current = true
+        setAskPassword(true)
+        return
+      case 'zerocool':
+        return print(
+          'CASE NO. 95-1507        IN RE: "ZERO COOL", A MINOR',
+          'Charge:    crashed 1,507 eval runs in one day',
+          'Finding:   all of them, including the baseline',
+          'Sentence:  may not own or operate a GPU until age 18',
+          'Note:      defendant asked if CPU inference counts. It does.',
+        )
+      case 'crashoverride':
+        return print(
+          'CRASH OVERRIDE: same defendant, now 18, new handle.',
+          'GPU ban: expired.',
+          'Prod access: denied. See ZEROCOOL.',
+        )
       case 'nvidia-smi':
         return print(
           '',
@@ -381,6 +426,42 @@ export function DosPrompt({ close, fullscreen, onExit }: Props) {
     }
   }
 
+  /** Exactly one blank line after every command's output, as DOS does
+   *  (outputs differ in whether they end with one). */
+  const endBlock = () =>
+    setLines((l) => {
+      if (l.length === 0) return l
+      const t = [...l]
+      while (t.length && t[t.length - 1] === '') t.pop()
+      return [...t, '']
+    })
+
+  const refocus = () => requestAnimationFrame(() => inputRef.current?.focus())
+
+  const submitPassword = (pw: string | null) => {
+    setText('')
+    setAskPassword(false)
+    print(`Password: ${'*'.repeat(pw?.length ?? 0)}`)
+    const guess = pw?.trim().toLowerCase() ?? ''
+    if (!guess) {
+      print('Connection closed.')
+    } else if (GIBSON_PASSWORDS.includes(guess)) {
+      print(
+        'Access granted.',
+        'That is one of the four most common passwords. Change it after the heist.',
+      )
+      openGibson()
+    } else {
+      print(
+        'Access denied.',
+        'Hint: the admin used one of the four most common passwords. Two of them are three letters long.',
+      )
+    }
+    endBlock()
+    histPos.current = history.current.length
+    refocus()
+  }
+
   const submit = async () => {
     const cmd = text
     setText('')
@@ -393,25 +474,29 @@ export function DosPrompt({ close, fullscreen, onExit }: Props) {
     try {
       await run(cmd)
     } finally {
-      // Exactly one blank line after every command's output, as DOS does
-      // (outputs differ in whether they end with one). Not after CLS or an
-      // empty line.
-      if (alive.current && cmd.trim()) {
-        setLines((l) => {
-          if (l.length === 0) return l
-          const t = [...l]
-          while (t.length && t[t.length - 1] === '') t.pop()
-          return [...t, '']
-        })
-      }
+      // Not after CLS or an empty line.
+      if (alive.current && cmd.trim() && !passwordNext.current) endBlock()
+      passwordNext.current = false
       if (alive.current) {
         setBusy(false)
-        requestAnimationFrame(() => inputRef.current?.focus())
+        refocus()
       }
     }
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (askPassword) {
+      // Enter submits, Escape cancels (and must not close the window); no
+      // history recall into a password field.
+      if (e.key === 'Enter' || e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        submitPassword(e.key === 'Enter' ? text : null)
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault()
+      }
+      return
+    }
     if (e.key === 'Enter') {
       e.preventDefault()
       e.stopPropagation()
@@ -440,23 +525,30 @@ export function DosPrompt({ close, fullscreen, onExit }: Props) {
     >
       {lines.length > 0 && <pre className='dos-out'>{lines.join('\n')}</pre>}
       <label className='dos-line'>
-        <span>{prompt}</span>
-        <input
-          ref={inputRef}
-          className='dos-input'
-          data-autofocus
-          value={text}
-          disabled={busy}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={onKeyDown}
-          autoFocus={fullscreen}
-          spellCheck={false}
-          autoCapitalize='off'
-          autoCorrect='off'
-          autoComplete='off'
-          enterKeyHint='go'
-          aria-label='MS-DOS command line'
-        />
+        <span>{askPassword ? 'Password: ' : prompt}</span>
+        <span className='dos-field'>
+          <input
+            ref={inputRef}
+            className={`dos-input${askPassword ? ' dos-input--masked' : ''}`}
+            data-autofocus
+            value={text}
+            disabled={busy}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={onKeyDown}
+            autoFocus={fullscreen}
+            spellCheck={false}
+            autoCapitalize='off'
+            autoCorrect='off'
+            autoComplete='off'
+            enterKeyHint='go'
+            aria-label={askPassword ? 'Password' : 'MS-DOS command line'}
+          />
+          {askPassword && (
+            <span className='dos-mask' aria-hidden>
+              {'*'.repeat(text.length)}
+            </span>
+          )}
+        </span>
       </label>
     </div>
   )

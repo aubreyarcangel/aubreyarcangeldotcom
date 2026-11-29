@@ -75,3 +75,24 @@ html[data-scheme] .dos {
 html[data-scheme] .dos-input:focus-visible {
   outline: none;
 }
+
+/* Password entry: the real text is invisible, asterisks are drawn on top. */
+.dos-field {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.dos-input.dos-input--masked,
+html[data-scheme] .dos-input.dos-input--masked {
+  color: transparent;
+}
+
+.dos-mask {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  white-space: pre;
+  pointer-events: none;
+}

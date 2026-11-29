@@ -1,0 +1,31 @@
+/* The Gibson. The scene stays dark in every display scheme; the status bar
+   follows the scheme through the shared .statusbar styles. */
+.gibson {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.gibson-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #03030c;
+  box-shadow: inset 1px 1px #808080, inset -1px -1px #fff;
+}
+
+.gibson-view canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.gibson-hud span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

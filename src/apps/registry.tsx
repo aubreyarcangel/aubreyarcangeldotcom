@@ -6,12 +6,14 @@ import { Desk100 } from '@react95/icons/Desk100'
 import { Freecell1 } from '@react95/icons/Freecell1'
 import { CdMusic } from '@react95/icons/CdMusic'
 import { Ie } from '@react95/icons/Ie'
+import { Network3 } from '@react95/icons/Network3'
 import { Mplayer10 } from '@react95/icons/Mplayer10'
 import { Progman10 } from '@react95/icons/Progman10'
 import { Progman4 } from '@react95/icons/Progman4'
 import { Shell3210 } from '@react95/icons/Shell3210'
 import { Sysmon1000 } from '@react95/icons/Sysmon1000'
 import { Notepad } from '@react95/icons/Notepad'
+import { RecycleFile } from '@react95/icons/RecycleFile'
 import { RecycleFull } from '@react95/icons/RecycleFull'
 import { User4 } from '@react95/icons/User4'
 import type { ComponentProps, ComponentType } from 'react'
@@ -26,6 +28,8 @@ import { EvalsweeperIcon } from './EvalsweeperIcon.tsx'
 import { Explorer } from './Explorer.tsx'
 import { notepadIconFor } from './FileIcons.tsx'
 import { FreeCell } from './freecell/FreeCell.tsx'
+import { Gibson } from './Gibson.tsx'
+import { GarbageWorm } from './GarbageWorm.tsx'
 import { InternetExplorer } from './InternetExplorer.tsx'
 import { MediaPlayer } from './MediaPlayer.tsx'
 import { Notepad as NotepadApp } from './Notepad.tsx'
@@ -169,6 +173,16 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     singleton: true,
     menu: fileMenu('Exit Task Manager'),
   },
+  'garbage-worm': {
+    id: 'garbage-worm',
+    title: () => 'garbage',
+    icon: RecycleFile,
+    component: GarbageWorm,
+    size: { width: 440, height: 400 },
+    minSize: { width: 300, height: 260 },
+    singleton: true,
+    menu: fileMenu('Close'),
+  },
   defrag: {
     id: 'defrag',
     title: () => 'Disk Defragmenter - Context Window (C:)',
@@ -206,6 +220,15 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     component: FreeCell,
     size: { width: 640, height: 500 },
     minSize: { width: 360, height: 340 },
+    singleton: true,
+  },
+  gibson: {
+    id: 'gibson',
+    title: () => 'The Gibson',
+    icon: Network3,
+    component: Gibson,
+    size: { width: 600, height: 420 },
+    minSize: { width: 280, height: 220 },
     singleton: true,
   },
   screensaver: {
