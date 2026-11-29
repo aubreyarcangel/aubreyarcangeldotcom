@@ -47,11 +47,12 @@ jobs:
           --delete
           --cache-control "public,max-age=31536000,immutable"
 
-      # No --delete here: the bucket root also holds S3 server-access-log
-      # objects (e.g. 2020-05-13-20-01-29-8F36...) that must not be removed.
+      # cp, not sync: the bucket root holds millions of old access-log
+      # objects, and sync would have to list them all before uploading.
       - name: Upload remaining files
         run: >
-          aws s3 sync out s3://$BUCKET
+          aws s3 cp out s3://$BUCKET
+          --recursive
           --exclude "_next/*"
           --cache-control "public,max-age=0,must-revalidate"
 
