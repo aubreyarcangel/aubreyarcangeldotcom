@@ -74,9 +74,10 @@ export function Window({ win }: { win: WindowState }) {
   )
 
   const pinned = narrow && !def.dialog // phones: CSS pins non-dialogs
-  const maximized = win.maximized && !def.dialog && !narrow
+  const maximized = win.maximized && !def.dialog && !narrow && !def.fixedSize
   const canMove = !def.ghost && !maximized
-  const canSize = !def.dialog && !def.ghost && !maximized && !pinned
+  const canSize =
+    !def.dialog && !def.ghost && !maximized && !pinned && !def.fixedSize
   const min = def.minSize ?? DEFAULT_MIN
 
   // Latest values for event handlers that outlive a render.
@@ -272,6 +273,7 @@ export function Window({ win }: { win: WindowState }) {
     if (
       def.dialog ||
       def.ghost ||
+      def.fixedSize ||
       narrow ||
       !t.closest('.draggable') ||
       t.closest('button')
@@ -436,7 +438,7 @@ export function Window({ win }: { win: WindowState }) {
       titleBarOptions={
         def.dialog
           ? [<TitleBar.Close key='close' onClick={closeSelf} />]
-          : pinned
+          : pinned || def.fixedSize
             ? [
                 <Modal.Minimize key='min' />,
                 <TitleBar.Close key='close' onClick={closeSelf} />,
@@ -460,7 +462,7 @@ export function Window({ win }: { win: WindowState }) {
             move: canMove,
             size: canSize,
             minimize: !def.dialog,
-            maximize: !def.dialog && !maximized && !narrow,
+            maximize: !def.dialog && !maximized && !narrow && !def.fixedSize,
           }}
           onRestore={toggleMax}
           onMove={() => enterMode({ kind: 'move' })}

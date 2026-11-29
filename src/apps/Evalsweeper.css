@@ -1,0 +1,214 @@
+.es {
+  /* Dark text on the grey panel in every display scheme. */
+  color: #000;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background: #c0c0c0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.es:focus {
+  outline: none;
+}
+.es-menubar {
+  display: flex;
+  padding: 1px 2px;
+}
+.es-menu {
+  position: relative;
+}
+.es-menu-btn,
+.es-menu-list button {
+  font: inherit;
+  font-size: 12px;
+  color: #000;
+  background: transparent;
+  border: 0;
+  cursor: default;
+}
+.es-menu-btn {
+  padding: 2px 8px;
+}
+.es-menu-btn[aria-expanded='true'],
+.es-menu-btn:hover {
+  box-shadow:
+    inset 1px 1px #808080,
+    inset -1px -1px #fff;
+}
+.es-menu-btn:focus-visible,
+.es-menu-list button:focus-visible {
+  outline: 1px dotted #000;
+  outline-offset: -3px;
+}
+.es-menu-list {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  left: 0;
+  min-width: 190px;
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+  background: #c0c0c0;
+  box-shadow:
+    inset -1px -1px #000,
+    inset 1px 1px #fff,
+    inset -2px -2px #808080;
+}
+.es-menu-list button {
+  display: block;
+  width: 100%;
+  padding: 4px 8px 4px 4px;
+  text-align: left;
+}
+.es-menu-list button:hover,
+.es-menu-list button:focus-visible {
+  color: #fff;
+  background: #000080;
+}
+.es-check {
+  display: inline-block;
+  width: 16px;
+  text-align: center;
+}
+.es-sep {
+  height: 0;
+  margin: 3px 1px;
+  border-top: 1px solid #808080;
+  border-bottom: 1px solid #fff;
+}
+.es-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 2px;
+  padding: 6px;
+  box-shadow:
+    inset 1px 1px #fff,
+    inset -1px -1px #808080;
+}
+.es-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 6px;
+  box-shadow:
+    inset 1px 1px #808080,
+    inset -1px -1px #fff;
+}
+.es-counter {
+  display: flex;
+  gap: 1px;
+  padding: 2px;
+  background: #1a0000;
+  box-shadow:
+    inset 1px 1px #808080,
+    inset -1px -1px #fff;
+}
+.es-digit {
+  width: 13px;
+  height: 24px;
+}
+.es-seg {
+  fill: #3d0000;
+}
+.es-seg--on {
+  fill: #ff1a1a;
+}
+.es-face {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  background: #c0c0c0;
+  border: 0;
+  cursor: default;
+  box-shadow:
+    inset -1px -1px #000,
+    inset 1px 1px #fff,
+    inset -2px -2px #808080;
+}
+.es-face:active {
+  box-shadow: inset 1px 1px #808080;
+}
+.es-board {
+  padding: 3px;
+  box-shadow:
+    inset 1px 1px #808080,
+    inset -1px -1px #fff;
+}
+.es-grid {
+  display: grid;
+  touch-action: manipulation;
+}
+.es-cell {
+  box-sizing: border-box;
+  width: var(--es-cell);
+  height: var(--es-cell);
+  padding: 0;
+  font: bold calc(var(--es-cell) * 0.62) / 1 'Courier New', monospace;
+  color: #000;
+  background: #c0c0c0;
+  border: 0;
+  cursor: default;
+  touch-action: manipulation;
+  box-shadow:
+    inset -2px -2px #808080,
+    inset 2px 2px #fff;
+}
+.es-cell:focus-visible {
+  outline: 1px dotted #000;
+  outline-offset: -4px;
+}
+.es-cell--open {
+  background: #bdbdbd;
+  box-shadow: inset 1px 1px #808080;
+}
+.es-cell--mine {
+  font-size: calc(var(--es-cell) * 0.6);
+}
+.es-cell--boom {
+  background: #ff3030;
+  animation: es-shake 0.3s 2;
+}
+.es-wrong {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.es-status {
+  color: #000;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 3px 6px;
+  font-size: 12px;
+  text-align: center;
+  box-shadow:
+    inset 1px 1px #808080,
+    inset -1px -1px #fff;
+}
+.es-best {
+  margin: 0;
+  font-size: 11px;
+  color: #303030;
+}
+@keyframes es-shake {
+  25% {
+    transform: translateX(-2px);
+  }
+  75% {
+    transform: translateX(2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .es-cell--boom {
+    animation: none;
+  }
+}

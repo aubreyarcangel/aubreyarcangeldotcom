@@ -10,6 +10,7 @@ export interface WmState {
 export type WmAction =
   | { type: 'open'; appId: AppId; props: AppPropsMap[AppId] }
   | { type: 'close'; id: string }
+  | { type: 'closeAll' }
   | { type: 'update'; id: string; patch: Partial<AppPropsMap[AppId]> }
   | { type: 'geom'; id: string; geom: Geom }
   | { type: 'maximize'; id: string; maximized: boolean }
@@ -52,6 +53,8 @@ export function reducer(state: WmState, action: WmAction): WmState {
         ...state,
         windows: state.windows.filter((w) => w.id !== action.id),
       }
+    case 'closeAll':
+      return { ...state, windows: [] }
     case 'geom':
       return {
         ...state,

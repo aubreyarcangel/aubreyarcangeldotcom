@@ -603,7 +603,7 @@ body {
   padding: 8px 10px;
   border: 0;
   background: none;
-  color: rgba(255, 255, 255, 0.16);
+  color: var(--pi-fg, rgba(255, 255, 255, 0.16));
   font: 16px 'Times New Roman', serif;
   cursor: default;
   user-select: none;
@@ -892,4 +892,11 @@ body {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+
+/* Touch: no hover, so a tapped Start-menu parent shows its submenu while focused. */
+@media (hover: none) {
+  [role='menuitem'][aria-haspopup='menu']:focus-within > ul {
+    display: block;
+  }
 }

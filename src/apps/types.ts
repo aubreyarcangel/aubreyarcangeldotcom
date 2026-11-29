@@ -23,7 +23,12 @@ export type AppPropsMap = {
   'media-player': NoProps
   'task-manager': NoProps
   defrag: NoProps
+  evalsweeper: NoProps
   screensaver: NoProps
+  'dos-prompt': NoProps
+  shutdown: NoProps
+  align: NoProps
+  'display-properties': NoProps
 }
 
 export type AppId = keyof AppPropsMap

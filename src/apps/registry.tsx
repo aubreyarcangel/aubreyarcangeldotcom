@@ -2,9 +2,11 @@ import { List } from '@react95/core'
 import type { Modal } from '@react95/core'
 import { Computer } from '@react95/icons/Computer'
 import { Computer2 } from '@react95/icons/Computer2'
+import { Desk100 } from '@react95/icons/Desk100'
 import { CdMusic } from '@react95/icons/CdMusic'
 import { Ie } from '@react95/icons/Ie'
 import { Mplayer10 } from '@react95/icons/Mplayer10'
+import { Progman10 } from '@react95/icons/Progman10'
 import { Progman4 } from '@react95/icons/Progman4'
 import { Shell3210 } from '@react95/icons/Shell3210'
 import { Sysmon1000 } from '@react95/icons/Sysmon1000'
@@ -13,14 +15,20 @@ import { RecycleFull } from '@react95/icons/RecycleFull'
 import { User4 } from '@react95/icons/User4'
 import type { ComponentProps, ComponentType } from 'react'
 import { resolvePath, root } from '../fs.ts'
+import { AlignProgress } from './AlignProgress.tsx'
 import { Defrag } from './Defrag.tsx'
+import { DosPrompt } from './DosPrompt.tsx'
+import { DisplayProperties } from './DisplayProperties.tsx'
 import { ErrorDialog } from './ErrorDialog.tsx'
+import { Evalsweeper } from './Evalsweeper.tsx'
+import { EvalsweeperIcon } from './EvalsweeperIcon.tsx'
 import { Explorer } from './Explorer.tsx'
 import { InternetExplorer } from './InternetExplorer.tsx'
 import { MediaPlayer } from './MediaPlayer.tsx'
 import { Notepad as NotepadApp } from './Notepad.tsx'
 import { RecycleBin } from './RecycleBin.tsx'
 import { Screensaver } from './Screensaver.tsx'
+import { ShutDown } from './ShutDown.tsx'
 import { SystemProperties } from './SystemProperties.tsx'
 import { TaskManager } from './TaskManager.tsx'
 import { Winamp } from './Winamp.tsx'
@@ -44,6 +52,8 @@ export interface AppDef<K extends AppId> {
   minSize?: { width: number; height: number }
   /** Phones: height follows the content (up to the available space) instead of `size.height`. */
   phoneAutoHeight?: boolean
+  /** Not resizable or maximizable (the app sizes its own window via setGeom). */
+  fixedSize?: boolean
   /** Only one window ever; opening again focuses it. */
   singleton?: boolean
   /** Opening with an equal key focuses the existing window instead. */
@@ -103,6 +113,15 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     singleton: true,
     dialog: true,
   },
+  'display-properties': {
+    id: 'display-properties',
+    title: () => 'Display Properties',
+    icon: Desk100,
+    component: DisplayProperties,
+    size: { width: 380 },
+    singleton: true,
+    dialog: true,
+  },
   'internet-explorer': {
     id: 'internet-explorer',
     title: () => 'Under Construction - Microsoft Internet Explorer',
@@ -152,6 +171,16 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     singleton: true,
     menu: fileMenu('Exit'),
   },
+  evalsweeper: {
+    id: 'evalsweeper',
+    title: () => 'Evalsweeper',
+    icon: EvalsweeperIcon,
+    component: Evalsweeper,
+    size: { width: 258 },
+    phoneAutoHeight: true,
+    fixedSize: true,
+    singleton: true,
+  },
   screensaver: {
     id: 'screensaver',
     title: () => 'Latent Space',
@@ -160,6 +189,35 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     size: { width: 1, height: 1 },
     singleton: true,
     bare: true,
+    taskbar: false,
+  },
+  'dos-prompt': {
+    id: 'dos-prompt',
+    title: () => 'MS-DOS Prompt',
+    icon: Progman10,
+    component: DosPrompt,
+    size: { width: 580, height: 340 },
+    minSize: { width: 300, height: 180 },
+    menu: fileMenu('Close'),
+  },
+  shutdown: {
+    id: 'shutdown',
+    title: () => 'Shut Down Windows',
+    icon: Computer2,
+    component: ShutDown,
+    size: { width: 400 },
+    singleton: true,
+    dialog: true,
+    taskbar: false,
+  },
+  align: {
+    id: 'align',
+    title: () => 'Align',
+    icon: Computer2,
+    component: AlignProgress,
+    size: { width: 300 },
+    singleton: true,
+    dialog: true,
     taskbar: false,
   },
   'error-dialog': {

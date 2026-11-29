@@ -10,17 +10,26 @@ import { InfoBubble } from '@react95/icons/InfoBubble'
 import { KeyboardMouse } from '@react95/icons/KeyboardMouse'
 import { Mailnews20 } from '@react95/icons/Mailnews20'
 import { Notepad } from '@react95/icons/Notepad'
+import { Computer3 } from '@react95/icons/Computer3'
+import { Progman10 } from '@react95/icons/Progman10'
 import { Progman4 } from '@react95/icons/Progman4'
 import { RecycleFull } from '@react95/icons/RecycleFull'
 import { Shell3210 } from '@react95/icons/Shell3210'
 import { Sysmon1000 } from '@react95/icons/Sysmon1000'
 import { WindowsExplorer } from '@react95/icons/WindowsExplorer'
 import { useCallback, useEffect, useState } from 'react'
+import type { MouseEvent } from 'react'
+import { EvalsweeperIcon } from './apps/EvalsweeperIcon.tsx'
 import { runAction } from './actions.ts'
 import type { Action, IconComponent } from './apps/types.ts'
 import { IconButton, IconLink } from './components/IconButton.tsx'
+import { DesktopMenu } from './components/DesktopMenu.tsx'
+import { useDesktopMenu } from './components/useDesktopMenu.ts'
 import { IdleWatcher } from './components/IdleWatcher.tsx'
 import { PiEgg } from './components/PiEgg.tsx'
+import { PowerProvider } from './power/PowerProvider.tsx'
+import { PowerScreens } from './power/PowerScreens.tsx'
+import { usePower } from './power/context.ts'
 import {
   GITHUB_URL,
   LINKEDIN_URL,
@@ -64,7 +73,13 @@ const taskManagerAction: Action = {
   appId: 'task-manager',
   props: {},
 }
+const dosAction: Action = { type: 'app', appId: 'dos-prompt', props: {} }
 const defragAction: Action = { type: 'app', appId: 'defrag', props: {} }
+const evalsweeperAction: Action = {
+  type: 'app',
+  appId: 'evalsweeper',
+  props: {},
+}
 const screensaverAction: Action = {
   type: 'app',
   appId: 'screensaver',
@@ -100,14 +115,58 @@ const DESKTOP_ICONS: DesktopIcon[] =
       icon: Freecell1,
       action: { type: 'error', message: 'FreeCell requires 12 GB of VRAM.' },
     },
+    { label: 'Evalsweeper', icon: EvalsweeperIcon, action: evalsweeperAction },
     { label: 'About Me.txt', icon: FileText, action: aboutMeAction },
     { label: 'AGENTS.md', icon: FileText, action: agentsMdAction },
   ]
+
+/**
+ * Clicking a submenu parent ("Programs", "Find me") must not close the Start
+ * menu (the TaskBar closes it on any click). On touch there is no hover, so
+ * focus the row; the CSS below shows its submenu while focused.
+ */
+const keepMenuOpen = (e: MouseEvent<HTMLElement>) => {
+  const row = e.currentTarget
+  if ((e.target as HTMLElement).closest('[role="menu"]') === row.parentElement) {
+    e.stopPropagation()
+    row.focus()
+  }
+}
 
 function Desktop() {
   const { open } = useWindows()
   const [selected, setSelected] = useState<string>()
   const [unlocked, setUnlocked] = useState(isUnlocked)
+  const { screen } = usePower()
+  const menu = useDesktopMenu()
+  const [blink, setBlink] = useState(false)
+  const refresh = useCallback(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    setBlink(true)
+    window.setTimeout(() => setBlink(false), 140)
+  }, [])
+  // Never leave the menu open under (or reappearing after) power screens.
+  const { at: menuAt, close: closeMenu, openAt: openMenuAt } = menu
+  useEffect(() => {
+    if (screen !== 'on' && menuAt) closeMenu()
+  }, [screen, menuAt, closeMenu])
+
+  // Keyboard: Shift+F10 / the Menu key opens the desktop menu, anchored to the
+  // focused desktop icon (or the top-left). Not from inside windows or dialogs.
+  useEffect(() => {
+    if (screen !== 'on') return
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return
+      const el = document.activeElement as HTMLElement | null
+      if (el?.closest('.win, [role="dialog"], [role="menu"], input, textarea')) return
+      e.preventDefault()
+      const r = el?.closest('.icon-btn')?.getBoundingClientRect()
+      openMenuAt(r ? { x: r.left + 8, y: r.bottom - 4 } : { x: 24, y: 24 })
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [screen, openMenuAt])
+
   const icons: DesktopIcon[] = unlocked
     ? [
         ...DESKTOP_ICONS,
@@ -137,7 +196,8 @@ function Desktop() {
   return (
     <>
       <main
-        className='desktop'
+        className={blink ? 'desktop desktop--blink' : 'desktop'}
+        {...menu.bind}
         onClick={(e) => e.target === e.currentTarget && setSelected(undefined)}
       >
         {icons.map(({ label, icon, action, href, title }) =>
@@ -157,13 +217,25 @@ function Desktop() {
           ),
         )}
       </main>
-      <IdleWatcher />
+      {menu.at && screen === 'on' && (
+        <DesktopMenu
+          at={menu.at}
+          onClose={menu.close}
+          onRefresh={refresh}
+          onProperties={() => open('display-properties')}
+        />
+      )}
+      <IdleWatcher suspended={screen !== 'on'} />
+      <PowerScreens />
       <PiEgg onReveal={reveal} />
 
       <TaskBar
         list={
           <List>
-            <List.Item icon={<FolderOpen variant='32x32_4' />}>
+            <List.Item
+              icon={<FolderOpen variant='32x32_4' />}
+              onClick={keepMenuOpen}
+            >
               Programs
               <List>
                 <List.Item
@@ -204,6 +276,18 @@ function Desktop() {
                   Disk Defragmenter
                 </List.Item>
                 <List.Item
+                  icon={<Progman10 variant='32x32_4' />}
+                  onClick={() => runAction(dosAction, open)}
+                >
+                  MS-DOS Prompt
+                </List.Item>
+                <List.Item
+                  icon={<EvalsweeperIcon variant='32x32_4' />}
+                  onClick={() => runAction(evalsweeperAction, open)}
+                >
+                  Evalsweeper
+                </List.Item>
+                <List.Item
                   icon={<Progman4 variant='32x32_4' />}
                   onClick={() => runAction(screensaverAction, open)}
                 >
@@ -212,7 +296,10 @@ function Desktop() {
               </List>
             </List.Item>
 
-            <List.Item icon={<WindowsExplorer variant='32x32_4' />}>
+            <List.Item
+              icon={<WindowsExplorer variant='32x32_4' />}
+              onClick={keepMenuOpen}
+            >
               Find me
               <List>
                 {SOCIAL_LINKS.map(({ icon, name, url }) => (
@@ -239,6 +326,15 @@ function Desktop() {
             >
               About Me
             </List.Item>
+
+            <List.Divider />
+
+            <List.Item
+              icon={<Computer3 variant='32x32_4' />}
+              onClick={() => open('shutdown')}
+            >
+              Shut Down…
+            </List.Item>
           </List>
         }
       />
@@ -248,9 +344,11 @@ function Desktop() {
 
 function App() {
   return (
-    <WindowManager>
-      <Desktop />
-    </WindowManager>
+    <PowerProvider>
+      <WindowManager>
+        <Desktop />
+      </WindowManager>
+    </PowerProvider>
   )
 }
 

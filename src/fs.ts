@@ -1,6 +1,7 @@
 import { Computer } from '@react95/icons/Computer'
 import { Computer2 } from '@react95/icons/Computer2'
 import { Controls3000 } from '@react95/icons/Controls3000'
+import { Desk100 } from '@react95/icons/Desk100'
 import { FileSettings } from '@react95/icons/FileSettings'
 import { FileText } from '@react95/icons/FileText'
 import { Folder } from '@react95/icons/Folder'
@@ -8,10 +9,12 @@ import { HhctrlIcondisk350 } from '@react95/icons/HhctrlIcondisk350'
 import { MediaCd } from '@react95/icons/MediaCd'
 import { CdMusic } from '@react95/icons/CdMusic'
 import { MediaVideo } from '@react95/icons/MediaVideo'
+import { Progman10 } from '@react95/icons/Progman10'
 import { Progman4 } from '@react95/icons/Progman4'
 import { ReaderShared } from '@react95/icons/ReaderShared'
 import { Shell3210 } from '@react95/icons/Shell3210'
 import { Sysmon1000 } from '@react95/icons/Sysmon1000'
+import { EvalsweeperIcon } from './apps/EvalsweeperIcon.tsx'
 import type { Action, IconComponent } from './apps/types.ts'
 import { readUnlocked, saveUnlocked } from './lib/unlock.ts'
 
@@ -132,6 +135,20 @@ const cDriveFiles: FsNode[] = [
     open: { type: 'app', appId: 'defrag', props: {} },
   },
   {
+    name: 'MSDOS.EXE',
+    icon: Progman10,
+    type: 'Application',
+    size: '24 KB',
+    open: { type: 'app', appId: 'dos-prompt', props: {} },
+  },
+  {
+    name: 'Evalsweeper.exe',
+    icon: EvalsweeperIcon,
+    type: 'Application',
+    size: '48 KB',
+    open: { type: 'app', appId: 'evalsweeper', props: {} },
+  },
+  {
     name: 'Latent Space.scr',
     icon: Progman4,
     type: 'Screen Saver',
@@ -209,6 +226,12 @@ export const root: FsNode = {
           icon: Computer2,
           type: 'Control Panel Item',
           open: { type: 'app', appId: 'system-properties', props: {} },
+        },
+        {
+          name: 'Display',
+          icon: Desk100,
+          type: 'Control Panel Item',
+          open: { type: 'app', appId: 'display-properties', props: {} },
         },
       ],
     },

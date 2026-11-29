@@ -6,6 +6,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Aubrey Arcangel's personal website" />
     <title>Aubrey Arcangel</title>
+    <script>
+      // Paint saved display settings before first paint (mirrors src/lib/display.ts).
+      ;(function () {
+        var d = document.documentElement
+        var wp = 'none'
+        var scheme = 'standard'
+        var stored = null
+        try {
+          stored = JSON.parse(localStorage.getItem('latentspace.display'))
+        } catch (e) {}
+        try {
+          if (stored && typeof stored === 'object') {
+            if (stored.wallpaper) wp = stored.wallpaper
+            if (stored.scheme) scheme = stored.scheme
+          } else if (matchMedia('(prefers-contrast: more)').matches) {
+            scheme = 'high-contrast'
+          }
+        } catch (e) {}
+        d.setAttribute('data-wp', wp)
+        d.setAttribute('data-scheme', scheme)
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>
