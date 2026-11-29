@@ -24,8 +24,8 @@ const GAME_CODES = new Set([
   'ShiftLeft',
   'ShiftRight',
   'Space',
-  'ControlLeft',
-  'ControlRight',
+  'KeyE',
+  'KeyF',
   'Digit1',
   'Digit2',
   'Digit3',
@@ -148,7 +148,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
         input.strafe = clamp1((k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0))
         input.turn = clamp1((k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0) + s.pad.turn * TOUCH_TURN)
         input.run = k.has('ShiftLeft') || k.has('ShiftRight')
-        input.fire = k.has('ControlLeft') || k.has('ControlRight') || s.mouseFire || s.touchFire
+        input.fire = k.has('KeyF') || s.mouseFire || s.touchFire
         input.turnDelta = i === 0 ? s.mouseTurn : 0
         input.use = i === 0 && s.useQueued
         stepTic(g, input)
@@ -271,9 +271,10 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       if (document.pointerLockElement || performance.now() - unlockedAt.current < 300) e.preventDefault()
       return
     }
-    if (!s || !GAME_CODES.has(e.code) || e.altKey || e.metaKey) return
+    // Modifier shortcuts (Ctrl+F, Cmd+W, ...) belong to the browser.
+    if (!s || !GAME_CODES.has(e.code) || e.ctrlKey || e.altKey || e.metaKey) return
     e.preventDefault()
-    if (e.code === 'Space') {
+    if (e.code === 'Space' || e.code === 'KeyE') {
       if (!e.repeat) pressOrRestart(s)
       return
     }
@@ -295,9 +296,14 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     }
     if (e.button !== 0) return
     const canvas = e.currentTarget
-    if (document.pointerLockElement === canvas) {
-      s.mouseFire = true
-    } else if (s.game.phase === 'playing') {
+    // A click always fires; when not yet locked it also asks for mouse look.
+    s.mouseFire = true
+    try {
+      canvas.setPointerCapture(e.pointerId)
+    } catch {
+      // Capture is optional; the release still clears fire when over the view.
+    }
+    if (document.pointerLockElement !== canvas && s.game.phase === 'playing') {
       try {
         // Newer browsers return a promise that rejects if the lock is refused.
         void Promise.resolve(canvas.requestPointerLock()).catch(() => {})
@@ -341,7 +347,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       onBlur={() => sessionRef.current?.keys.clear()}
       onPointerDown={focusRoot}
       role='application'
-      aria-label='Slop 3D. Arrow keys or W A S D move, Shift runs, Space opens doors and flips switches.'
+      aria-label='Slop 3D. Arrow keys or W A S D move, Shift runs, F or click fires, Space or E opens doors and flips switches.'
     >
       <div ref={stageRef} className='slop-stage'>
         <canvas
