@@ -2,7 +2,13 @@ import { useState } from 'react'
 import { RecycleFile } from '@react95/icons/RecycleFile'
 import { useWindows } from '../wm/context.ts'
 
-const ITEMS = [
+const ITEMS: {
+  name: string
+  from: string
+  size: string
+  type: string
+  app?: 'garbage-worm'
+}[] = [
   {
     name: 'prompt_final_v2_REAL.txt',
     from: 'C:\\My Documents',
@@ -21,15 +27,27 @@ const ITEMS = [
     size: '14 KB',
     type: 'Python File',
   },
+  {
+    name: 'garbage',
+    from: 'C:\\GIBSON',
+    size: '3 KB',
+    type: 'File',
+    app: 'garbage-worm',
+  },
 ]
 
 export function RecycleBin() {
   const { open } = useWindows()
   const [selected, setSelected] = useState<string>()
-  const openItem = () =>
+  const openItem = (item: (typeof ITEMS)[number]) => {
+    if (item.app) {
+      open(item.app)
+      return
+    }
     open('error-dialog', {
       message: 'Cannot open file: it is in the Recycle Bin for a reason.',
     })
+  }
 
   return (
     <div className='explorer' data-autofocus tabIndex={-1}>
@@ -49,7 +67,7 @@ export function RecycleBin() {
                 key={item.name}
                 data-selected={selected === item.name || undefined}
                 onClick={() => setSelected(item.name)}
-                onDoubleClick={openItem}
+                onDoubleClick={() => openItem(item)}
               >
                 <td>
                   <button
@@ -58,7 +76,7 @@ export function RecycleBin() {
                     onFocus={() => setSelected(item.name)}
                     onClick={(e) => {
                       if (e.detail === 0 || window.matchMedia('(pointer: coarse)').matches)
-                        openItem()
+                        openItem(item)
                     }}
                   >
                     <RecycleFile variant='32x32_4' width={16} height={16} aria-hidden />

@@ -27,6 +27,7 @@ export type AppPropsMap = {
   paint: NoProps
   freecell: NoProps
   gibson: NoProps
+  'garbage-worm': NoProps
   screensaver: NoProps
   'dos-prompt': NoProps
   shutdown: NoProps
