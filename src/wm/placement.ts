@@ -6,6 +6,11 @@ export const NARROW_QUERY = '(max-width: 599px)'
 /** Height of the taskbar; windows keep clear of it. */
 export const TASKBAR_H = 28
 
+/** Vertical cascade step for phone windows. */
+export const PHONE_STEP = 28
+/** Smallest content-sized phone window, so it doesn't look like a strip. */
+export const PHONE_MIN_H = 200
+
 export const DEFAULT_MIN = { width: 240, height: 150 }
 
 const clamp = (v: number, lo: number, hi: number) =>

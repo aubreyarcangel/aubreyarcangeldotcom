@@ -9,6 +9,9 @@ import { useWindows } from './context.ts'
 import {
   DEFAULT_MIN,
   NARROW_QUERY,
+  PHONE_MIN_H,
+  PHONE_STEP,
+  TASKBAR_H,
   fitRect,
   moveClamped,
   resizeClamped,
@@ -61,6 +64,7 @@ export function Window({ win }: { win: WindowState }) {
   const ref = useRef<HTMLDivElement>(null)
   const [narrow, setNarrow] = useState(() => matchMedia(NARROW_QUERY).matches)
   const [mode, setMode] = useState<Mode | null>(null)
+  const [viewportH, setViewportH] = useState(() => window.innerHeight)
 
   const closeSelf = useCallback(() => close(win.id), [close, win.id])
   const updateSelf = useCallback(
@@ -69,7 +73,7 @@ export function Window({ win }: { win: WindowState }) {
   )
 
   const pinned = narrow && !def.dialog // phones: CSS pins non-dialogs
-  const maximized = win.maximized && !def.dialog
+  const maximized = win.maximized && !def.dialog && !narrow
   const canMove = !def.ghost && !maximized && !pinned
   const canSize = !def.dialog && !def.ghost && !maximized && !pinned
   const min = def.minSize ?? DEFAULT_MIN
@@ -134,6 +138,7 @@ export function Window({ win }: { win: WindowState }) {
     const mq = matchMedia(NARROW_QUERY)
     const onResize = () => {
       setNarrow(mq.matches)
+      setViewportH(window.innerHeight)
       const { win: w, maximized: max } = latest.current
       if (mq.matches || max || !ref.current) return
       const cur = currentRect()
@@ -345,6 +350,28 @@ export function Window({ win }: { win: WindowState }) {
     focus('no-id')
   }
   const g = win.geom
+  // Phones: full width from x = 0, as tall as the app needs (capped above the
+  // taskbar), at the top with a small cascade. Plain inline geometry, not CSS
+  // overrides, so nothing depends on !important surviving minification.
+  const phoneTop = Math.min(win.slot * PHONE_STEP, Math.max(0, viewportH - TASKBAR_H - 120))
+  const phoneCap = Math.max(0, viewportH - TASKBAR_H - 2 - phoneTop)
+  const style = pinned
+    ? def.phoneAutoHeight
+      ? {
+          left: 0,
+          top: phoneTop,
+          width: '100%',
+          height: 'auto',
+          minHeight: Math.min(PHONE_MIN_H, phoneCap),
+          maxHeight: phoneCap,
+        }
+      : {
+          left: 0,
+          top: phoneTop,
+          width: '100%',
+          height: Math.min(def.size.height ?? phoneCap, phoneCap),
+        }
+    : { left: g.x, top: g.y, width: g.w, height: g.h }
 
   return (
     <Modal
@@ -363,7 +390,7 @@ export function Window({ win }: { win: WindowState }) {
       hasWindowButton={def.taskbar !== false}
       dragOptions={{ disabled: true, defaultPosition: { x: 0, y: 0 } }}
       menu={def.menu?.({ close: closeSelf })}
-      style={{ left: g.x, top: g.y, width: g.w, height: g.h }}
+      style={style}
       titleBarOptions={
         def.dialog
           ? [<TitleBar.Close key='close' onClick={closeSelf} />]

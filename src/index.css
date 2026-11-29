@@ -118,20 +118,6 @@ body {
   min-height: 0;
 }
 
-/* Phones: windows fill the area above the taskbar. Sized with insets, not
-   vw/vh, so iOS Safari's toolbars can't push them off-screen. Position is
-   also pinned in JS (translate 0), so this doesn't depend on overriding
-   inline styles that a CSS minifier might drop. */
-@media (max-width: 599px) {
-  .win:not(.win--dialog):not(.win--ghost) {
-    inset: 0 0 30px 0 !important;
-    width: auto !important;
-    height: auto !important;
-    max-width: none;
-    max-height: none;
-  }
-}
-
 /* ---- Explorer, Recycle Bin, Internet Explorer ---- */
 
 .explorer,
