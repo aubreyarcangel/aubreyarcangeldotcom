@@ -1,89 +1,217 @@
-import { List, Modal, TaskBar, TitleBar } from '@react95/core'
-import { Explorer100 } from '@react95/icons/Explorer100'
+import { List, TaskBar } from '@react95/core'
+import { CdMusic } from '@react95/icons/CdMusic'
+import { Computer } from '@react95/icons/Computer'
+import { FileText } from '@react95/icons/FileText'
+import { FolderOpen } from '@react95/icons/FolderOpen'
+import { Globe } from '@react95/icons/Globe'
 import { Freecell1 } from '@react95/icons/Freecell1'
 import { Ie } from '@react95/icons/Ie'
 import { InfoBubble } from '@react95/icons/InfoBubble'
 import { KeyboardMouse } from '@react95/icons/KeyboardMouse'
 import { Mailnews20 } from '@react95/icons/Mailnews20'
+import { Notepad } from '@react95/icons/Notepad'
+import { Progman4 } from '@react95/icons/Progman4'
 import { RecycleFull } from '@react95/icons/RecycleFull'
+import { Shell3210 } from '@react95/icons/Shell3210'
+import { Sysmon1000 } from '@react95/icons/Sysmon1000'
 import { WindowsExplorer } from '@react95/icons/WindowsExplorer'
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { runAction } from './actions.ts'
+import type { Action, IconComponent } from './apps/types.ts'
+import { IconButton, IconLink } from './components/IconButton.tsx'
+import { IdleWatcher } from './components/IdleWatcher.tsx'
+import { PiEgg } from './components/PiEgg.tsx'
+import {
+  GITHUB_URL,
+  LINKEDIN_URL,
+  WINAMP_JOKE,
+  aboutMeAction,
+  agentsMdAction,
+  isUnlocked,
+  systemPromptAction,
+  unlockSystemPrompt,
+} from './fs.ts'
+import { useWindows } from './wm/context.ts'
+import { WindowManager } from './wm/WindowManager.tsx'
 
 const SOCIAL_LINKS = [
   {
     icon: <Mailnews20 variant='16x16_4' />,
     name: 'LinkedIn',
-    url: 'https://linkedin.com/in/aubreyarcangel',
+    url: LINKEDIN_URL,
   },
   {
     icon: <KeyboardMouse variant='32x32_4' />,
     name: 'GitHub',
-    url: 'https://github.com/aubreyarcangel',
+    url: GITHUB_URL,
   },
 ]
 
-function App() {
-  const [showAbout, setShowAbout] = useState(false)
-  const closeAbout = () => setShowAbout(false)
+const computerAction: Action = {
+  type: 'app',
+  appId: 'explorer',
+  props: { path: [] },
+}
+const ieAction: Action = {
+  type: 'app',
+  appId: 'internet-explorer',
+  props: {},
+}
+
+const winampAction: Action = { type: 'app', appId: 'winamp', props: {} }
+const taskManagerAction: Action = {
+  type: 'app',
+  appId: 'task-manager',
+  props: {},
+}
+const defragAction: Action = { type: 'app', appId: 'defrag', props: {} }
+const screensaverAction: Action = {
+  type: 'app',
+  appId: 'screensaver',
+  props: {},
+}
+
+type DesktopIcon = {
+  label: string
+  icon: IconComponent
+  action?: Action
+  href?: string
+  title?: string
+}
+
+const DESKTOP_ICONS: DesktopIcon[] =
+  [
+    { label: "Aubrey's Computer", icon: Computer, action: computerAction },
+    { label: 'LinkedIn', icon: Globe, href: LINKEDIN_URL },
+    {
+      label: 'Recycle Bin',
+      icon: RecycleFull,
+      action: { type: 'app', appId: 'recycle-bin', props: {} },
+    },
+    { label: 'Internet Explorer', icon: Ie, action: ieAction },
+    {
+      label: 'Winamp',
+      icon: CdMusic,
+      action: winampAction,
+      title: WINAMP_JOKE,
+    },
+    {
+      label: 'Free Cell',
+      icon: Freecell1,
+      action: { type: 'error', message: 'FreeCell requires 12 GB of VRAM.' },
+    },
+    { label: 'About Me.txt', icon: FileText, action: aboutMeAction },
+    { label: 'AGENTS.md', icon: FileText, action: agentsMdAction },
+  ]
+
+function Desktop() {
+  const { open } = useWindows()
+  const [selected, setSelected] = useState<string>()
+  const [unlocked, setUnlocked] = useState(isUnlocked)
+  const icons: DesktopIcon[] = unlocked
+    ? [
+        ...DESKTOP_ICONS,
+        {
+          label: 'SYSTEM PROMPT.txt',
+          icon: FileText,
+          action: systemPromptAction,
+        },
+      ]
+    : DESKTOP_ICONS
+  const reveal = useCallback(() => {
+    unlockSystemPrompt()
+    setUnlocked(true)
+    runAction(systemPromptAction, open)
+  }, [open])
+
+  // Deep link: /#about opens About Me.txt.
+  useEffect(() => {
+    const openFromHash = () => {
+      if (window.location.hash === '#about') runAction(aboutMeAction, open)
+    }
+    openFromHash()
+    window.addEventListener('hashchange', openFromHash)
+    return () => window.removeEventListener('hashchange', openFromHash)
+  }, [open])
 
   return (
-    <main className='desktop'>
-      <a href='https://www.youtube.com/watch?v=dQw4w9WgXcQ'>
-        <div className='desktop-icon'>
-          <Explorer100 variant='32x32_4' />
-          <p>
-            Aubrey's
-            <br />
-            Computer
-          </p>
-        </div>
-      </a>
-      <div className='desktop-icon'>
-        <RecycleFull variant='32x32_4' />
-        <p>
-          Recycle
-          <br />
-          Bin
-        </p>
-      </div>
-      <div className='desktop-icon'>
-        <Ie variant='32x32_4' />
-        <p>
-          Internet
-          <br />
-          Explorer
-        </p>
-      </div>
-      <div className='desktop-icon'>
-        <Freecell1 variant='32x32_4' />
-        <p>Free Cell</p>
-      </div>
-
-      {showAbout && (
-        <Modal
-          dragOptions={{ defaultPosition: { x: 50, y: 50 } }}
-          height='200px'
-          icon={<InfoBubble variant='32x32_4' />}
-          title='About me'
-          titleBarOptions={<TitleBar.Close onClick={closeAbout} />}
-          width='350px'
-          buttons={[{ value: 'Ok', onClick: closeAbout }]}
-        >
-          <Modal.Content>
-            <p>
-              Hi, I'm Aubrey Arcangel.
-              <br /> <br />
-              I'm a NYC-area based software engineer specializing in
-              <br />
-              JavaScript technologies, frameworks, and libraries.
-            </p>
-          </Modal.Content>
-        </Modal>
-      )}
+    <>
+      <main
+        className='desktop'
+        onClick={(e) => e.target === e.currentTarget && setSelected(undefined)}
+      >
+        {icons.map(({ label, icon, action, href, title }) =>
+          href ? (
+            <IconLink key={label} icon={icon} label={label} href={href} />
+          ) : (
+            <IconButton
+              key={label}
+              tone='desktop'
+              icon={icon}
+              label={label}
+              title={title}
+              selected={selected === label}
+              onSelect={() => setSelected(label)}
+              onOpen={() => action && runAction(action, open)}
+            />
+          ),
+        )}
+      </main>
+      <IdleWatcher />
+      <PiEgg onReveal={reveal} />
 
       <TaskBar
         list={
           <List>
+            <List.Item icon={<FolderOpen variant='32x32_4' />}>
+              Programs
+              <List>
+                <List.Item
+                  icon={<Computer variant='32x32_4' />}
+                  onClick={() => runAction(computerAction, open)}
+                >
+                  Aubrey's Computer
+                </List.Item>
+                <List.Item
+                  icon={<Ie variant='32x32_4' />}
+                  onClick={() => runAction(ieAction, open)}
+                >
+                  Internet Explorer
+                </List.Item>
+                <List.Item
+                  icon={<Notepad variant='32x32_4' />}
+                  onClick={() => runAction(aboutMeAction, open)}
+                >
+                  Notepad
+                </List.Item>
+                <List.Item
+                  icon={<CdMusic variant='32x32_4' />}
+                  title={WINAMP_JOKE}
+                  onClick={() => runAction(winampAction, open)}
+                >
+                  Winamp
+                </List.Item>
+                <List.Item
+                  icon={<Sysmon1000 variant='32x32_4' />}
+                  onClick={() => runAction(taskManagerAction, open)}
+                >
+                  Task Manager
+                </List.Item>
+                <List.Item
+                  icon={<Shell3210 variant='32x32_4' />}
+                  onClick={() => runAction(defragAction, open)}
+                >
+                  Disk Defragmenter
+                </List.Item>
+                <List.Item
+                  icon={<Progman4 variant='32x32_4' />}
+                  onClick={() => runAction(screensaverAction, open)}
+                >
+                  Latent Space
+                </List.Item>
+              </List>
+            </List.Item>
+
             <List.Item icon={<WindowsExplorer variant='32x32_4' />}>
               Find me
               <List>
@@ -107,14 +235,22 @@ function App() {
 
             <List.Item
               icon={<InfoBubble variant='32x32_4' />}
-              onClick={() => setShowAbout(true)}
+              onClick={() => runAction(aboutMeAction, open)}
             >
-              About
+              About Me
             </List.Item>
           </List>
         }
       />
-    </main>
+    </>
+  )
+}
+
+function App() {
+  return (
+    <WindowManager>
+      <Desktop />
+    </WindowManager>
   )
 }
 
