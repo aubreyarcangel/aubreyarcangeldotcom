@@ -6,6 +6,7 @@ import type { AppId, AppPropsMap, OpenFn } from '../apps/types.ts'
 import { WindowsContext } from './context.ts'
 import type { WindowsApi } from './context.ts'
 import { initialState, reducer } from './store.ts'
+import { useAppTimeTracking } from './useAppTimeTracking.ts'
 import type { WmAction } from './store.ts'
 import { Window } from './Window.tsx'
 
@@ -20,6 +21,7 @@ export function WindowManager({ children }: { children: ReactNode }) {
   // (StrictMode effects, double events) still see each other.
   const stateRef = useRef(state)
   const { focus, restore } = useModal()
+  useAppTimeTracking(state.windows)
 
   const dispatch = useCallback((action: WmAction) => {
     stateRef.current = reducer(stateRef.current, action)
