@@ -19,6 +19,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { runAction } from './actions.ts'
 import type { Action, IconComponent } from './apps/types.ts'
 import { IconButton, IconLink } from './components/IconButton.tsx'
+import { DesktopMenu } from './components/DesktopMenu.tsx'
+import { useDesktopMenu } from './components/useDesktopMenu.ts'
 import { IdleWatcher } from './components/IdleWatcher.tsx'
 import { PiEgg } from './components/PiEgg.tsx'
 import {
@@ -108,6 +110,13 @@ function Desktop() {
   const { open } = useWindows()
   const [selected, setSelected] = useState<string>()
   const [unlocked, setUnlocked] = useState(isUnlocked)
+  const menu = useDesktopMenu()
+  const [blink, setBlink] = useState(false)
+  const refresh = useCallback(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    setBlink(true)
+    window.setTimeout(() => setBlink(false), 140)
+  }, [])
   const icons: DesktopIcon[] = unlocked
     ? [
         ...DESKTOP_ICONS,
@@ -137,7 +146,8 @@ function Desktop() {
   return (
     <>
       <main
-        className='desktop'
+        className={blink ? 'desktop desktop--blink' : 'desktop'}
+        {...menu.bind}
         onClick={(e) => e.target === e.currentTarget && setSelected(undefined)}
       >
         {icons.map(({ label, icon, action, href, title }) =>
@@ -157,6 +167,14 @@ function Desktop() {
           ),
         )}
       </main>
+      {menu.at && (
+        <DesktopMenu
+          at={menu.at}
+          onClose={menu.close}
+          onRefresh={refresh}
+          onProperties={() => open('display-properties')}
+        />
+      )}
       <IdleWatcher />
       <PiEgg onReveal={reveal} />
 
