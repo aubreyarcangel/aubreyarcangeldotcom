@@ -22,8 +22,8 @@ import { at, input } from './testkit.ts'
 
 /**
  * Player at the center of tile (10, 10) facing east (angle 0); actor 0 next
- * to it, actor 1 far east, actor 2 south. Door 0 is tile (12, 10), dead
- * ahead: like `Level.doors`, door x and y are tile indexes.
+ * to it, actor 1 far east, actor 2 south. Door 0 is tile (12, 10),
+ * straight ahead: like `Level.doors`, door x and y are tile indexes.
  */
 const scene = (): Scene => ({
   player: { x: 10.5, y: 10.5, angle: 0, context: 80 },
@@ -142,7 +142,7 @@ describe('placement', () => {
   })
 
   it('places door and push-wall sounds at the center of their tile', () => {
-    const s = scene() // door 0 is tile (12, 10), dead ahead
+    const s = scene() // door 0 is tile (12, 10), straight ahead
     for (const c of [
       ...cuesFor({ type: 'door', door: 0, opening: true }, s),
       ...cuesFor({ type: 'pushwall', x: 12, y: 10 }, s),
