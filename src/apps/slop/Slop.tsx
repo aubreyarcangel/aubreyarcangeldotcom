@@ -467,8 +467,8 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
   /** M or the phone's sound button. Runs inside the key press or tap, so audio may start. */
   const toggleSound = () => {
     const s = sessionRef.current
-    // The help panel owns input while it is up.
-    if (s?.helpOpen) return
+    // The help panel and the tally dialog own input while they are up.
+    if (s?.helpOpen || s?.tallyOpen) return
     const on = sound.toggle()
     setSoundOn(on)
     if (!s) return
