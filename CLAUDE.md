@@ -1,0 +1,15 @@
+# aubreyarcangel.com
+
+- Done means `npm run check` passes. Beyond types, lint and tests it guards game names, tone words, British spelling and message length (`src/textGuards.test.ts`).
+- Merging to `main` deploys the live site.
+- `HANDOFF.md` holds local notes and stays out of git.
+
+## Slop 3D (`src/apps/slop/`)
+
+- Parts: rules (`rules.ts`, `actors.ts`, `tools.ts`, `level1.ts`); art and sprites (`art.ts`, `sprites.ts`); drawing (`render.ts`, `view.ts`); screens and partner text (`screens.ts`, `partner.ts`); sound (`sfx.ts`, `sound.ts`); key routing (`keys.ts`); help (`HelpPanel.tsx`, `helpText.ts`); the React shell (`Slop.tsx`).
+- To see your change, run a `slop:*` script (usage at the top of each file in `scripts/slop/`). Output lands in `.artifacts/slop/`; open the PNGs with Read.
+  - `slop:frames`: render, HUD or screen changes, painted headlessly.
+  - `slop:sprites`: sprite changes, as contact sheets.
+  - `slop:balance`: difficulty changes, played by a bot over many seeds.
+  - `slop:browser`: input, focus, touch or anything that moves, in headless Chrome against a served build. The in-app browser pane animates at about 1 frame per second, so judge motion here. `--page --open="<icon label>"` screenshots any app.
+- Owner play-tests: the `site-production` preview config in `.claude/launch.json`; `site-production-lan` for phones on the same network.
