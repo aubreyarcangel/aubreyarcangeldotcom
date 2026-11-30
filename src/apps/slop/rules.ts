@@ -10,7 +10,7 @@ import {
   updateProblems,
 } from './actors.ts'
 import type { Areas } from './actors.ts'
-import { MESSAGE_TICS, MSG, say } from './common.ts'
+import { DEG, MESSAGE_TICS, MSG, say, TAU, TIC_RATE } from './common.ts'
 import { giveTokens, giveTool, selectTool, updateTool } from './tools.ts'
 
 export { MESSAGE_TICS }
@@ -28,7 +28,6 @@ export { MESSAGE_TICS }
  */
 
 export const MAP_SIZE = 64
-export const TIC_RATE = 70
 /** Most tics simulated for one rendered frame; the rest of a long stall is dropped. */
 export const MAX_CATCHUP_TICS = 10
 
@@ -70,12 +69,9 @@ export const CONTEXT_PICKUP = 20
 export const GPU_POINTS = 100
 export const FLOPPY_POINTS = 500
 /** Timed power-ups last 30 seconds. */
-export const POWERUP_TICS = 30 * 70
+export const POWERUP_TICS = 30 * TIC_RATE
 /** SKILL.md movement multiplier. */
 export const SKILL_SPEED = 1.3
-
-const DEG = Math.PI / 180
-const TAU = Math.PI * 2
 
 /** Wall texture ids; 0 is open floor. Doors are not walls (see `doorAt`). */
 export const WALL = {

@@ -9,12 +9,11 @@
  * comes from `ViewExtras`, plain data the caller fills each frame. Nothing
  * large is allocated per frame.
  */
-import { KEY_COLORS, getArt, measure, pack, raised, sunken, surface, fillRect, F3, F5 } from './art.ts'
+import { KEY_COLORS, getArt, glyphAt, SCREEN_H, SCREEN_W, measure, pack, raised, sunken, surface, fillRect, F3, F5 } from './art.ts'
 import type { Art, Font, Surface } from './art.ts'
 import { PUSH_TICS, WALL } from './rules.ts'
+import { getSprites } from './sprites.ts'
 
-export const SCREEN_W = 320
-export const SCREEN_H = 200
 export const VIEW_H = 160
 const STATUS_H = SCREEN_H - VIEW_H
 /** Camera plane half-width: about 66 degrees across. */
@@ -96,7 +95,7 @@ export interface Hud {
   gpusTotal: number
   costCents: number
   keys: { approval: boolean; api: boolean }
-  /** 32x32 pair-partner face (sprites.faces or art.faces). */
+  /** 32x32 pair-partner face (sprites.faces). */
   face: Surface
   /** 24x12 icon of the active tool (sprites.tools[kind].icon). */
   toolIcon: Surface
@@ -137,7 +136,8 @@ export interface Painter {
 }
 
 export interface Renderer {
-  draw(world: RenderWorld, overlay: Overlay, extras: ViewExtras): void
+  /** Paint the world and show it; `over`, if given, draws on the finished frame before it is shown. */
+  draw(world: RenderWorld, overlay: Overlay, extras: ViewExtras, over?: (frame: Surface) => void): void
   /**
    * Paint straight into the 320x200 frame and show it. The frame still holds
    * the last picture, so `paint` can draw over it (a pause panel) or cover it
@@ -148,7 +148,6 @@ export interface Renderer {
 
 /** A HUD with nothing to report, for callers that do not have one yet. */
 export function blankHud(): Hud {
-  const art = getArt()
   return {
     floor: 1,
     score: 0,
@@ -158,7 +157,7 @@ export function blankHud(): Hud {
     gpusTotal: 0,
     costCents: 0,
     keys: { approval: false, api: false },
-    face: art.faces[2],
+    face: getSprites().faces.normal[1],
     toolIcon: surface(24, 12),
     toolName: 'TOOL',
     ownedTools: [true, false, false, false],
@@ -177,7 +176,7 @@ export function createPainter(): Painter {
   let order = new Int32Array(64)
   let depth = new Float64Array(64)
   let side = new Float64Array(64)
-  let statusKey = ''
+  const statusSnap = newSnap()
   let statusFace: Surface | null = null
   let statusIcon: Surface | null = null
 
@@ -204,9 +203,7 @@ export function createPainter(): Painter {
     if (hud.message) drawMessage(frame, hud.message, rows)
     if (hud.partnerLine) drawPartnerLine(frame, hud.partnerLine)
 
-    const key = statusSignature(hud)
-    if (key !== statusKey || hud.face !== statusFace || hud.toolIcon !== statusIcon) {
-      statusKey = key
+    if (statusChanged(statusSnap, hud) || hud.face !== statusFace || hud.toolIcon !== statusIcon) {
       statusFace = hud.face
       statusIcon = hud.toolIcon
       drawStatus(status, hud, art)
@@ -229,8 +226,9 @@ export function createRenderer(ctx: Context2D): Renderer {
   const painter = createPainter()
   const image = ctx.createImageData(SCREEN_W, SCREEN_H)
   const frame: Surface = { w: SCREEN_W, h: SCREEN_H, px: new Uint32Array(image.data.buffer) }
-  const draw = (world: RenderWorld, overlay: Overlay, extras: ViewExtras) => {
+  const draw = (world: RenderWorld, overlay: Overlay, extras: ViewExtras, over?: (frame: Surface) => void) => {
     painter.paint(frame, world, extras, overlay)
+    over?.(frame)
     ctx.putImageData(image, 0, 0)
   }
   const present = (paint: (frame: Surface) => void) => {
@@ -521,6 +519,15 @@ interface Clip {
   y1: number
 }
 const FULL: Clip = { x0: 0, y0: 0, x1: SCREEN_W, y1: SCREEN_H }
+/** One box reused for the per-frame clips; `glyphs` reads it before it draws, so callers never overlap. */
+const SCRATCH: Clip = { x0: 0, y0: 0, x1: 0, y1: 0 }
+function clipTo(x0: number, y0: number, x1: number, y1: number): Clip {
+  SCRATCH.x0 = x0
+  SCRATCH.y0 = y0
+  SCRATCH.x1 = x1
+  SCRATCH.y1 = y1
+  return SCRATCH
+}
 
 /** Draw `str` with separate horizontal and vertical scale, clipped. Returns the width. */
 function glyphs(
@@ -540,8 +547,8 @@ function glyphs(
   const cx1 = Math.min(s.w, clip.x1)
   const cy1 = Math.min(s.h, clip.y1)
   let cx = x
-  for (const ch of str.toUpperCase()) {
-    const gl = font.g[ch] ?? font.g['?']
+  for (let k = 0; k < str.length; k++) {
+    const gl = glyphAt(font, str, k)
     for (let j = 0; j < gl.length; j++) {
       const row = gl[j]
       for (let i = 0; i < row.length; i++) {
@@ -564,20 +571,23 @@ const PANEL_BG = pack('#0c0e14')
 const TIMER_W = 60
 const TIMER_H = 9
 
+/** One timer row at `row`, if `f` is running. Returns whether it drew. */
+function timer(frame: Surface, row: number, label: string, f: number, color: string): boolean {
+  if (!(f > 0)) return false
+  const y = 2 + row * (TIMER_H + 1)
+  shadeRect(frame, 2, y, TIMER_W, TIMER_H, PANEL_BG, 176)
+  glyphs(frame, label, 4, y + 2, pack(color), F3)
+  const bx = 2 + TIMER_W - 26
+  fillRect(frame, bx, y + 3, 24, 3, pack('#2a2e38'))
+  fillRect(frame, bx, y + 3, Math.max(1, Math.round(24 * Math.min(1, f))), 3, pack(f < 0.25 ? '#ffffff' : color))
+  return true
+}
+
 /** Small skill / sandbox timers at the top left of the view. Returns how many rows were drawn. */
 function drawTimers(frame: Surface, p: Hud['powerups']): number {
   let row = 0
-  const one = (label: string, f: number, color: string) => {
-    if (!(f > 0)) return
-    const y = 2 + row++ * (TIMER_H + 1)
-    shadeRect(frame, 2, y, TIMER_W, TIMER_H, PANEL_BG, 176)
-    glyphs(frame, label, 4, y + 2, pack(color), F3)
-    const bx = 2 + TIMER_W - 26
-    fillRect(frame, bx, y + 3, 24, 3, pack('#2a2e38'))
-    fillRect(frame, bx, y + 3, Math.max(1, Math.round(24 * Math.min(1, f))), 3, pack(f < 0.25 ? '#ffffff' : color))
-  }
-  one('SKILL', p.skill, '#c88aff')
-  one('SANDBOX', p.sandbox, '#4fb6ff')
+  if (timer(frame, row, 'SKILL', p.skill, '#c88aff')) row++
+  if (timer(frame, row, 'SANDBOX', p.sandbox, '#4fb6ff')) row++
   return row
 }
 
@@ -588,7 +598,7 @@ function drawMessage(frame: Surface, msg: string, timerRows: number): void {
   const x = Math.max(0, (SCREEN_W - w) >> 1)
   const y = timerRows > 0 && x < 2 + TIMER_W + 2 ? 2 + timerRows * (TIMER_H + 1) : 2
   shadeRect(frame, x, y, w, 11, PANEL_BG, 192)
-  glyphs(frame, msg, x + 4, y + 2, pack('#ffd24a'), F5, 1, 1, 1, { x0: x + 4, y0: y, x1: x + w - 4, y1: y + 11 })
+  glyphs(frame, msg, x + 4, y + 2, pack('#ffd24a'), F5, 1, 1, 1, clipTo(x + 4, y, x + w - 4, y + 11))
 }
 
 /** The pair partner's one-liner: a caption above the status bar, pointing at the face. */
@@ -608,7 +618,7 @@ function drawPartnerLine(frame: Surface, line: string): void {
   fillRect(frame, cx - 2, y + 11, 5, 1, ink)
   fillRect(frame, cx - 1, y + 12, 3, 1, ink)
   fillRect(frame, cx, y + 13, 1, 1, ink)
-  glyphs(frame, line, x + 4, y + 2, ink, F5, 1, 1, 1, { x0: x + 4, y0: y, x1: x + w - 4, y1: y + 11 })
+  glyphs(frame, line, x + 4, y + 2, ink, F5, 1, 1, 1, clipTo(x + 4, y, x + w - 4, y + 11))
 }
 
 // ---------------------------------------------------------------- status bar
@@ -634,9 +644,57 @@ const WELL = '#14171c'
 const VALUE = '#ffd24a'
 const SHADOW = pack('#000000')
 
-function statusSignature(h: Hud): string {
+/** What the status bar was last drawn from, apart from the face and tool icon (compared by identity). */
+interface StatusSnap {
+  drawn: boolean
+  floor: number
+  score: number
+  tokens: number
+  context: number
+  gpus: number
+  gpusTotal: number
+  costCents: number
+  approval: boolean
+  api: boolean
+  toolName: string
+  t0: boolean
+  t1: boolean
+  t2: boolean
+  t3: boolean
+  activeTool: number
+}
+const newSnap = (): StatusSnap => ({
+  drawn: false, floor: 0, score: 0, tokens: 0, context: 0, gpus: 0, gpusTotal: 0, costCents: 0,
+  approval: false, api: false, toolName: '', t0: false, t1: false, t2: false, t3: false, activeTool: 0,
+})
+
+/** Compare the status bar's inputs with the snapshot and update it; true if any changed. */
+function statusChanged(k: StatusSnap, h: Hud): boolean {
   const t = h.ownedTools
-  return `${h.floor}|${h.score}|${h.tokens}|${Math.round(h.context)}|${h.gpus}/${h.gpusTotal}|${h.costCents}|${+h.keys.approval}${+h.keys.api}|${h.toolName}|${+!!t[0]}${+!!t[1]}${+!!t[2]}${+!!t[3]}|${h.activeTool}`
+  const context = Math.round(h.context)
+  const same =
+    k.drawn && k.floor === h.floor && k.score === h.score && k.tokens === h.tokens && k.context === context &&
+    k.gpus === h.gpus && k.gpusTotal === h.gpusTotal && k.costCents === h.costCents &&
+    k.approval === h.keys.approval && k.api === h.keys.api && k.toolName === h.toolName &&
+    k.t0 === !!t[0] && k.t1 === !!t[1] && k.t2 === !!t[2] && k.t3 === !!t[3] && k.activeTool === h.activeTool
+  if (same) return false
+  k.drawn = true
+  k.floor = h.floor
+  k.score = h.score
+  k.tokens = h.tokens
+  k.context = context
+  k.gpus = h.gpus
+  k.gpusTotal = h.gpusTotal
+  k.costCents = h.costCents
+  k.approval = h.keys.approval
+  k.api = h.keys.api
+  k.toolName = h.toolName
+  k.t0 = !!t[0]
+  k.t1 = !!t[1]
+  k.t2 = !!t[2]
+  k.t3 = !!t[3]
+  k.activeTool = h.activeTool
+  return true
 }
 
 /** Label in the 3x5 font, centered in the box's top strip; words squeeze together if needed. */

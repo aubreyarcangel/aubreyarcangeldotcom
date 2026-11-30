@@ -2,6 +2,7 @@
 // sfx.ts is typed against Web Audio, which comes with the DOM lib the test project leaves out.
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import type { TestContext } from 'node:test'
 import { createSfx, MAX_VOICES, WHEN_RUNNING_MS } from './sfx.ts'
 import { SOUND_KEY, createSound } from './sound.ts'
 
@@ -165,6 +166,18 @@ function setUp(start: 'running' | 'suspended' = 'running') {
 
 /** Let promise callbacks run (setImmediate, so it works with mocked setTimeout). */
 const settled = () => new Promise((r) => setImmediate(r))
+/**
+ * Stand in for the browser's user activation for one test: `isActive` says
+ * whether the event being handled counts as a gesture.
+ */
+function userActivation(t: TestContext): { isActive: boolean } {
+  const act = { isActive: true }
+  Object.defineProperty(navigator, 'userActivation', { value: act, configurable: true })
+  t.after(() => {
+    delete (navigator as { userActivation?: unknown }).userActivation
+  })
+  return act
+}
 /** Sources started by the effects, leaving out the one-sample silent warm-ups. */
 const effectSources = (c: FakeContext) => c.sources.filter((s) => s.buffer === null || (s.buffer as { length: number }).length > 1)
 const isWarmUp = (s: FakeSource) => s.buffer !== null && (s.buffer as { length: number }).length === 1
@@ -383,7 +396,7 @@ describe('sfx player on iOS-like contexts', () => {
     assert.deepEqual(ran, ['b'])
   })
 
-  it(`drops a waiting \`then\` if the context is not running within ${WHEN_RUNNING_MS} ms, and on stopAll()`, (t) => {
+  it(`drops a waiting \`then\` if the context is not running within ${WHEN_RUNNING_MS} ms, and on dispose()`, (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] })
     const { sfx, ctx } = setUp('suspended')
     let ran = 0
@@ -392,10 +405,20 @@ describe('sfx player on iOS-like contexts', () => {
     ctx().setState('running')
     assert.equal(ran, 0, 'too late: dropped')
     ctx().setState('suspended')
+    const c = ctx()
     sfx.unlock(() => ran++)
-    sfx.stopAll()
+    sfx.dispose()
+    c.setState('running')
+    assert.equal(ran, 0, 'dispose() drops it too')
+  })
+
+  it('stopAll() stops what plays but keeps a waiting `then`, as a pause kicked by the same tap must not lose it', () => {
+    const { sfx, ctx } = setUp('suspended')
+    let ran = 0
+    sfx.unlock(() => ran++)
+    sfx.stopAll() // the window takes focus a moment after the tap: one kick while still paused
     ctx().setState('running')
-    assert.equal(ran, 0, 'stopAll() drops it too')
+    assert.equal(ran, 1)
   })
 
   /** createSound over createSfx over fresh fake contexts, sound saved as `saved`. */
@@ -438,6 +461,69 @@ describe('sfx player on iOS-like contexts', () => {
     c2.settle(true)
     await settled()
     assert.equal(effectSources(c2).length, 0, 'off again before it ran: no blip')
+  })
+
+  it('saved on, the first tap that starts the game still plays its start sound once the context runs', async () => {
+    const snd = soundOn('on')
+    // The canvas pointerdown advances the title before the root's unlock runs.
+    snd.playWhenReady('menuStart')
+    const c = FakeContext.made[0]
+    assert.ok(c, 'the start sound itself asks for audio')
+    assert.equal(effectSources(c).length, 0, 'not yet: the clock is stopped')
+    snd.unlock() // the root's own handlers for the same tap
+    c.settle(true)
+    await settled()
+    assert.ok(effectSources(c).length > 0, 'the start sound plays once it runs')
+  })
+
+  it('playWhenReady() plays at once on a running context, and nothing while sound is off', async () => {
+    const snd = soundOn('on')
+    snd.unlock()
+    const c = FakeContext.made[0]
+    c.settle(true)
+    await settled()
+    const before = effectSources(c).length
+    snd.playWhenReady('menuStart')
+    assert.ok(effectSources(c).length > before, 'plays right away')
+    const off = soundOn('off')
+    off.playWhenReady('menuStart')
+    assert.equal(FakeContext.made.length, 0, 'off: no context, no sound')
+  })
+
+  it('saved on, a phone tap that starts the game keeps its start sound for the touchend that starts audio', async (t) => {
+    const act = userActivation(t)
+    const snd = soundOn('on')
+    act.isActive = false // a touch's pointerdown is not a gesture to the browser
+    snd.playWhenReady('menuStart')
+    assert.equal(FakeContext.made.length, 0, 'no audio outside a gesture')
+    act.isActive = true // its touchend is
+    snd.unlock()
+    const c = FakeContext.made[0]
+    assert.ok(c, 'the touchend makes the context')
+    c.settle(true)
+    await settled()
+    assert.ok(effectSources(c).length > 0, 'the start sound plays once it runs')
+  })
+
+  it('unlock(then) on a running context runs `then` at once, even outside a gesture', async (t) => {
+    const act = userActivation(t)
+    const { sfx } = setUp('running')
+    sfx.unlock()
+    act.isActive = false // a key-up, such as the Space that presses Retry Floor
+    let ran = 0
+    sfx.unlock(() => ran++)
+    assert.equal(ran, 1)
+  })
+
+  it('a later unlock() runs a waiting `then` on a context that started without an event or a settled resume()', () => {
+    const { sfx, ctx } = setUp('suspended')
+    let ran = 0
+    sfx.unlock(() => ran++)
+    const c = ctx()
+    c.state = 'running' // no statechange, and the resume() promise never settles
+    assert.equal(ran, 0)
+    sfx.unlock()
+    assert.equal(ran, 1)
   })
 
   it('an effect whose scheduling throws does not break later effects', () => {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { DEG } from './common.ts'
 import { LEVEL1 } from './level1.ts'
 import {
   DOOR_HOLD_TICS,
@@ -24,7 +25,6 @@ import {
 } from './rules.ts'
 import type { Game, KeyId, Point, TicInput } from './rules.ts'
 
-const DEG = Math.PI / 180
 const close = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`)
 
 /** A test map: `rows` drawn from the top-left, the rest solid. */

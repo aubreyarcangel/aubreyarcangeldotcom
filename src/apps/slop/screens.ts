@@ -2,13 +2,10 @@
  * Slop 3D full-screen text screens: title, context-exceeded dialog and the
  * pause panel. Pure functions that paint into a 320x200 `Surface`.
  */
-import { F5, blit, fillRect, measure, pack, raised, sunken, text, textCentered } from './art.ts'
+import { F5, SCREEN_H, SCREEN_W, blit, fillRect, measure, pack, raised, sunken, surface, text, textCentered } from './art.ts'
 import type { Surface } from './art.ts'
 import { MSG } from './common.ts'
 import { getSprites } from './sprites.ts'
-
-export const SCREEN_W = 320
-export const SCREEN_H = 200
 
 export const TITLE = 'SLOP 3D'
 export const SUBTITLE = 'TIDY THE DATA CENTER. SHIP.'
@@ -70,7 +67,7 @@ const NAVY = '#000080'
 const NAVY_LT = '#1084d0'
 const YELLOW = '#ffe060'
 
-interface ScreenOpts {
+export interface ScreenOpts {
   touch: boolean
   blink: boolean
   /** Title only: sound is on (the footer says so). Default false. */
@@ -123,7 +120,8 @@ function logo(dst: Surface, cy: number): void {
   fillRect(dst, x + w + 14, ry + 3, SCREEN_W - 14 - (x + w + 14), 1, pack('#003c4c'))
 }
 
-export function drawTitle(dst: Surface, o: ScreenOpts): void {
+/** The title picture, drawn from scratch. `drawTitle` is the cached form. */
+export function paintTitle(dst: Surface, o: ScreenOpts): void {
   backdrop(dst)
   logo(dst, 12)
   textCentered(dst, SUBTITLE, 161, 53, '#00262c')
@@ -153,7 +151,8 @@ export function drawTitle(dst: Surface, o: ScreenOpts): void {
 
 const DIALOG = { x: 40, y: 36, w: 240, h: 128 }
 
-export function drawExceeded(dst: Surface, o: ScreenOpts): void {
+/** The context-exceeded picture, drawn from scratch. `drawExceeded` is the cached form. */
+export function paintExceeded(dst: Surface, o: ScreenOpts): void {
   backdrop(dst)
   const { x, y, w, h } = DIALOG
   // drop shadow
@@ -209,6 +208,43 @@ export function drawExceeded(dst: Surface, o: ScreenOpts): void {
     }
   }
 }
+
+/** The two full-screen pictures. */
+export type FullScreen = 'title' | 'exceeded'
+
+/**
+ * Every input of a full screen as one number: the title's touch, blink and
+ * soundOn, the exceeded screen's touch and blink. Equal keys mean the same
+ * picture. A new option must join it.
+ */
+export function screenKey(which: FullScreen, o: ScreenOpts): number {
+  return (which === 'title' ? 8 + 4 * +!!o.soundOn : 16) + +o.touch + 2 * +o.blink
+}
+
+/**
+ * Both full screens cover every pixel and depend only on their options, so a
+ * finished picture is kept and copied in. Only the two blink states of the
+ * current options are kept (they alternate every half second); other options
+ * repaint them.
+ */
+const cachedScreen = (which: FullScreen, paint: (dst: Surface, o: ScreenOpts) => void) => {
+  const pics: (Surface | null)[] = [null, null]
+  /** The key each picture was painted for, -1 for none yet. */
+  const keys = [-1, -1]
+  return (dst: Surface, o: ScreenOpts): void => {
+    if (dst.w !== SCREEN_W || dst.h !== SCREEN_H) return paint(dst, o)
+    const k = screenKey(which, o)
+    const i = +o.blink
+    const pic = (pics[i] ??= surface(SCREEN_W, SCREEN_H))
+    if (keys[i] !== k) {
+      paint(pic, o)
+      keys[i] = k
+    }
+    dst.px.set(pic.px)
+  }
+}
+export const drawTitle = cachedScreen('title', paintTitle)
+export const drawExceeded = cachedScreen('exceeded', paintExceeded)
 
 /** A small centered panel over whatever is already in `dst`. */
 export function drawPaused(dst: Surface): void {

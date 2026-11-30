@@ -3,7 +3,11 @@
  * headless Chrome at desktop (1280x800, keys and mouse) and phone (375x700,
  * touch) sizes. Input is real DevTools input; game state is only READ, through
  * React's fiber on `.slop`, so a route bot can play the floor and know when to
- * take each screenshot.
+ * take each screenshot. The route checks that draw something (problem,
+ * tool-use, resolved, hurt, pickup) also read the game canvas's pixels in the
+ * same page task as the state and compare them with what the game's own
+ * painter draws for that state (pixels.ts), so a renderer that draws nothing,
+ * or the wrong thing, fails them.
  *
  * Serve a build first:  npm run build && npx vite preview --port 4173 --strictPort
  * (the port is PREVIEW_PORT in lib.ts)
@@ -12,6 +16,9 @@
  *   --url=http://localhost:4173/   the served site
  *   --size=desktop|phone           one size (default: both)
  *   --check=pause,tools            only these checks (default: all; see CHECKS)
+ *   --seed=1|N|random              the page's Math.random is replaced by a seeded generator
+ *                                  (default 1), so the game's seed and the partner's repeat
+ *                                  from run to run; "random" leaves the page's own
  *   --page [--open="Slop 3D"] [--wait=1500]
  *                                  generic mode: open the site, optionally open an app by
  *                                  its desktop icon label, take one screenshot (desktop
@@ -20,21 +27,28 @@
 import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { areaAt, isLive, lineClear, playerSees } from '../../src/apps/slop/actors.ts'
+import { SCREEN_H, SCREEN_W } from '../../src/apps/slop/art.ts'
+import type { Surface } from '../../src/apps/slop/art.ts'
+import { DEG, TIC_RATE } from '../../src/apps/slop/common.ts'
 import { LEVEL1 } from '../../src/apps/slop/level1.ts'
-import { newGame } from '../../src/apps/slop/rules.ts'
-import type { Actor, Door, Entity, Player } from '../../src/apps/slop/rules.ts'
+import { newGame, POWERUP_TICS } from '../../src/apps/slop/rules.ts'
+import type { Actor, Door, Entity, Game, Player } from '../../src/apps/slop/rules.ts'
+import { getSprites } from '../../src/apps/slop/sprites.ts'
 import { aimTarget, toolSlot } from '../../src/apps/slop/tools.ts'
 import { launchChrome, sleep } from './cdp.ts'
 import type { Box, Chrome, Page } from './cdp.ts'
-import { bearing, bfs, DEG, detourPath, roomOf, routeGoal } from './floor.ts'
-import { cliArgs, outDir, PREVIEW_URL, rel, SERVE_HINT, usageError } from './lib.ts'
+import { bearing, bestToolSlot, navigate, nearestProblem, newNav, roomOf } from './floor.ts'
+import type { RouteGoal } from './floor.ts'
+import { hurtFlashOf, matchHurtTint, matchMessage, matchSprite, matchTool, surfaceOf, toolFrames } from './pixels.ts'
+import type { SpriteCandidate, Tint } from './pixels.ts'
+import { cliArgs, outDir, parseSeed, PREVIEW_URL, rel, SERVE_HINT, seededRandomScript, usageError, writePng } from './lib.ts'
 
 const CHECKS: Record<string, string> = {
-  problem: 'a live problem on screen a few tiles ahead',
-  'tool-use': 'a tool mid-use with a problem in the aim cone',
-  resolved: 'a resolved problem on screen',
-  hurt: 'losing context (hurt flash)',
-  pickup: 'a pickup message',
+  problem: 'a live problem on screen a few tiles ahead; its sprite is on the canvas',
+  'tool-use': 'a tool mid-use with a problem in the aim cone; the fire frame, not the idle one, is on the canvas',
+  resolved: 'a resolved problem on screen; its resolved sprite is on the canvas',
+  hurt: 'losing context (hurt flash); the view is tinted red',
+  pickup: 'a pickup message; its text is drawn in the message row',
   tools: 'switching tools (keys 1-4 / the TOOL button) reaches every owned tool',
   tally: 'the floor-complete tally takes focus; Retry Floor restarts and keys work after',
   exceeded: 'running out of context shows the exceeded screen; input restarts',
@@ -44,11 +58,30 @@ const CHECKS: Record<string, string> = {
   secret: 'Use on the wall at (20,53) from the west slides it to (22,53) with UNDOCUMENTED FEATURE FOUND; the Formal Verifier behind it can be picked up',
 }
 const ROUTE_CHECKS = ['problem', 'tool-use', 'resolved', 'hurt', 'pickup', 'tally']
+/** What a pixel check found: whether the game drew it, and the numbers behind that. */
+interface Verdict { ok: boolean; /** Nothing to judge yet (the sprite is out of view, the tool idle, the flash spent): not a failure. */ inconclusive?: boolean; detail: string; /** Frames to save when it fails: what the page drew, and what the painter did. */ frames?: Record<string, Surface> }
+/** Pixel-check thresholds: the share of expected pixels the page must have exactly (the hurt tint included: the painter draws that view, sprites and all). */
+const SPRITE_MATCH = 0.85
+const TOOL_MATCH = 0.9
+/** How much better the fire frame must fit than the idle frame, so a frame that never changed fails. */
+const TOOL_MARGIN = 0.05
+const TINT_MATCH = 0.9
+const TEXT_MATCH = 0.9
+/** Least pixels worth judging: a sprite's in the open view, a message's ink, and a hurt flash's tics. */
+const MIN_SPRITE_PX = 40
+const MIN_INK = 20
+const MIN_FLASH = 3
 const SIZES = { desktop: { w: 1280, h: 800, phone: false }, phone: { w: 375, h: 700, phone: true } }
 type Size = keyof typeof SIZES
 
-const { flags } = cliArgs(['url', 'size', 'check', 'page', 'open', 'wait'])
+const { flags } = cliArgs(['url', 'size', 'check', 'seed', 'page', 'open', 'wait'])
 const url = flags.get('url') ?? PREVIEW_URL
+let seed: number | null = 1
+try {
+  seed = parseSeed(flags.get('seed') ?? '1')
+} catch (e) {
+  usageError(e)
+}
 const pageMode = flags.has('page')
 const sizeFlag = flags.get('size')
 if (sizeFlag !== undefined && !Object.hasOwn(SIZES, sizeFlag)) usageError(`--size must be ${Object.keys(SIZES).join(' or ')}, not "${sizeFlag}"`)
@@ -78,6 +111,7 @@ for (const size of sizes) {
     chrome = await launchChrome(w, h)
     c = await chrome.page()
     await c.emulate(w, h, SIZES[size].phone)
+    if (seed !== null) await c.send('Page.addScriptToEvaluateOnNewDocument', { source: seededRandomScript(seed) })
     if (pageMode) await pageShot(c, size)
     else await runChecks(c, size)
   } catch (e) {
@@ -136,11 +170,17 @@ async function waitFor<T>(c: Page, expr: string, ms = 10000): Promise<T | null> 
   return null
 }
 
-/** Load the site and wait for its desktop icons. */
+/**
+ * Load the site and wait until its desktop takes input. A first visit (an empty
+ * profile, as here) plays the boot screen: a full-screen overlay that sits on
+ * top of the already-rendered icons for about 2 s, ignores input for its first
+ * 300 ms and swallows the first input after that (src/power/). So the icons
+ * existing is not ready; the boot screen being gone is.
+ */
 async function load(c: Page): Promise<void> {
   await c.send('Page.navigate', { url })
   if (!(await waitFor(c, `!!document.querySelector('.icon-btn')`, 15000))) throw new Error(`no desktop icons at ${url}`)
-  await sleep(500)
+  if (!(await waitFor(c, `!document.querySelector('.power-screen')`, 15000))) throw new Error(`the boot screen did not finish at ${url}`)
 }
 
 async function pageShot(c: Page, size: Size): Promise<void> {
@@ -157,9 +197,12 @@ async function pageShot(c: Page, size: Size): Promise<void> {
 // ---- the game checks
 
 interface Snap {
-  mode: string; phase: string; tallyOpen: boolean; tic: number; msg: string; resolved: number; aimAssist: number
-  p: Pick<Player, 'x' | 'y' | 'angle' | 'context' | 'tokens' | 'tool' | 'toolFrame' | 'keys' | 'tools' | 'damageFlash'>
-  actors: Pick<Actor, 'x' | 'y' | 'state' | 'kind' | 'alerted' | 'tx' | 'ty'>[]
+  mode: string; phase: string; tallyOpen: boolean; tic: number; msg: string; pickupFlash: number; resolved: number; aimAssist: number; exitOn: boolean
+  pushwall: Game['pushwall']
+  /** The wall map, read by look() only. */
+  walls?: number[]
+  p: Pick<Player, 'x' | 'y' | 'angle' | 'context' | 'tokens' | 'tool' | 'toolFrame' | 'keys' | 'tools' | 'damageFlash' | 'skillTics' | 'sandboxTics'>
+  actors: Pick<Actor, 'x' | 'y' | 'state' | 'frame' | 'kind' | 'alerted' | 'tx' | 'ty'>[]
   doors: Pick<Door, 'state' | 'steps'>[]
   ents: Entity[]
 }
@@ -176,15 +219,10 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   // ---- open the game from the desktop and start the floor
   await load(c)
   await screen('00-desktop')
-  // The game's code loads on first open, so wait for its canvas. Headless Chrome
-  // can sit on input sent in the first seconds after a load, so a lost open is
-  // retried soon; the window is a singleton, so a late one does no harm.
+  // The game's code loads on first open, so wait for its canvas.
   const canvasRect = `(() => { const e = document.querySelector('.slop canvas'); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height } : null })()`
-  let canvas: Box | null = null
-  for (let i = 0; i < 6 && !canvas; i++) {
-    if (!(await c.evaluate(`!!document.querySelector('.slop')`))) await openApp(c, 'Slop 3D', phone)
-    canvas = await waitFor<Box>(c, canvasRect, 2500)
-  }
+  await openApp(c, 'Slop 3D', phone)
+  const canvas = await waitFor<Box>(c, canvasRect, 15000)
   if (!canvas) throw new Error('the game window did not open')
   await sleep(300)
   await screen('01-title')
@@ -199,13 +237,41 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     }
     throw new Error('no game session on .slop')
   })()`)
-  const snap = (): Promise<Snap> => c.evaluate(`(() => { const s = window.__slopRef.current; const g = s.game; const p = g.player; return {
-    mode: s.mode, phase: g.phase, tallyOpen: s.tallyOpen, tic: g.tic, msg: g.message, resolved: g.resolved, aimAssist: g.aimAssist,
-    p: { x: p.x, y: p.y, angle: p.angle, context: p.context, tokens: p.tokens, tool: p.tool, toolFrame: p.toolFrame, keys: { ...p.keys }, tools: { ...p.tools }, damageFlash: p.damageFlash },
-    actors: g.actors.map((a) => ({ x: a.x, y: a.y, state: a.state, kind: a.kind, alerted: a.alerted, tx: a.tx, ty: a.ty })),
+  // On the title screen no tic has run, so the game's generator still holds the seed it was made with.
+  note(`game seed ${await c.evaluate('window.__slopRef.current.game.rng')} (--seed=${seed ?? 'random'})`)
+  const SNAP = `(() => { const s = window.__slopRef.current; const g = s.game; const p = g.player; return {
+    mode: s.mode, phase: g.phase, tallyOpen: s.tallyOpen, tic: g.tic, msg: g.message, pickupFlash: s.ui.pickupFlash, resolved: g.resolved, aimAssist: g.aimAssist, exitOn: g.exitOn,
+    pushwall: g.pushwall && { ...g.pushwall },
+    p: { x: p.x, y: p.y, angle: p.angle, context: p.context, tokens: p.tokens, tool: p.tool, toolFrame: p.toolFrame, keys: { ...p.keys }, tools: { ...p.tools }, damageFlash: p.damageFlash, skillTics: p.skillTics, sandboxTics: p.sandboxTics },
+    actors: g.actors.map((a) => ({ x: a.x, y: a.y, state: a.state, frame: a.frame, kind: a.kind, alerted: a.alerted, tx: a.tx, ty: a.ty })),
     doors: g.doors.map((d) => ({ state: d.state, steps: d.steps })),
     ents: g.entities.map((e) => ({ ...e })),
-  } })()`)
+  } })()`
+  const snap = (): Promise<Snap> => c.evaluate(SNAP)
+  /**
+   * The game state and the canvas it was drawn on, read in one page task: no
+   * frame runs between the two reads, so the pixels are what this state painted.
+   */
+  const look = async (): Promise<{ s: Snap; page: Surface }> => {
+    const r = await c.evaluate(`(() => {
+      const s = ${SNAP}
+      // The wall map too (secret walls move it): the pixel checks paint the whole scene from it.
+      s.walls = Array.from(window.__slopRef.current.game.level.walls)
+      const cv = document.querySelector('.slop canvas')
+      if (cv.width !== ${SCREEN_W} || cv.height !== ${SCREEN_H}) throw new Error('the game canvas is ' + cv.width + 'x' + cv.height)
+      // Copy to a canvas of our own made for reading: reading the game's canvas again and again makes Chrome warn.
+      const copy = (window.__slopCopy ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true }))
+      copy.canvas.width = ${SCREEN_W}
+      copy.canvas.height = ${SCREEN_H}
+      copy.drawImage(cv, 0, 0)
+      const d = copy.getImageData(0, 0, ${SCREEN_W}, ${SCREEN_H}).data
+      let bin = ''
+      for (let i = 0; i < d.length; i += 0x8000) bin += String.fromCharCode.apply(null, d.subarray(i, i + 0x8000))
+      return { s, px: btoa(bin) }
+    })()`)
+    if (r.s.walls) g.level.walls.set(r.s.walls)
+    return { s: r.s, page: surfaceOf(Buffer.from(r.px, 'base64')) }
+  }
   const startInput = async () => {
     if (phone) await c.tap(canvas.x, canvas.y - canvas.h / 4)
     else await c.press('KeyW', 60)
@@ -226,6 +292,9 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     s.actors.forEach((a, i) => Object.assign(g.actors[i], a))
     g.entities = s.ents
     g.aimAssist = s.aimAssist
+    g.exitOn = s.exitOn
+    // A sliding secret wall is drawn from it.
+    g.pushwall = s.pushwall
   }
   /** Copy the page's wall map (secret walls move it) into the local copy. */
   const syncWalls = async () => {
@@ -264,10 +333,11 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   }
 
   // ---- the route bot: one control step from a snapshot
-  let path: number[] | null = null, goalKey = '', pathAge = 0, last = { x: 0, y: 0 }, still = 0, unstick = 0, step = 0
+  const nav = newNav()
+  let last = { x: 0, y: 0 }, still = 0, unstick = 0, step = 0
   let passive = false
   /** A goal that replaces the route's (the secret check), or null. */
-  let goalOverride: ReturnType<typeof routeGoal> | null = null
+  let goalOverride: RouteGoal | null = null
   let fireToggle = false
   const control = async (s: Snap) => {
     sync(s)
@@ -277,19 +347,12 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     let use = false
     let slot = 0
     if (p.toolFrame < 0 && p.tokens > 0) {
-      const best = p.tools.verifier ? 4 : p.tools.evals ? 3 : 2
+      const best = bestToolSlot(p)
       if (toolSlot(p.tool) !== best) slot = best
     }
-    let target: Actor | null = null, bd = 1e9
-    if (!passive) {
-      for (const a of g.actors) {
-        const d = dist(a)
-        if (!isLive(a) || d > 12 || d >= bd) continue
-        if (!(playerSees(g, a) || (d < 1.8 && lineClear(g, p.x, p.y, a.x, a.y)))) continue
-        target = a
-        bd = d
-      }
-    }
+    const found = passive ? null : nearestProblem(g, 12, 1.8)
+    const target = found?.actor ?? null
+    const bd = found?.dist ?? 1e9
     let fire = false
     if (target) {
       // Turn to the target (fast when far off), then hold still and use the tool
@@ -307,25 +370,9 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       } else if (bd < 1.6 || (p.context < 35 && bd < 3)) want.add('KeyS')
     } else {
       fireToggle = false
-      const near = passive || goalOverride ? null : detourPath(g)
-      let { key, goal } = goalOverride ?? routeGoal(g)
-      if (near) {
-        const end = near[near.length - 1]
-        key = `item${end}`
-        goal = (x, y) => y * n + x === end
-      }
-      if (key !== goalKey || !path || pathAge++ > 10) {
-        path = bfs(g, p.x, p.y, goal)
-        goalKey = key
-        pathAge = 0
-      }
-      const here = Math.floor(p.y) * n + Math.floor(p.x)
-      if (path) {
-        const k = path.indexOf(here)
-        if (k >= 0) path = path.slice(k + 1)
-      }
+      const { path, atExit } = navigate(g, nav, { refresh: 10, detours: !passive, override: goalOverride })
       const ex = g.level.exit
-      if (key === 'exit' && (!path || path.length === 0) && goal(Math.floor(p.x), Math.floor(p.y))) {
+      if (atExit) {
         const diff = bearing(g, ex.x + 0.5, ex.y + 0.5)
         if (Math.abs(diff) > 4 * DEG) want.add(diff > 0 ? 'ArrowRight' : 'ArrowLeft')
         else use = step % 4 === 0
@@ -366,6 +413,15 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       else await c.press('KeyE')
     }
     if (slot) await c.press(`Digit${slot}`)
+  }
+
+  /** After the exceeded screen: let go, wait out the retry guard, start again and re-read the walls. */
+  const recoverFromExceeded = async () => {
+    await releaseAll()
+    await sleep(800)
+    await startInput()
+    await sleep(300)
+    await syncWalls()
   }
 
   // ---- tools: every owned tool is reachable by keys 1-4 or the TOOL button
@@ -433,17 +489,13 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   if (wanted.has('secret')) {
     const goTo = async (tx: number, ty: number, done: (s: Snap) => boolean, ms: number) => {
       goalOverride = { key: `go${tx},${ty}`, goal: (x, y) => x === tx && y === ty }
-      path = null
+      nav.path = null
       const t0 = Date.now()
       while (Date.now() - t0 < ms) {
         s = await snap()
         if (done(s)) break
         if (s.phase === 'exceeded') {
-          await releaseAll()
-          await sleep(800)
-          await startInput()
-          await sleep(300)
-          await syncWalls()
+          await recoverFromExceeded()
           continue
         }
         await control(s)
@@ -500,12 +552,110 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   const seen: Record<string, string> = {}
   let resets = 0
   if (routeWanted.length) {
-    const capture = async (check: string, detail: string) => {
-      if (seen[check] || !wanted.has(check)) return
-      await releaseAll()
-      await screen(`1-${check}`)
-      seen[check] = detail
+    const pct = (v: number) => `${Math.round(v * 100)}%`
+    /**
+     * Look at the page again and again, for up to `ms`, until `judge` is
+     * satisfied. Otherwise the last look that could judge (a failure), or, if
+     * none could, the last look. A game that is not playing is not judged.
+     */
+    const lookUntil = async (ms: number, judge: (s: Snap, page: Surface) => Verdict): Promise<Verdict> => {
+      let failure: Verdict | null = null
+      for (const t0 = Date.now(); ; await sleep(10)) {
+        const { s, page } = await look()
+        sync(s)
+        // Out of context during the look (controls are released for it): the exceeded screen is not what these checks judge.
+        if (s.phase !== 'playing' || s.mode !== 'game') return failure ?? { ok: false, inconclusive: true, detail: `the game was not playing (${s.mode}, ${s.phase})` }
+        const v = judge(s, page)
+        v.frames ??= { page }
+        if (v.ok) return v
+        if (!v.inconclusive) failure = v
+        if (Date.now() - t0 >= ms) return failure ?? v
+      }
     }
+    /** The tint flashes the page had up when the state `s` was read. */
+    const tintOf = (s: Snap): Tint => ({ hurtFlash: hurtFlashOf(s.p.damageFlash), pickupFlash: s.pickupFlash })
+    // A moment that fails its pixel check is not the end: the next one gets a look, up to MAX_LOOKS.
+    const rejected: Record<string, string[]> = {}
+    const retryAt: Record<string, number> = {}
+    /** The last moment each check could not judge, for the report if none ever could. */
+    const skipped: Record<string, string> = {}
+    const MAX_LOOKS = 3
+    /**
+     * Looks that could not judge, per check, and the time spent looking (the
+     * controls are released meanwhile), for the route summary.
+     */
+    const skips: Record<string, number> = {}
+    let lookMs = 0
+    const exhausted = (check: string) => (rejected[check]?.length ?? 0) >= MAX_LOOKS
+    /**
+     * A route moment worth a screenshot, with the pixel check that says the
+     * game drew it. `freeze` lets go of the controls first (for what stands
+     * still); the moments that pass quickly (a hit, a tool frame, a message)
+     * are read before anything else happens.
+     */
+    const capture = async (check: string, detail: string, verify: () => Promise<Verdict>, freeze: boolean): Promise<boolean> => {
+      if (seen[check] || !wanted.has(check) || exhausted(check) || Date.now() < (retryAt[check] ?? 0)) return false
+      const lookStart = Date.now()
+      let v: Verdict | null = null
+      if (!freeze) v = await verify()
+      await releaseAll()
+      v ??= await verify()
+      lookMs += Date.now() - lookStart
+      if (v.inconclusive) {
+        skipped[check] = v.detail
+        skips[check] = (skips[check] ?? 0) + 1
+        retryAt[check] = Date.now() + 500
+        return true
+      }
+      await screen(`1-${check}`)
+      if (v.ok) seen[check] = `${detail}; ${v.detail}`
+      else {
+        ;(rejected[check] ??= []).push(`${detail}: ${v.detail}`)
+        retryAt[check] = Date.now() + 2000
+        note(`${check}: look ${rejected[check].length} of ${MAX_LOOKS} failed: ${v.detail}`)
+        for (const [name, frame] of Object.entries(v.frames ?? {})) writePng(frame, join(OUT, `${size}-1-${check}-look${rejected[check].length}-${name}.png`), 3)
+      }
+      return true
+    }
+    const verifyActor = (i: number, resolved: boolean) => lookUntil(1500, (s, page) => {
+      const a = g.actors[i]
+      const set = getSprites().problems[a.kind]
+      const frames: SpriteCandidate[] = resolved
+        ? [{ label: 'resolved', surface: set.resolved }]
+        : [
+            { label: 'stand', surface: set.stand },
+            ...set.walk.map((surface, k) => ({ label: `walk ${k}`, surface })),
+            ...set.attack.map((surface, k) => ({ label: `attack ${k}`, surface })),
+            { label: 'pain', surface: set.pain },
+            { label: 'pain', surface: set.pain, flash: 0.6 },
+            ...set.resolving.map((surface, k) => ({ label: `resolving ${k}`, surface })),
+            { label: 'resolved', surface: set.resolved },
+          ]
+      const m = matchSprite(page, g, a, frames, tintOf(s))
+      const text = `${a.kind} sprite (${m.label}, ${a.state}, ${dist(a).toFixed(1)} tiles, ${Math.round(bearing(g, a.x, a.y) / DEG)} deg): ${pct(m.score)} of ${m.pixels} px as the painter draws it, ${pct(m.empty)} still the empty view`
+      if (m.pixels < MIN_SPRITE_PX) return { ok: false, inconclusive: true, detail: `${text}; too few of its pixels are in the open view`, frames: { page, expected: m.want } }
+      return { ok: m.score >= SPRITE_MATCH && (!resolved || m.label === 'resolved'), detail: text, frames: { page, expected: m.want } }
+    })
+    const verifyToolFrame = () => lookUntil(400, (s, page) => {
+      const p = g.player
+      if (p.toolFrame < 0) return { ok: false, inconclusive: true, detail: 'the tool was idle again' }
+      const t = toolFrames(p.tool)
+      const tint = tintOf(s)
+      const fire = matchTool(page, g, t.fire[Math.min(t.fire.length - 1, p.toolFrame)], tint)
+      const idle = matchTool(page, g, t.idle, tint)
+      const text = `${p.tool} fire frame ${p.toolFrame}: ${pct(fire.score)} drawn (bob ${fire.dx},${fire.dy}), the idle frame ${pct(idle.score)}`
+      return { ok: fire.score >= TOOL_MATCH && fire.score - idle.score >= TOOL_MARGIN, detail: text }
+    })
+    const verifyHurt = () => lookUntil(250, (s, page) => {
+      if (g.player.damageFlash < MIN_FLASH) return { ok: false, inconclusive: true, detail: `the flash was spent (${g.player.damageFlash} tics)` }
+      const m = matchHurtTint(page, g, hurtFlashOf(s.p.damageFlash), s.pickupFlash)
+      return { ok: m.score >= TINT_MATCH && m.untinted < 1 - TINT_MATCH, frames: { page, expected: m.expected }, detail: `hurt flash ${g.player.damageFlash} tics: ${pct(m.score)} of ${m.pixels} tinted view px as the painter draws them, ${pct(m.untinted)} still untinted` }
+    })
+    const verifyMessage = () => lookUntil(1000, (s, page) => {
+      if (!s.msg) return { ok: false, inconclusive: true, detail: 'the message was gone' }
+      const m = matchMessage(page, g, s.msg, { skill: s.p.skillTics / POWERUP_TICS, sandbox: s.p.sandboxTics / POWERUP_TICS })
+      return { ok: m.pixels >= MIN_INK && m.score >= TEXT_MATCH, detail: `message "${s.msg}": ${pct(m.score)} of ${m.pixels} ink px drawn in its place` }
+    })
     let prevFlash = 0, prevContext = 100, prevMsg = '', timing: 'off' | 'on' | 'done' = 'off'
     let switchedWithEvals = false
     const t0 = Date.now()
@@ -513,31 +663,42 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     while (Date.now() - t0 < 8 * 60 * 1000) {
       s = await snap()
       if (s.tallyOpen || s.phase === 'complete') break
-      if (!untilTally && routeWanted.every((k) => seen[k])) break
+      if (!untilTally && routeWanted.every((k) => seen[k] || exhausted(k))) break
       if (s.phase === 'exceeded') {
         resets++
         note(`route: context exceeded in ${roomOf(s.p.x, s.p.y)}; retrying (${resets})`)
-        await releaseAll()
-        await sleep(800)
-        await startInput()
-        await sleep(300)
-        await syncWalls()
+        await recoverFromExceeded()
         continue
       }
       sync(s)
       if (step % 40 === 0) await syncWalls()
       const p = g.player
+      /**
+       * A capture can take a second or more with the controls released, so what came
+       * before it is stale: read the game again, and judge the checks after it
+       * (and steer) from that. The hurt bookkeeping (prevFlash, prevContext,
+       * prevMsg) stays at the last iteration's values until then, so a hit or
+       * pickup during the look is still noticed against them.
+       */
+      const looked = async (took: boolean) => {
+        if (took) {
+          s = await snap()
+          sync(s)
+        }
+      }
       const live = g.actors.find((a) => isLive(a) && playerSees(g, a) && dist(a) < 7 && facing(a, 12))
-      if (live) await capture('problem', `${live.kind} (${live.state}) ${dist(live).toFixed(1)} tiles ahead in ${roomOf(p.x, p.y)}`)
+      if (live) await looked(await capture('problem', `${live.kind} (${live.state}) ${dist(live).toFixed(1)} tiles ahead in ${roomOf(p.x, p.y)}`, () => verifyActor(g.actors.indexOf(live), false), true))
       const aim = p.toolFrame >= 0 && p.toolFrame <= 1 && p.tool !== 'linter' ? aimTarget(g) : null
-      if (aim && aim.ahead < 5) await capture('tool-use', `${p.tool} frame ${p.toolFrame} aimed at ${aim.actor.kind} (${aim.actor.state})`)
+      if (aim && aim.ahead < 5) await looked(await capture('tool-use', `${p.tool} frame ${p.toolFrame} aimed at ${aim.actor.kind} (${aim.actor.state})`, verifyToolFrame, false))
       const done = g.actors.find((a) => a.state === 'resolved' && playerSees(g, a) && dist(a) < 4 && facing(a, 25, 6))
-      if (done) await capture('resolved', `${done.kind} resolved ${dist(done).toFixed(1)} tiles away`)
-      if (p.damageFlash > prevFlash && p.context <= prevContext - 5) await capture('hurt', `context ${prevContext} -> ${p.context}`)
+      if (done) await looked(await capture('resolved', `${done.kind} resolved ${dist(done).toFixed(1)} tiles away`, () => verifyActor(g.actors.indexOf(done), true), true))
+      if (p.damageFlash > prevFlash && p.context <= prevContext - 5) await looked(await capture('hurt', `context ${prevContext} -> ${p.context}`, verifyHurt, false))
       prevFlash = p.damageFlash
       prevContext = p.context
-      if (s.msg && s.msg !== prevMsg && /^\+\d+ TOKENS|^CONTEXT \+|^COMPACTED|^GPU ACQUIRED|INSTALLED$|^BACKUP FOUND|^SKILL\.MD|^SANDBOX ON/.test(s.msg)) await capture('pickup', `"${s.msg}"`)
+      if (s.msg && s.msg !== prevMsg && /^\+\d+ TOKENS|^CONTEXT \+|^COMPACTED|^GPU ACQUIRED|INSTALLED$|^BACKUP FOUND|^SKILL\.MD|^SANDBOX ON/.test(s.msg)) await looked(await capture('pickup', `"${s.msg}"`, verifyMessage, false))
       prevMsg = s.msg
+      // Out of context during a look: the next iteration recovers; nothing below may press keys on that screen.
+      if (s.phase !== 'playing' || s.mode !== 'game') continue
       // Once the eval suite is owned and nothing is close, switch tools again.
       if (wanted.has('tools') && !switchedWithEvals && p.tools.evals && p.tokens > 0 && p.toolFrame < 0 && !g.actors.some((a) => isLive(a) && a.alerted && dist(a) < 10)) {
         switchedWithEvals = true
@@ -563,8 +724,12 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     }
     await releaseAll()
     s = await snap()
-    note(`route ended: phase ${s.phase}, tally ${s.tallyOpen ? 'open' : 'closed'}, ${(s.tic / 70).toFixed(0)} s game time, ${resets} exceeded, ${s.resolved} resolved, context ${s.p.context}, tokens ${s.p.tokens}`)
-    for (const k of routeWanted) if (k !== 'tally') pass(k, !!seen[k], seen[k] ?? `not seen on the route (${CHECKS[k]})`)
+    note(`route ended: phase ${s.phase}, tally ${s.tallyOpen ? 'open' : 'closed'}, ${(s.tic / TIC_RATE).toFixed(0)} s game time, ${resets} exceeded, ${s.resolved} resolved, context ${s.p.context}, tokens ${s.p.tokens}, ${(lookMs / 1000).toFixed(1)} s looking, looks that could not judge ${JSON.stringify(skips)}`)
+    for (const k of routeWanted) {
+      if (k === 'tally') continue
+      const bad = rejected[k]
+      pass(k, !!seen[k], seen[k] ?? (bad ? `failed the pixel check ${bad.length} times: ${bad.join(' | ')}` : skipped[k] ? `seen, but never in a state to judge the pixels; last: ${skipped[k]}` : `not seen on the route (${CHECKS[k]})`))
+    }
   }
   if (wanted.has('tools')) pass('tools', toolResults.every((r) => r.ok), toolResults.map((r) => r.detail).join('; '))
 
@@ -590,8 +755,8 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   if (wanted.has('exceeded')) {
     if ((await snap()).tallyOpen) await restartAfterTally()
     passive = true
-    path = null
-    goalKey = ''
+    nav.path = null
+    nav.goalKey = ''
     let hurtAt = 0
     const context0 = (await snap()).p.context
     const t1 = Date.now()

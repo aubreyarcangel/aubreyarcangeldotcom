@@ -170,6 +170,12 @@ export function chooseFace(game: Game, ui: ViewUi): Surface {
   return rest[GLANCE[Math.floor(t / GLANCE_TICS) % GLANCE.length]]
 }
 
+/** The pooled sprite at `i`, added (as a placeholder) when the pool is one short. */
+function pooled(pool: WorldSprite[], i: number, placeholder: Surface): WorldSprite {
+  if (i === pool.length) pool.push({ x: 0, y: 0, surface: placeholder, flash: 0 })
+  return pool[i]
+}
+
 /** Build this frame's renderer input. The result is reused: read it before the next call. */
 export function buildExtras(game: Game, ui: ViewUi): ViewExtras {
   const sp = getSprites()
@@ -180,12 +186,8 @@ export function buildExtras(game: Game, ui: ViewUi): ViewExtras {
   // World sprites: every problem (resolved ones stay on the floor) and every active key or pickup.
   let n = 0
   const pool = ui.pool
-  const next = (): WorldSprite => {
-    if (n === pool.length) pool.push({ x: 0, y: 0, surface: art.keys.api, flash: 0 })
-    return pool[n++]
-  }
   for (const a of game.actors) {
-    const s = next()
+    const s = pooled(pool, n++, art.keys.api)
     s.x = a.x
     s.y = a.y
     s.surface = actorFrame(sp.problems[a.kind], a)
@@ -193,7 +195,7 @@ export function buildExtras(game: Game, ui: ViewUi): ViewExtras {
   }
   for (const e of game.entities) {
     if (!e.active) continue
-    const s = next()
+    const s = pooled(pool, n++, art.keys.api)
     s.x = e.x
     s.y = e.y
     s.surface = e.kind === 'key' ? art.keys[e.key] : sp.pickups[PICKUP_ART[e.item]]

@@ -445,14 +445,26 @@ export function createSfx(Ctor?: AudioCtor): SfxPlayer {
 
   return {
     unlock(then) {
+      // Wait first, before anything below can return: a touch's pointerdown is
+      // not a gesture to the browser, but its touchend, a moment later, is.
+      if (then) {
+        dropWaiting()
+        waiting = then
+        waitTimer = setTimeout(dropWaiting, WHEN_RUNNING_MS)
+      }
+      // Already running: nothing to start, so no gesture is needed. Run what
+      // waits, as some contexts start without an event or a settled resume().
+      if (ctx?.state === 'running') {
+        runWaiting(ctx)
+        return
+      }
       // Outside a gesture the browser would refuse (and warn); wait for the next one.
       const nav = typeof navigator === 'undefined' ? undefined : (navigator as { userActivation?: { isActive: boolean } })
-      if (!Ctor && nav?.userActivation && !nav.userActivation.isActive) return
+      if (nav?.userActivation && !nav.userActivation.isActive) return
       let fresh = false
       // A context the browser closed (or never had) is replaced with a new one.
       if (!ctx || ctx.state === 'closed') {
         while (voices.length) stopVoice(voices[0])
-        dropWaiting()
         ctx = input = noise = null
         const C = find()
         if (!C) return
@@ -470,11 +482,6 @@ export function createSfx(Ctor?: AudioCtor): SfxPlayer {
         fresh = true
       }
       const c = ctx
-      if (then) {
-        dropWaiting()
-        waiting = then
-        waitTimer = setTimeout(dropWaiting, WHEN_RUNNING_MS)
-      }
       // 'interrupted' is Safari's word for a context paused by the system.
       // resume() is idempotent: ask on every gesture until the clock runs, as
       // iOS can leave a resume() from an event it did not count pending forever.
@@ -510,7 +517,9 @@ export function createSfx(Ctor?: AudioCtor): SfxPlayer {
       if (v.last) v.last.onended = () => stopVoice(v)
     },
     stopAll() {
-      dropWaiting()
+      // A waiting call stays: it answers the gesture just made, and a pause
+      // kicked by that same gesture (a window taking focus) must not lose it.
+      // It is dropped within WHEN_RUNNING_MS anyway.
       while (voices.length) stopVoice(voices[0])
     },
     dispose() {

@@ -33,10 +33,11 @@ export interface PlayOpts {
 export interface SfxPlayer {
   play(name: SfxName, opts?: PlayOpts): void
   /**
-   * Create or resume audio. Only call from inside a user gesture; call from
-   * every one until audio runs. `then` runs once the clock runs: right away
-   * if it already does, else as it starts, if that is within about a second
-   * (else it is dropped). Only the latest `then` waits; stopAll() drops it.
+   * Create or resume audio. Call from every user gesture until audio runs;
+   * outside a gesture it does nothing but keep `then`. `then` runs once the
+   * clock runs: right away if it already does, else as it starts, if that is
+   * within about a second (else it is dropped). Only the latest `then` waits;
+   * stopAll() leaves it, dispose() drops it.
    */
   unlock(then?: () => void): void
   stopAll(): void
@@ -274,6 +275,11 @@ export interface Sound {
   /** Call from every key press and tap: starts audio once allowed. */
   unlock(): void
   play(name: SfxName, opts?: PlayOpts): void
+  /**
+   * Play from a gesture that may be the one starting audio: waits briefly for
+   * the clock to run instead of skipping, as play() does.
+   */
+  playWhenReady(name: SfxName): void
   frame(events: readonly GameEvent[], scene: Scene, contextBefore: number, now: number): void
   stopAll(): void
   dispose(): void
@@ -303,6 +309,12 @@ export function createSound(player: SfxPlayer, store: Store | undefined = defaul
     },
     play(name, opts) {
       if (on) player.play(name, opts)
+    },
+    playWhenReady(name) {
+      if (!on) return
+      player.unlock(() => {
+        if (on) player.play(name)
+      })
     },
     frame(events, scene, contextBefore, now) {
       if (!on) return

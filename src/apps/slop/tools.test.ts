@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { notice } from './actors.ts'
+import { DEG } from './common.ts'
 import { stepTic } from './rules.ts'
 import type { Game, TicInput } from './rules.ts'
-import { at, DEG, eventsOf, gameOf, input, run } from './testkit.ts'
+import { at, eventsOf, gameOf, input, run } from './testkit.ts'
 import { AIM_HALF_ANGLE, aimTarget, COST_CENTS, LINTER_RANGE, TOOL_STEP_TICS } from './tools.ts'
 
 const EMPTY = ['#####E#####', '#.........#', '#.>.......#', '#.........#', '###########']

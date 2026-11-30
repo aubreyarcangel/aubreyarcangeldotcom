@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { helpSectionsFor, spriteSurface } from './helpText.ts'
 import type { HelpEntry, HelpSection, SpriteKey } from './helpText.ts'
+import './win95.css'
 import './HelpPanel.css'
 
 export interface HelpPanelProps {

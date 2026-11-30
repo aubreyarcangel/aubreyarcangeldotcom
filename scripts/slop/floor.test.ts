@@ -4,7 +4,7 @@ import { LEVEL1 } from '../../src/apps/slop/level1.ts'
 import { newGame } from '../../src/apps/slop/rules.ts'
 import type { Game } from '../../src/apps/slop/rules.ts'
 import { gameOf } from '../../src/apps/slop/testkit.ts'
-import { bfs, detourPath, routeGoal } from './floor.ts'
+import { bestToolSlot, bfs, detourPath, navigate, newNav, routeGoal } from './floor.ts'
 
 /** A corridor west to east, a locked Approval door at x 6, a key behind the start. */
 const CORRIDOR = [
@@ -115,5 +115,62 @@ describe('detourPath', () => {
     assert.equal(detourPath(g), null)
     g.player.context = 30 // worth 30
     assert.ok(detourPath(g))
+  })
+})
+
+describe('bestToolSlot', () => {
+  it('takes the best owned tool while there are tokens, else the linter', () => {
+    const g = gameOf(CORRIDOR)
+    const p = g.player
+    p.tokens = 20
+    assert.equal(bestToolSlot(p), 2)
+    p.tools.evals = true
+    assert.equal(bestToolSlot(p), 3)
+    p.tools.verifier = true
+    assert.equal(bestToolSlot(p), 4)
+    p.tokens = 0
+    assert.equal(bestToolSlot(p), 1)
+  })
+})
+
+describe('navigate', () => {
+  it('walks the route goal, dropping tiles already passed', () => {
+    const g = newGame(LEVEL1, { seed: 1 })
+    const nav = newNav()
+    const first = navigate(g, nav, { refresh: 10, detours: false })
+    assert.equal(first.key, 'approval')
+    assert.ok(first.path && first.path.length > 1)
+    assert.equal(first.atExit, false)
+    const [next] = first.path
+    g.player.x = (next % g.level.size) + 0.5
+    g.player.y = Math.floor(next / g.level.size) + 0.5
+    const second = navigate(g, nav, { refresh: 10, detours: false })
+    assert.equal(second.path?.length, first.path.length - 1)
+  })
+
+  it('prefers an override goal, and a pickup only when detours are on', () => {
+    const g = gameOf(['####E####', '#.>..c..#', '#########'])
+    g.player.context = 30
+    g.player.keys.approval = true // the route is just the exit on this map
+    g.player.keys.api = true
+    const far = { key: 'far', goal: (x: number, y: number) => x === 7 && y === 1 }
+    assert.equal(navigate(g, newNav(), { refresh: 10, detours: true, override: far }).key, 'far')
+    assert.equal(navigate(g, newNav(), { refresh: 10, detours: true }).key, `item${1 * g.level.size + 5}`)
+    assert.equal(navigate(g, newNav(), { refresh: 10, detours: false }).key, 'exit')
+  })
+
+  it('reports atExit beside the DEPLOY switch with the keys in hand', () => {
+    const g = newGame(LEVEL1, { seed: 1 })
+    g.player.keys.approval = true
+    g.player.keys.api = true
+    const nav = newNav()
+    const { path } = navigate(g, nav, { refresh: 10, detours: false })
+    assert.ok(path && path.length)
+    const last = path[path.length - 1]
+    g.player.x = (last % g.level.size) + 0.5
+    g.player.y = Math.floor(last / g.level.size) + 0.5
+    const r = navigate(g, nav, { refresh: 10, detours: false })
+    assert.equal(r.key, 'exit')
+    assert.equal(r.atExit, true)
   })
 })
