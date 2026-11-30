@@ -67,7 +67,7 @@ const NAVY = '#000080'
 const NAVY_LT = '#1084d0'
 const YELLOW = '#ffe060'
 
-interface ScreenOpts {
+export interface ScreenOpts {
   touch: boolean
   blink: boolean
   /** Title only: sound is on (the footer says so). Default false. */
@@ -209,28 +209,42 @@ export function paintExceeded(dst: Surface, o: ScreenOpts): void {
   }
 }
 
+/** The two full-screen pictures. */
+export type FullScreen = 'title' | 'exceeded'
+
+/**
+ * Every input of a full screen as one number: the title's touch, blink and
+ * soundOn, the exceeded screen's touch and blink. Equal keys mean the same
+ * picture. A new option must join it.
+ */
+export function screenKey(which: FullScreen, o: ScreenOpts): number {
+  return (which === 'title' ? 8 + 4 * +!!o.soundOn : 16) + +o.touch + 2 * +o.blink
+}
+
 /**
  * Both full screens cover every pixel and depend only on their options, so a
- * finished picture is kept per combination of options and copied in. The key
- * names every input of `paintTitle` (touch, blink, soundOn) and
- * `paintExceeded` (touch, blink); a new option must join its key.
+ * finished picture is kept and copied in. Only the two blink states of the
+ * current options are kept (they alternate every half second); other options
+ * repaint them.
  */
-const cachedScreen = (paint: (dst: Surface, o: ScreenOpts) => void, key: (o: ScreenOpts) => number) => {
-  const done = new Map<number, Surface>()
+const cachedScreen = (which: FullScreen, paint: (dst: Surface, o: ScreenOpts) => void) => {
+  const pics: (Surface | null)[] = [null, null]
+  /** The key each picture was painted for, -1 for none yet. */
+  const keys = [-1, -1]
   return (dst: Surface, o: ScreenOpts): void => {
     if (dst.w !== SCREEN_W || dst.h !== SCREEN_H) return paint(dst, o)
-    const k = key(o)
-    let pic = done.get(k)
-    if (!pic) {
-      pic = surface(SCREEN_W, SCREEN_H)
+    const k = screenKey(which, o)
+    const i = +o.blink
+    const pic = (pics[i] ??= surface(SCREEN_W, SCREEN_H))
+    if (keys[i] !== k) {
       paint(pic, o)
-      done.set(k, pic)
+      keys[i] = k
     }
     dst.px.set(pic.px)
   }
 }
-export const drawTitle = cachedScreen(paintTitle, (o) => +o.touch + 2 * +o.blink + 4 * +!!o.soundOn)
-export const drawExceeded = cachedScreen(paintExceeded, (o) => +o.touch + 2 * +o.blink)
+export const drawTitle = cachedScreen('title', paintTitle)
+export const drawExceeded = cachedScreen('exceeded', paintExceeded)
 
 /** A small centered panel over whatever is already in `dst`. */
 export function drawPaused(dst: Surface): void {

@@ -37,7 +37,7 @@ export interface SfxPlayer {
    * outside a gesture it does nothing but keep `then`. `then` runs once the
    * clock runs: right away if it already does, else as it starts, if that is
    * within about a second (else it is dropped). Only the latest `then` waits;
-   * stopAll() drops it.
+   * stopAll() leaves it, dispose() drops it.
    */
   unlock(then?: () => void): void
   stopAll(): void

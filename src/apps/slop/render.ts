@@ -9,7 +9,7 @@
  * comes from `ViewExtras`, plain data the caller fills each frame. Nothing
  * large is allocated per frame.
  */
-import { KEY_COLORS, getArt, SCREEN_H, SCREEN_W, measure, pack, raised, sunken, surface, fillRect, F3, F5 } from './art.ts'
+import { KEY_COLORS, getArt, glyphAt, SCREEN_H, SCREEN_W, measure, pack, raised, sunken, surface, fillRect, F3, F5 } from './art.ts'
 import type { Art, Font, Surface } from './art.ts'
 import { PUSH_TICS, WALL } from './rules.ts'
 import { getSprites } from './sprites.ts'
@@ -548,9 +548,7 @@ function glyphs(
   const cy1 = Math.min(s.h, clip.y1)
   let cx = x
   for (let k = 0; k < str.length; k++) {
-    // The fonts are capitals: fold a-z by code, without making an upper-cased copy of the string.
-    const c = str.charCodeAt(k)
-    const gl = font.g[String.fromCharCode(c >= 97 && c <= 122 ? c - 32 : c)] ?? font.g['?']
+    const gl = glyphAt(font, str, k)
     for (let j = 0; j < gl.length; j++) {
       const row = gl[j]
       for (let i = 0; i < row.length; i++) {

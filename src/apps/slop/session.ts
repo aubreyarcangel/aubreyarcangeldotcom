@@ -18,7 +18,8 @@ import { createRenderer } from './render.ts'
 import type { Overlay } from './render.ts'
 import { idleInput, newGame, restartFloor, stepTic, takeTics } from './rules.ts'
 import type { Clock, Game, TicInput } from './rules.ts'
-import { drawExceeded, drawPaused, drawTitle } from './screens.ts'
+import { drawExceeded, drawPaused, drawTitle, screenKey } from './screens.ts'
+import type { FullScreen, ScreenOpts } from './screens.ts'
 import type { Sound } from './sound.ts'
 import { createStill } from './still.ts'
 import { saveRecords } from './storage.ts'
@@ -240,6 +241,15 @@ export function startSession(env: SessionEnv): (() => void) | null {
     renderer.draw(s.game, none, buildExtras(s.game, s.ui), over)
   }
   const blink = (now: number) => Math.floor(now / BLINK_MS) % 2 === 0
+  /** The full screen on the canvas, as its screenKey; -1 while it shows anything else. */
+  let shownScreen = -1
+  /** Present a full screen, unless the canvas already shows that very picture. */
+  const showScreen = (which: FullScreen, o: ScreenOpts, draw: (dst: Surface, o: ScreenOpts) => void) => {
+    const k = screenKey(which, o)
+    if (k === shownScreen) return
+    renderer.present((f) => draw(f, o))
+    shownScreen = k
+  }
   /** Paint the current screen once. */
   const paint = (now: number) => {
     const isPaused = paused()
@@ -247,16 +257,18 @@ export function startSession(env: SessionEnv): (() => void) | null {
     if (s.mode === 'game' && s.game.phase === 'playing' && isPaused) {
       // A still picture: draw it once, and again only if what it shows changed.
       if (still.fresh(s.game, s.ui.partnerLine, s.ui.pickupFlash)) return
+      shownScreen = -1
       drawGame(drawPaused)
       still.drawn(s.game, s.ui.partnerLine, s.ui.pickupFlash)
       return
     }
     still.reset()
     if (s.mode === 'title') {
-      renderer.present((f) => drawTitle(f, { touch: touchRef.current, blink: isPaused || blink(now), soundOn: sound.enabled() }))
+      showScreen('title', { touch: touchRef.current, blink: isPaused || blink(now), soundOn: sound.enabled() }, drawTitle)
     } else if (s.game.phase === 'exceeded') {
-      renderer.present((f) => drawExceeded(f, { touch: touchRef.current, blink: isPaused || blink(now) }))
+      showScreen('exceeded', { touch: touchRef.current, blink: isPaused || blink(now) }, drawExceeded)
     } else {
+      shownScreen = -1
       drawGame()
     }
   }
@@ -330,13 +342,9 @@ export function startSession(env: SessionEnv): (() => void) | null {
     s.lastInputAt = performance.now()
     clearInput()
     resetViewUi(s.ui)
+    // The first tap or key may be the one that starts audio.
+    sound.playWhenReady('menuStart')
   }
-  /**
-   * The start sound, after the kick: a window that takes focus a moment after
-   * this tap kicks once while still paused, and that stops all sound. The tap
-   * may also be the one that starts audio, so it waits for the clock.
-   */
-  const startSound = () => sound.playWhenReady('menuStart')
   s.advance = () => {
     if (s.tallyOpen) return
     if (s.mode === 'title') {
@@ -349,7 +357,6 @@ export function startSession(env: SessionEnv): (() => void) | null {
       cue('restart')
     } else return
     s.kick()
-    startSound()
   }
   s.retry = () => {
     s.game = fresh()
@@ -357,7 +364,6 @@ export function startSession(env: SessionEnv): (() => void) | null {
     begin()
     cue('floorStart')
     s.kick()
-    startSound()
   }
   const playing = () => s.mode === 'game' && s.game.phase === 'playing'
   s.pause = () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { fillRect, getArt, pack, SCREEN_H, SCREEN_W, surface } from './art.ts'
+import { F3, F5, fillRect, getArt, measure, pack, SCREEN_H, SCREEN_W, surface } from './art.ts'
 import type { Surface } from './art.ts'
 import { blankHud, BOX, createPainter, readoutFit, VIEW_H } from './render.ts'
 import type { Hud, RenderWorld, ViewExtras, WorldSprite } from './render.ts'
@@ -419,6 +419,16 @@ describe('a painter that remembers its status bar', () => {
     const lower = paintOf(world, [], { ...blankHud(), message: 'check the door', partnerLine: 'hello there' })
     const upper = paintOf(world, [], { ...blankHud(), message: 'CHECK THE DOOR', partnerLine: 'HELLO THERE' })
     assert.ok(sameFrame(lower, upper))
+  })
+  it('measures text the way it draws it, characters without a glyph included', () => {
+    // One '?' per UTF-16 unit: two for the emoji, one for the accented letter.
+    const odd = 'DONE \u{1f389} caf\u00e9'
+    const plain = 'DONE ?? CAF?'
+    assert.equal(measure(odd, F3), measure(plain, F3))
+    assert.equal(measure(odd, F5), measure(plain, F5))
+    const drawn = paintOf(world, [], { ...blankHud(), message: odd, partnerLine: odd })
+    const expected = paintOf(world, [], { ...blankHud(), message: plain, partnerLine: plain })
+    assert.ok(sameFrame(drawn, expected))
   })
   it('keeps timers, message and partner line off the next frame', () => {
     const painter = createPainter()

@@ -19,6 +19,7 @@ import {
   drawTitle,
   paintExceeded,
   paintTitle,
+  screenKey,
 } from './screens.ts'
 import { createStill } from './still.ts'
 import { newGame } from './rules.ts'
@@ -105,6 +106,16 @@ describe('cached full screens', () => {
     [false, true].flatMap((blink) => [false, true].map((soundOn) => ({ touch, blink, soundOn }))),
   )
   const exceededOpts = [false, true].flatMap((touch) => [false, true].map((blink) => ({ touch, blink })))
+
+  it('have a key per picture: every option of both screens gets its own', () => {
+    const keys = [
+      ...titleOpts.map((o) => screenKey('title', o)),
+      ...exceededOpts.map((o) => screenKey('exceeded', o)),
+      ...exceededOpts.map((o) => screenKey('exceeded', { ...o, soundOn: true })),
+    ]
+    assert.equal(new Set(keys.slice(0, 12)).size, 12, 'all twelve differ')
+    assert.deepEqual(keys.slice(12), keys.slice(8, 12), 'the exceeded screen ignores sound, as its picture does')
+  })
 
   it('draw what the uncached painters draw, for every option, first time and again', () => {
     for (let pass = 0; pass < 2; pass++) {

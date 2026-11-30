@@ -517,7 +517,9 @@ export function createSfx(Ctor?: AudioCtor): SfxPlayer {
       if (v.last) v.last.onended = () => stopVoice(v)
     },
     stopAll() {
-      dropWaiting()
+      // A waiting call stays: it answers the gesture just made, and a pause
+      // kicked by that same gesture (a window taking focus) must not lose it.
+      // It is dropped within WHEN_RUNNING_MS anyway.
       while (voices.length) stopVoice(voices[0])
     },
     dispose() {

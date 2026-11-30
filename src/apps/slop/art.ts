@@ -109,20 +109,29 @@ export const F3 = mkFont(5, {
   '}': '##.|.#.|..#|.#.|##.', '!': '#|#|#|.|#',
 })
 
-const glyph = (font: Font, ch: string) => font.g[ch] ?? font.g['?']
+/**
+ * The glyph for the character at `k` of `str`, one per UTF-16 code unit. The
+ * fonts are ASCII capitals: a-z fold to A-Z by code (no upper-cased copy of
+ * the string), and anything else without a glyph draws as '?'. Measuring and
+ * every drawing path go through here, so they always agree on the width.
+ */
+export function glyphAt(font: Font, str: string, k: number): string[] {
+  const c = str.charCodeAt(k)
+  return font.g[String.fromCharCode(c >= 97 && c <= 122 ? c - 32 : c)] ?? font.g['?']
+}
 
 /** Width in pixels of `str` drawn at `scale` with `gap` pixels between glyphs. */
 export function measure(str: string, font: Font = F5, scale = 1, gap = scale): number {
   let w = 0
-  for (const ch of str.toUpperCase()) w += glyph(font, ch)[0].length * scale + gap
+  for (let k = 0; k < str.length; k++) w += glyphAt(font, str, k)[0].length * scale + gap
   return Math.max(0, w - gap)
 }
 
 /** Calls `dot` for every lit pixel of `str` (unscaled), returns the width. */
 function textPixels(str: string, font: Font, gap: number, dot: (x: number, y: number) => void): number {
   let x = 0
-  for (const ch of str.toUpperCase()) {
-    const gl = glyph(font, ch)
+  for (let k = 0; k < str.length; k++) {
+    const gl = glyphAt(font, str, k)
     gl.forEach((row, j) => {
       for (let i = 0; i < row.length; i++) if (row[i] === '#') dot(x + i, j)
     })
@@ -166,8 +175,8 @@ export function text(s: Surface, str: string, x: number, y: number, color: strin
   const gap = o.gap ?? sc
   const c = pack(color)
   let cx = x
-  for (const ch of str.toUpperCase()) {
-    const gl = glyph(font, ch)
+  for (let k = 0; k < str.length; k++) {
+    const gl = glyphAt(font, str, k)
     gl.forEach((row, j) => {
       for (let i = 0; i < row.length; i++) if (row[i] === '#') fillRect(s, cx + i * sc, y + j * sc, sc, sc, c)
     })

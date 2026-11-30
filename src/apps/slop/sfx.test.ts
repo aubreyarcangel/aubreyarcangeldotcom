@@ -396,7 +396,7 @@ describe('sfx player on iOS-like contexts', () => {
     assert.deepEqual(ran, ['b'])
   })
 
-  it(`drops a waiting \`then\` if the context is not running within ${WHEN_RUNNING_MS} ms, and on stopAll()`, (t) => {
+  it(`drops a waiting \`then\` if the context is not running within ${WHEN_RUNNING_MS} ms, and on dispose()`, (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] })
     const { sfx, ctx } = setUp('suspended')
     let ran = 0
@@ -405,10 +405,20 @@ describe('sfx player on iOS-like contexts', () => {
     ctx().setState('running')
     assert.equal(ran, 0, 'too late: dropped')
     ctx().setState('suspended')
+    const c = ctx()
     sfx.unlock(() => ran++)
-    sfx.stopAll()
+    sfx.dispose()
+    c.setState('running')
+    assert.equal(ran, 0, 'dispose() drops it too')
+  })
+
+  it('stopAll() stops what plays but keeps a waiting `then`, as a pause kicked by the same tap must not lose it', () => {
+    const { sfx, ctx } = setUp('suspended')
+    let ran = 0
+    sfx.unlock(() => ran++)
+    sfx.stopAll() // the window takes focus a moment after the tap: one kick while still paused
     ctx().setState('running')
-    assert.equal(ran, 0, 'stopAll() drops it too')
+    assert.equal(ran, 1)
   })
 
   /** createSound over createSfx over fresh fake contexts, sound saved as `saved`. */
