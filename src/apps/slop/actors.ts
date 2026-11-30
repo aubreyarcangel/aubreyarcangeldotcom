@@ -175,6 +175,32 @@ export function linkAreas(game: Game): void {
   }
 }
 
+/** Area of tile (x, y), else of its first neighbor that has one (a door tile), else -1. */
+function areaNear(areas: Areas, n: number, x: number, y: number): number {
+  for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]]) {
+    const tx = x + dx
+    const ty = y + dy
+    if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue
+    const a = areas.of[ty * n + tx]
+    if (a >= 0) return a
+  }
+  return -1
+}
+
+/**
+ * Rebuild the area map after the walls changed (a push wall came to rest
+ * and opened a room), and put the player and every problem back in theirs.
+ */
+export function rebuildAreas(game: Game): void {
+  const n = game.level.size
+  const areas = buildAreas(game.level)
+  game.areas = areas
+  game.areaLinked = new Uint8Array(Math.max(1, areas.count))
+  const p = game.player
+  p.area = areaNear(areas, n, Math.floor(p.x), Math.floor(p.y))
+  for (const a of game.actors) a.area = areaNear(areas, n, Math.floor(a.x), Math.floor(a.y))
+}
+
 // ---------------------------------------------------------------- sight
 
 /** Does tile (x, y) block a line of sight? Walls do, and doors that are not fully open. */

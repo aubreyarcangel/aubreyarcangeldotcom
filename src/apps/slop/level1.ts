@@ -8,8 +8,8 @@ import { parseLevel } from './rules.ts'
  * review board, records and the key vault (API key). The API-key door off
  * the lobby leads through staging to the deploy room and its DEPLOY switch.
  * Two secrets ('*') hide a closet off the kitchenette and a room off the
- * review board (one holds the formal verifier, the other a GPU; both stay
- * sealed until push walls arrive). s/h/l are the problems; lowercase
+ * review board (one holds the formal verifier, the other a GPU); Use on
+ * either slides it 2 tiles into its room, clear of the pickup. s/h/l are the problems; lowercase
  * letters t c z m b g f e r are pickups (legend in rules.ts).
  */
 export const LEVEL1_ROWS = [
