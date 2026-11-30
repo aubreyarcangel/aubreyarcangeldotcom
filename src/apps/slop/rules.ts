@@ -48,9 +48,8 @@ export const DOOR_STEPS = 64
 /** Tics a fully open door waits before it tries to close. */
 export const DOOR_HOLD_TICS = 300
 /**
- * Tics a push wall takes to slide one tile. My choice: 90 tics (about 1.3 s
- * per tile, so the usual two-tile slide takes about 2.6 s); a little quicker
- * than the classic 128 tics per tile.
+ * Tics a push wall takes to slide one tile: about 1.3 s per tile, so the
+ * usual two-tile slide takes about 2.6 s, slow enough to watch it go.
  */
 export const PUSH_TICS = 90
 /** Tiles a push wall slides when there is room for it. */
