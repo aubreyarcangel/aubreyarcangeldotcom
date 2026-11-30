@@ -57,7 +57,10 @@ describe('session start sound', () => {
   })
   afterEach(() => {
     stop?.()
-    delete (globalThis as Record<string, unknown>).document
+    const g = globalThis as Record<string, unknown>
+    delete g.document
+    delete g.requestAnimationFrame
+    delete g.cancelAnimationFrame
   })
 
   it('leaving the title plays it, waiting for audio to start', () => {

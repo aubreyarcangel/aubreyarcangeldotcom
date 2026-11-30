@@ -658,6 +658,16 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     })
     /** Each context loss since the last exceeded screen: when, where, and what was close. */
     const losses: { gameSeconds: number; room: string; context: string; tool: string; tokens: number; near: string[] }[] = []
+    let lossContext = 100
+    /** Log a context loss since the last read, from a snapshot `sync`ed into `g`. */
+    const noteLoss = (s: Snap) => {
+      const p = g.player
+      if (p.context < lossContext) {
+        const near = g.actors.filter((a) => isLive(a) && dist(a) < 6).map((a) => `${a.kind} ${a.state} ${dist(a).toFixed(1)}`)
+        losses.push({ gameSeconds: +(s.tic / TIC_RATE).toFixed(1), room: roomOf(p.x, p.y), context: `${lossContext} -> ${p.context}`, tool: p.tool, tokens: p.tokens, near })
+      }
+      lossContext = p.context
+    }
     let prevFlash = 0, prevContext = 100, prevMsg = '', timing: 'off' | 'on' | 'done' = 'off'
     let switchedWithEvals = false
     const t0 = Date.now()
@@ -669,20 +679,20 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       if (s.phase === 'exceeded') {
         resets++
         // What drained the context, for diagnosing a run that keeps running out.
+        sync(s)
+        noteLoss(s)
         const file = join(OUT, `${size}-route-exceeded-${resets}.json`)
         writeFileSync(file, JSON.stringify({ room: roomOf(s.p.x, s.p.y), gameSeconds: s.tic / TIC_RATE, losses }, null, 1))
         losses.length = 0
         note(`route: context exceeded in ${roomOf(s.p.x, s.p.y)}; retrying (${resets}); context losses in ${rel(file)}`)
         await recoverFromExceeded()
+        lossContext = 100
         continue
       }
       sync(s)
+      noteLoss(s)
       if (step % 40 === 0) await syncWalls()
       const p = g.player
-      if (p.context < prevContext) {
-        const near = g.actors.filter((a) => isLive(a) && dist(a) < 6).map((a) => `${a.kind} ${a.state} ${dist(a).toFixed(1)}`)
-        losses.push({ gameSeconds: +(s.tic / TIC_RATE).toFixed(1), room: roomOf(p.x, p.y), context: `${prevContext} -> ${p.context}`, tool: p.tool, tokens: p.tokens, near })
-      }
       /**
        * A capture can take a second or more with the controls released, so what came
        * before it is stale: read the game again, and judge the checks after it
@@ -694,6 +704,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
         if (took) {
           s = await snap()
           sync(s)
+          noteLoss(s)
         }
       }
       const live = g.actors.find((a) => isLive(a) && playerSees(g, a) && dist(a) < 7 && facing(a, 12))
