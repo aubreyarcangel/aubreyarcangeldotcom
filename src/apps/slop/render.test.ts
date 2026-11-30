@@ -5,6 +5,7 @@ import type { Surface } from './art.ts'
 import { blankHud, BOX, createPainter, readoutFit, VIEW_H } from './render.ts'
 import type { Hud, RenderWorld, ViewExtras, WorldSprite } from './render.ts'
 import { PUSH_TICS, WALL } from './rules.ts'
+import { getSprites } from './sprites.ts'
 import { TOOL_NAMES } from './view.ts'
 
 /** An 8x8 room: walls all round, open inside. */
@@ -375,5 +376,56 @@ describe('the tool name in the status bar', () => {
     const cols = inkColumns('AN IMPOSSIBLY LONG TOOL NAME')
     assert.equal(cols.join(), inkColumns('TOOL').join())
     assert.ok(inBox(cols))
+  })
+})
+
+describe('a painter that remembers its status bar', () => {
+  const world = room(4.5, 4.5, 0)
+  const sp = getSprites()
+  /** One edit per input of the status bar's cache, each from the blank HUD. */
+  const edits: [string, (h: Hud) => void][] = [
+    ['floor', (h) => { h.floor = 2 }],
+    ['score', (h) => { h.score = 900 }],
+    ['tokens', (h) => { h.tokens = 55 }],
+    ['context', (h) => { h.context = 40 }],
+    ['gpus', (h) => { h.gpus = 2 }],
+    ['gpusTotal', (h) => { h.gpusTotal = 7 }],
+    ['costCents', (h) => { h.costCents = 1234 }],
+    ['approval key', (h) => { h.keys = { approval: true, api: false } }],
+    ['api key', (h) => { h.keys = { approval: false, api: true } }],
+    ['tool name', (h) => { h.toolName = 'EVALS' }],
+    ['owned tools', (h) => { h.ownedTools = [true, true, true, false] }],
+    ['active tool', (h) => { h.activeTool = 2 }],
+    ['face', (h) => { h.face = sp.faces.hurt }],
+    ['tool icon', (h) => { h.toolIcon = sp.tools.linter.icon }],
+  ]
+  it('draws what a new painter draws after every input changes, and back', () => {
+    const reused = createPainter()
+    const out = surface(SCREEN_W, SCREEN_H)
+    const check = (h: Hud, what: string) => {
+      reused.paint(out, world, { ...extras(), hud: h }, { kind: 'none' })
+      assert.ok(sameFrame(out, paintOf(world, [], h)), what)
+    }
+    check(blankHud(), 'blank')
+    for (const [name, edit] of edits) {
+      const h = blankHud()
+      edit(h)
+      check(h, name)
+      check(h, `${name} again`)
+      check(blankHud(), `${name} undone`)
+    }
+  })
+  it('folds lowercase message text to capitals', () => {
+    const lower = paintOf(world, [], { ...blankHud(), message: 'check the door', partnerLine: 'hello there' })
+    const upper = paintOf(world, [], { ...blankHud(), message: 'CHECK THE DOOR', partnerLine: 'HELLO THERE' })
+    assert.ok(sameFrame(lower, upper))
+  })
+  it('keeps timers, message and partner line off the next frame', () => {
+    const painter = createPainter()
+    const out = surface(SCREEN_W, SCREEN_H)
+    const busy = { ...blankHud(), message: 'A MESSAGE', partnerLine: 'A LINE', powerups: { skill: 0.5, sandbox: 0.9 } }
+    painter.paint(out, world, { ...extras(), hud: busy }, { kind: 'none' })
+    painter.paint(out, world, extras(), { kind: 'none' })
+    assert.ok(sameFrame(out, paintOf(world)))
   })
 })

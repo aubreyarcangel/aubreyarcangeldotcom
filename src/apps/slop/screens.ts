@@ -2,7 +2,7 @@
  * Slop 3D full-screen text screens: title, context-exceeded dialog and the
  * pause panel. Pure functions that paint into a 320x200 `Surface`.
  */
-import { F5, SCREEN_H, SCREEN_W, blit, fillRect, measure, pack, raised, sunken, text, textCentered } from './art.ts'
+import { F5, SCREEN_H, SCREEN_W, blit, fillRect, measure, pack, raised, sunken, surface, text, textCentered } from './art.ts'
 import type { Surface } from './art.ts'
 import { MSG } from './common.ts'
 import { getSprites } from './sprites.ts'
@@ -120,7 +120,8 @@ function logo(dst: Surface, cy: number): void {
   fillRect(dst, x + w + 14, ry + 3, SCREEN_W - 14 - (x + w + 14), 1, pack('#003c4c'))
 }
 
-export function drawTitle(dst: Surface, o: ScreenOpts): void {
+/** The title picture, drawn from scratch. `drawTitle` is the cached form. */
+export function paintTitle(dst: Surface, o: ScreenOpts): void {
   backdrop(dst)
   logo(dst, 12)
   textCentered(dst, SUBTITLE, 161, 53, '#00262c')
@@ -150,7 +151,8 @@ export function drawTitle(dst: Surface, o: ScreenOpts): void {
 
 const DIALOG = { x: 40, y: 36, w: 240, h: 128 }
 
-export function drawExceeded(dst: Surface, o: ScreenOpts): void {
+/** The context-exceeded picture, drawn from scratch. `drawExceeded` is the cached form. */
+export function paintExceeded(dst: Surface, o: ScreenOpts): void {
   backdrop(dst)
   const { x, y, w, h } = DIALOG
   // drop shadow
@@ -206,6 +208,29 @@ export function drawExceeded(dst: Surface, o: ScreenOpts): void {
     }
   }
 }
+
+/**
+ * Both full screens cover every pixel and depend only on their options, so a
+ * finished picture is kept per combination of options and copied in. The key
+ * names every input of `paintTitle` (touch, blink, soundOn) and
+ * `paintExceeded` (touch, blink); a new option must join its key.
+ */
+const cachedScreen = (paint: (dst: Surface, o: ScreenOpts) => void, key: (o: ScreenOpts) => number) => {
+  const done = new Map<number, Surface>()
+  return (dst: Surface, o: ScreenOpts): void => {
+    if (dst.w !== SCREEN_W || dst.h !== SCREEN_H) return paint(dst, o)
+    const k = key(o)
+    let pic = done.get(k)
+    if (!pic) {
+      pic = surface(SCREEN_W, SCREEN_H)
+      paint(pic, o)
+      done.set(k, pic)
+    }
+    dst.px.set(pic.px)
+  }
+}
+export const drawTitle = cachedScreen(paintTitle, (o) => +o.touch + 2 * +o.blink + 4 * +!!o.soundOn)
+export const drawExceeded = cachedScreen(paintExceeded, (o) => +o.touch + 2 * +o.blink)
 
 /** A small centered panel over whatever is already in `dst`. */
 export function drawPaused(dst: Surface): void {

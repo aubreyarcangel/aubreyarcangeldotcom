@@ -14,9 +14,11 @@ import { createPartner } from './partner.ts'
 import type { Partner, PartnerCue } from './partner.ts'
 import { createRenderer } from './render.ts'
 import type { Overlay } from './render.ts'
+import type { Surface } from './art.ts'
 import { idleInput, newGame, restartFloor, stepTic, takeTics } from './rules.ts'
 import type { Clock, Game, TicInput } from './rules.ts'
 import { drawExceeded, drawPaused, drawTitle } from './screens.ts'
+import { createStill } from './still.ts'
 import type { Screen } from './keys.ts'
 import type { Sound } from './sound.ts'
 import { saveRecords } from './storage.ts'
@@ -234,21 +236,30 @@ export function startSession(env: SessionEnv): (() => void) | null {
     if (g.phase === 'complete') complete()
   }
 
-  const drawGame = () => {
-    s.ui.partnerLine = s.partner.current(partnerNow())
-    renderer.draw(s.game, none, buildExtras(s.game, s.ui))
+  /** What the paused picture on screen was drawn from. */
+  const still = createStill()
+  const drawGame = (over?: (frame: Surface) => void) => {
+    renderer.draw(s.game, none, buildExtras(s.game, s.ui), over)
   }
   const blink = (now: number) => Math.floor(now / BLINK_MS) % 2 === 0
   /** Paint the current screen once. */
   const paint = (now: number) => {
     const isPaused = paused()
+    if (s.mode === 'game' && s.game.phase !== 'exceeded') s.ui.partnerLine = s.partner.current(partnerNow())
+    if (s.mode === 'game' && s.game.phase === 'playing' && isPaused) {
+      // A still picture: draw it once, and again only if what it shows changed.
+      if (still.fresh(s.game, s.ui.partnerLine, s.ui.pickupFlash)) return
+      drawGame(drawPaused)
+      still.drawn(s.game, s.ui.partnerLine, s.ui.pickupFlash)
+      return
+    }
+    still.reset()
     if (s.mode === 'title') {
       renderer.present((f) => drawTitle(f, { touch: touchRef.current, blink: isPaused || blink(now), soundOn: sound.enabled() }))
     } else if (s.game.phase === 'exceeded') {
       renderer.present((f) => drawExceeded(f, { touch: touchRef.current, blink: isPaused || blink(now) }))
     } else {
       drawGame()
-      if (isPaused && s.game.phase === 'playing') renderer.present(drawPaused)
     }
   }
   /** Keep the loop running: the title and the retry screen blink, play runs. */
@@ -314,6 +325,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
 
   const begin = () => {
     s.mode = 'game'
+    still.reset()
     s.clock.acc = 0
     s.completed = false
     s.userPaused = false
