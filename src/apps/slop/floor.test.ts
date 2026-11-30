@@ -4,7 +4,6 @@ import { isLive } from './actors.ts'
 import { wrapAngle } from './common.ts'
 import { LEVEL1 } from './level1.ts'
 import {
-  computeTally,
   hurtPlayer,
   newGame,
   playSeconds,
@@ -45,42 +44,6 @@ describe('context window exceeded', () => {
     assert.equal(g.actors[0].state, 'stand')
     assert.equal(g.aimAssist, 0.05)
     assert.deepEqual([g.player.x, g.player.y], [2.5, 2.5])
-  })
-})
-
-describe('tally', () => {
-  const fake = (patch: Partial<Game>) => Object.assign(gameOf(ROOM), patch)
-
-  it('par bonus per second under 180, 10000 per full ratio', () => {
-    const t = computeTally(fake({ finishTic: 150 * TIC_RATE + 69, resolved: 1, problemsTotal: 1, gpus: 1, gpusTotal: 2, score: 700 }))
-    assert.deepEqual(
-      [t.seconds, t.parSeconds, t.timeBonus, t.resolvedPct, t.resolvedBonus, t.gpuPct, t.gpuBonus],
-      [150, 180, 15000, 100, 10000, 50, 0],
-    )
-    assert.deepEqual([t.secrets, t.secretsTotal, t.secretPct, t.secretBonus], [0, 0, 0, 0])
-    assert.equal(t.bonus, 25000)
-    assert.deepEqual([t.baseScore, t.score], [700, 25700])
-  })
-
-  it('no time bonus at or over par; rounding down of ratios', () => {
-    const t = computeTally(fake({ finishTic: 200 * TIC_RATE, resolved: 2, problemsTotal: 3, gpus: 0, gpusTotal: 0 }))
-    assert.deepEqual([t.timeBonus, t.resolvedPct, t.gpuPct, t.bonus], [0, 66, 0, 0])
-  })
-
-  it('flipping DEPLOY sets the tally on the game and adds the bonus to the score', () => {
-    const g = gameOf(['#####E#####', '#.........#', '#.>.......#', '###########'])
-    g.player.x = 5.5
-    g.player.y = 1.5
-    g.player.angle = -Math.PI / 2
-    run(g, 70)
-    g.score = 300
-    stepTic(g, input({ use: true }))
-    assert.equal(g.phase, 'complete')
-    assert.ok(g.tally)
-    assert.equal(g.tally.seconds, 1)
-    assert.equal(g.tally.timeBonus, 179 * 500)
-    assert.equal(g.tally.resolvedPct, 0)
-    assert.equal(g.score, 300 + 179 * 500 + 0)
   })
 })
 

@@ -9,6 +9,8 @@ import { trackFloorComplete } from './analytics.ts'
 import { MSG, say } from './common.ts'
 import { HelpPanel } from './HelpPanel.tsx'
 import { NO_CANVAS_MESSAGE } from './helpText.ts'
+import { routeKey } from './keys.ts'
+import type { Screen } from './keys.ts'
 import { LEVEL1 } from './level1.ts'
 import { createPartner } from './partner.ts'
 import type { Partner, PartnerCue } from './partner.ts'
@@ -26,28 +28,6 @@ import { buildExtras, createViewUi, decayFlash, nextToolSlot, noteEvents, resetV
 import type { ViewUi } from './view.ts'
 import './Slop.css'
 
-/** Keys the game owns while focused (by `e.code`, so layouts don't matter). */
-const GAME_CODES = new Set([
-  'ArrowUp',
-  'ArrowDown',
-  'ArrowLeft',
-  'ArrowRight',
-  'KeyW',
-  'KeyA',
-  'KeyS',
-  'KeyD',
-  'ShiftLeft',
-  'ShiftRight',
-  'Space',
-  'KeyE',
-  'KeyF',
-  'Digit1',
-  'Digit2',
-  'Digit3',
-  'Digit4',
-])
-/** Keys that never start the game from the title (or retry): the browser's and the window's. */
-const PASS_CODES = new Set(['Tab', 'Escape', 'MetaLeft', 'MetaRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight'])
 const FLOOR = 1
 /** The help and tally dialogs (the game window's own frame is a dialog too, so not by role). */
 const DIALOGS = '.help, .tally'
@@ -64,6 +44,8 @@ const TOUCH_AIM_ASSIST = (6 * Math.PI) / 180
 const IDLE_MS = 20000
 /** A retry after the context window is exceeded is ignored for this long (a held key or tap in flight). */
 const RETRY_GUARD_MS = 600
+/** An Esc this soon after mouse look was released is the same press. */
+const UNLOCK_GUARD_MS = 300
 const BLINK_MS = 530
 
 const clamp1 = (v: number) => (v > 1 ? 1 : v < -1 ? -1 : v)
@@ -108,13 +90,30 @@ interface Session {
   tallyOpen: boolean
   /** The help panel is up: the game is paused and game input is ignored. */
   helpOpen: boolean
+  /** Paused by Esc (or by leaving mouse look) during play, until a game key, click or tap. */
+  userPaused: boolean
   /** Wake the loop, or redraw once if paused. */
   kick: () => void
   /** Leave the title, or retry after the context window was exceeded. */
   advance: () => void
   /** Start the floor over from a fresh game (the tally's Retry Floor). */
   retry: () => void
+  /** Pause play (Esc), and resume it. */
+  pause: () => void
+  resume: () => void
 }
+
+/** The screen a key press lands on, for `routeKey`. */
+const screenOf = (s: Session): Screen =>
+  s.mode === 'title'
+    ? 'title'
+    : s.game.phase === 'exceeded'
+      ? 'exceeded'
+      : s.game.phase === 'complete'
+        ? 'complete'
+        : s.userPaused
+          ? 'paused'
+          : 'playing'
 
 export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
   const rootRef = useRef<HTMLDivElement>(null)
@@ -181,18 +180,24 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       lastInputAt: performance.now(),
       tallyOpen: false,
       helpOpen: false,
+      userPaused: false,
       kick: () => {},
       advance: () => {},
       retry: () => {},
+      pause: () => {},
+      resume: () => {},
     }
     sessionRef.current = s
 
     let focused = root.contains(document.activeElement)
-    let modalActive = true
-    let minimized = false
+    // The window frame says whether it is the front window: the game may load
+    // after the user has moved on to another one.
+    const winFrame = root.parentElement?.closest('[role="dialog"]')
+    let modalActive = winFrame ? winFrame.hasAttribute('aria-current') : true
+    let minimized = winFrame?.getAttribute('aria-hidden') === 'true'
     let raf = 0
     let last = 0
-    const paused = () => !focused || !modalActive || minimized || document.hidden || s.helpOpen
+    const paused = () => !focused || !modalActive || minimized || document.hidden || s.helpOpen || s.userPaused
     const none: Overlay = { kind: 'none' }
 
     const cue = (c: PartnerCue) => s.partner.cue(c, partnerNow())
@@ -224,11 +229,17 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
         parSeconds: t.parSeconds,
         resolved: t.resolved,
         resolvedTotal: t.problems,
+        resolvedPct: t.resolvedPct,
         gpus: t.gpus,
         gpusTotal: t.gpusTotal,
+        gpuPct: t.gpuPct,
         secrets: t.secrets,
         secretsTotal: t.secretsTotal,
-        bonus: t.bonus,
+        secretPct: t.secretPct,
+        timeBonus: t.timeBonus,
+        resolvedBonus: t.resolvedBonus,
+        gpuBonus: t.gpuBonus,
+        secretBonus: t.secretBonus,
         score: t.score,
         best: rec.best,
         isNewBest: rec.isNewBest,
@@ -326,7 +337,9 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
         return
       }
       if (raf) return
+      // Starting (or resuming): no game time and no idle time pass while stopped.
       last = 0
+      s.lastInputAt = performance.now()
       if (animating()) raf = requestAnimationFrame(frame)
       else paint(performance.now())
     }
@@ -335,6 +348,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       s.mode = 'game'
       s.clock.acc = 0
       s.completed = false
+      s.userPaused = false
       s.lastInputAt = performance.now()
       clearInput()
       resetViewUi(s.ui)
@@ -358,6 +372,17 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       s.tallyOpen = false
       begin()
       cue('floorStart')
+      s.kick()
+    }
+    const playing = () => s.mode === 'game' && s.game.phase === 'playing'
+    s.pause = () => {
+      if (!playing() || s.userPaused) return
+      s.userPaused = true
+      s.kick()
+    }
+    s.resume = () => {
+      if (!s.userPaused) return
+      s.userPaused = false
       s.kick()
     }
 
@@ -390,7 +415,10 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       }
     }
     const onLockChange = () => {
-      if (!document.pointerLockElement) unlockedAt.current = performance.now()
+      if (document.pointerLockElement) return
+      unlockedAt.current = performance.now()
+      // Esc while mouse look is on: the browser takes the key and releases the lock. Pause, as for Esc.
+      if (playing() && !paused()) s.pause()
     }
     root.addEventListener('focusin', onFocusIn)
     root.addEventListener('focusout', onFocusOut)
@@ -413,7 +441,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
         s.kick()
       }),
     ]
-    if (!focused) root.focus({ preventScroll: true })
+    if (!focused && modalActive && !minimized) root.focus({ preventScroll: true })
     s.kick()
 
     return () => {
@@ -421,6 +449,8 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       s.kick = () => {}
       s.advance = () => {}
       s.retry = () => {}
+      s.pause = () => {}
+      s.resume = () => {}
       sessionRef.current = null
       root.removeEventListener('focusin', onFocusIn)
       root.removeEventListener('focusout', onFocusOut)
@@ -452,7 +482,10 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       const h = Math.max(1, Math.floor(SCREEN_H * scale))
       canvas.style.width = `${w}px`
       canvas.style.height = `${h}px`
-      const below = (r.height - h) / 2 + (h * (SCREEN_H - VIEW_H)) / SCREEN_H
+      const above = (r.height - h) / 2
+      const below = above + (h * (SCREEN_H - VIEW_H)) / SCREEN_H
+      // The 3D view's top and bottom edges within the stage (black bars, then the status bar below).
+      root.style.setProperty('--slop-top', `${Math.floor(above)}px`)
       root.style.setProperty('--slop-hud', `${Math.ceil(below)}px`)
     }
     const ro = new ResizeObserver(fit)
@@ -507,53 +540,54 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const s = sessionRef.current
-    if (e.code === 'Escape') {
-      // With help up, Esc closes help wherever focus is in the game, never the window.
-      if (s?.helpOpen) {
-        e.preventDefault()
+    if (!s) return
+    const lockGuard = !!document.pointerLockElement || performance.now() - unlockedAt.current < UNLOCK_GUARD_MS
+    const act = routeKey({ screen: screenOf(s), helpOpen: s.helpOpen, tallyOpen: s.tallyOpen, lockGuard }, e.code, {
+      ctrl: e.ctrlKey,
+      alt: e.altKey,
+      meta: e.metaKey,
+      repeat: e.repeat,
+    })
+    if (act.kind === 'pass') return
+    // Handled here: the browser and the window frame (Esc closes it) leave it alone.
+    e.preventDefault()
+    if (act.kind === 'swallow') return
+    if (!s.helpOpen && !s.tallyOpen) {
+      sound.unlock()
+      s.lastInputAt = performance.now()
+    }
+    switch (act.kind) {
+      case 'closeHelp':
         closeHelp()
         return
-      }
-      // Esc releases mouse look; that same press must not close the window.
-      if (document.pointerLockElement || performance.now() - unlockedAt.current < 300) e.preventDefault()
-      return
-    }
-    // The tally dialog's buttons need Enter, Space and Tab; the help panel owns the keys while it is up.
-    if (!s || s.tallyOpen || s.helpOpen) return
-    // Modifier shortcuts (Ctrl+F, Cmd+W, ...) belong to the browser.
-    if (e.ctrlKey || e.altKey || e.metaKey) return
-    sound.unlock()
-    if (e.code === 'KeyM') {
-      e.preventDefault()
-      if (!e.repeat) toggleSound()
-      return
-    }
-    if (e.code === 'F1' || e.code === 'KeyH') {
-      e.preventDefault()
-      if (!e.repeat) openHelp()
-      return
-    }
-    s.lastInputAt = performance.now()
-    if (waiting(s)) {
-      if (PASS_CODES.has(e.code)) return
-      if (GAME_CODES.has(e.code)) e.preventDefault()
-      if (!e.repeat) s.advance()
-      return
-    }
-    if (!GAME_CODES.has(e.code)) return
-    e.preventDefault()
-    if (e.code === 'Space' || e.code === 'KeyE') {
-      if (!e.repeat) {
+      case 'focusDialog':
+        openDialog()?.querySelector<HTMLElement>('[data-initial-focus]')?.focus({ preventScroll: true })
+        return
+      case 'pause':
+        s.pause()
+        return
+      case 'resume':
+        s.resume()
+        return
+      case 'sound':
+        toggleSound()
+        return
+      case 'help':
+        openHelp()
+        return
+      case 'advance':
+        s.advance()
+        return
+      case 'use':
         s.useQueued = true
         s.kick()
-      }
-      return
+        return
+      case 'tool':
+        s.toolQueued = act.slot
+        return
+      case 'hold':
+        s.keys.add(act.code)
     }
-    if (e.code.startsWith('Digit')) {
-      s.toolQueued = Number(e.code.slice(5)) as TicInput['selectTool']
-      return
-    }
-    s.keys.add(e.code)
   }
   const onKeyUp = (e: KeyboardEvent<HTMLDivElement>) => {
     sessionRef.current?.keys.delete(e.code)
@@ -565,6 +599,11 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     s.lastInputAt = performance.now()
     if (waiting(s)) {
       if (e.pointerType !== 'mouse' || e.button === 0) s.advance()
+      return
+    }
+    // A click or tap after Esc resumes play; the next one uses the tool.
+    if (s.userPaused) {
+      s.resume()
       return
     }
     if (e.pointerType !== 'mouse' || e.button !== 0 || s.game.phase !== 'playing') return
@@ -596,6 +635,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     if (!s || s.tallyOpen || s.helpOpen) return
     s.lastInputAt = performance.now()
     if (waiting(s)) s.advance()
+    else if (s.userPaused) s.resume()
     else act(s)
   }
   const controls: ControlHandlers = {
@@ -605,7 +645,10 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       s.pad.forward = forward
       s.pad.turn = turn
       s.pad.run = run
-      if (forward || turn) s.lastInputAt = performance.now()
+      if (forward || turn) {
+        s.lastInputAt = performance.now()
+        s.resume()
+      }
       s.kick()
     },
     fire: (down) => {
@@ -638,7 +681,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
   return (
     <div
       ref={rootRef}
-      className={`slop${overlayControls ? ' slop--overlay' : ''}${narrow ? ' slop--narrow' : ''}`}
+      className={`slop${overlayControls ? ' slop--overlay' : ''}${narrow ? ' slop--narrow' : ''}${noCanvas ? ' slop--nocanvas' : ''}`}
       tabIndex={0}
       data-autofocus
       onKeyDown={onKeyDown}
@@ -657,7 +700,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       // A tap only counts as a gesture for audio when it lifts.
       onPointerUp={() => sound.unlock()}
       role='application'
-      aria-label='Slop 3D. Arrow keys or W A S D move, Shift runs, F or click uses the tool in hand, 1 to 4 pick a tool, Space or E opens doors and flips switches.'
+      aria-label='Slop 3D. Arrow keys or W A S D move, Shift runs, F or click uses the tool in hand, 1 to 4 pick a tool, Space or E opens doors and flips switches, M turns sound on or off, H or F1 opens help, Esc pauses.'
     >
       <div ref={stageRef} className='slop-stage'>
         <canvas
@@ -669,7 +712,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
           onPointerCancel={onViewPointerUp}
         />
         {noCanvas && <p className='slop-nocanvas'>{NO_CANVAS_MESSAGE}</p>}
-        {!tally && !help && (
+        {!tally && !help && !noCanvas && (
           <button
             type='button'
             tabIndex={-1}
@@ -687,7 +730,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
           </div>
         )}
       </div>
-      {touch && <TouchControls on={controls} soundOn={soundOn} />}
+      {touch && !noCanvas && <TouchControls on={controls} soundOn={soundOn} />}
       {help && (
         <div className='slop-help'>
           <HelpPanel onClose={closeHelp} touch={touch} />
@@ -816,12 +859,12 @@ function TouchControls({ on, soundOn }: { on: ControlHandlers; soundOn: boolean 
           type='button'
           tabIndex={-1}
           className='slop-btn slop-btn--sound'
-          aria-pressed={soundOn}
           onPointerDown={(e) => {
             e.preventDefault()
             on.focus()
           }}
           // A click, not pointerdown: phones only allow audio to start once the tap lifts.
+          // The label is the state (SOUND ON / SOUND OFF), so no aria-pressed as well.
           onClick={on.sound}
           onContextMenu={(e) => e.preventDefault()}
         >
