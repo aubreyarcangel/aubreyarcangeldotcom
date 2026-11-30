@@ -109,6 +109,11 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
             description: 'Slow, and takes a lot of tool calls to resolve. Considering its options.',
             sprite: 'problem:overthinker',
           },
+          {
+            name: 'Sub-agent',
+            description: 'Never works alone. Arrives in packs, each one sure it was delegated.',
+            sprite: 'problem:subagent',
+          },
         ],
       },
     ],

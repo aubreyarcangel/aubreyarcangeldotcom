@@ -12,7 +12,7 @@
 import { F3, F5, Pix, blit, hash, mix, onFloor, pack, surface } from './art.ts'
 import type { Surface } from './art.ts'
 
-export type ProblemKind = 'slop' | 'hallucination' | 'loop' | 'greenpr' | 'overthinker'
+export type ProblemKind = 'slop' | 'hallucination' | 'loop' | 'greenpr' | 'overthinker' | 'subagent'
 export type PickupKind =
   | 'tokens'
   | 'tokens_small'
@@ -733,6 +733,89 @@ function overthinkerSprites(resolved: Surface): ProblemSprites {
   return { ...set, ponder }
 }
 
+// ---------------------------------------------------------------- Sub-agent
+
+const SUB = '#7cc4a4'
+const SUB_DK = '#4f8f74'
+const SUB_SCREEN = '#14302a'
+const SUB_GLOW = '#b8ffd8'
+const TAG_STRING = '#d04a4a'
+
+interface SubPose {
+  /** Which leg is up: 0 none, 1 left, 2 right. */
+  step: 0 | 1 | 2
+  bob: number
+  face: 'eager' | 'busy' | 'beam' | 'dazed'
+  /** The task tag swings: -1 left, 0 hanging, 1 right. */
+  swing: number
+}
+
+/** The task tag: a little card with an empty checkbox and two lines, on a string. */
+function taskTag(p: Pix, x: number, y: number, swing: number): void {
+  const tx = x + 4 + swing * 2
+  const ty = y + 3
+  p.line(x, y, tx + 2, ty, '!' + TAG_STRING)
+  p.poly([[tx, ty + 1], [tx + 2, ty - 1], [tx + 9, ty - 1], [tx + 9, ty + 8], [tx, ty + 8]], '#f4ecd0')
+  p.set(tx + 2, ty + 1, '!' + TAG_STRING)
+  p.rect(tx + 2, ty + 3, 3, 3, '!' + INK).rect(tx + 3, ty + 4, 1, 1, '!#f4ecd0')
+  p.rect(tx + 6, ty + 3, 2, 1, '!#8a94a8').rect(tx + 6, ty + 5, 2, 1, '!#8a94a8')
+}
+
+/** A little terminal on legs with a task tag on its antenna: delegated, and keen about it. */
+function subagent(o: SubPose): Surface {
+  const p = new Pix(64, 64)
+  const y = o.bob
+  // Legs and feet.
+  for (const [i, lx] of [[1, 26], [2, 35]] as const) {
+    const up = o.step === i ? 2 : 0
+    p.rect(lx, 50 + y, 3, 10 - up - y, SUB_DK).rect(lx - 1, 59 - up, 5, 3, SUB_DK)
+  }
+  // The case, a keyboard ledge and the screen.
+  p.rect(20, 30 + y, 24, 20, SUB)
+  p.rect(18, 46 + y, 28, 4, SUB_DK)
+  for (let x = 20; x < 44; x += 3) p.set(x, 47 + y, '!#a8dcc4')
+  p.rect(23, 33 + y, 18, 11, SUB_SCREEN)
+  const g = '!' + SUB_GLOW
+  if (o.face === 'eager') {
+    p.rect(27, 36 + y, 2, 2, g).rect(35, 36 + y, 2, 2, g).rect(30, 41 + y, 4, 1, g)
+  } else if (o.face === 'busy') {
+    // Eyes up at the next task, cursor blinking.
+    p.rect(27, 35 + y, 2, 2, g).rect(35, 35 + y, 2, 2, g).rect(30, 41 + y, 2, 1, g)
+  } else if (o.face === 'beam') {
+    for (const ex of [26, 34]) p.line(ex, 37 + y, ex + 1, 36 + y, g).line(ex + 2, 36 + y, ex + 3, 37 + y, g)
+    p.rect(29, 40 + y, 6, 1, g).rect(30, 41 + y, 4, 1, g)
+  } else {
+    for (const ex of [26, 35]) p.line(ex, 35 + y, ex + 2, 37 + y, g).line(ex + 2, 35 + y, ex, 37 + y, g)
+    p.rect(30, 41 + y, 4, 1, g)
+  }
+  // Antenna with the task tag on it.
+  p.rect(31, 19 + y, 2, 11, SUB_DK).ell(32, 18 + y, 2, 2, '#e8d070')
+  taskTag(p, 33, 18 + y, o.swing)
+  return p.bake()
+}
+
+function subSprites(resolved: Surface): ProblemSprites {
+  const base: SubPose = { step: 0, bob: 0, face: 'eager', swing: 0 }
+  const walk = (
+    [
+      { step: 1, bob: 0, swing: -1 },
+      { step: 0, bob: -1, swing: 0 },
+      { step: 2, bob: 0, swing: 1 },
+      { step: 0, bob: -1, swing: 0 },
+    ] as const
+  ).map((w) => subagent({ ...base, ...w }))
+  const windup = subagent({ ...base, face: 'busy', bob: -1, swing: -1 })
+  sparkle(windup, 32, 14, 1, '#fff2a0')
+  const send = subagent({ ...base, face: 'beam', swing: 1 })
+  // The task, delegated onward: a flash off the antenna.
+  burst(send, 32, 18, 4, 8, '#fff2a0')
+  sparkle(send, 32, 6, 2)
+  const pain = tint(subagent({ ...base, face: 'dazed', bob: 1, swing: 1 }), '#ffffff', 0.3)
+  sparkle(pain, 22, 22, 1, '#fff2a0')
+  sparkle(pain, 44, 28, 1)
+  return problem(subagent(base), walk, [windup, send], pain, SUB_GLOW, resolved)
+}
+
 // ---------------------------------------------------------------- pickups (32x32, placed on the floor)
 
 function chips(p: Pix, x: number, base: number, n: number, col: string, mark = false): void {
@@ -1065,6 +1148,7 @@ export function getSprites(): Sprites {
       loop: loopSprites(resolved),
       greenpr: greenPrSprites(resolved),
       overthinker: overthinkerSprites(resolved),
+      subagent: subSprites(resolved),
     },
     pickups: {
       tokens: onFloor(pkTokens()),

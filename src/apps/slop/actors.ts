@@ -5,7 +5,8 @@
  * Each problem stands still until it notices the player (sight within its
  * field of view, or hearing a token-using tool in a connected area), then
  * works toward the player tile by tile, opening plain doors on the way, and
- * attacks the player's context. All timings are in 70 Hz tics and distances
+ * attacks the player's context. Sub-agents come in packs that notice
+ * together. All timings are in 70 Hz tics and distances
  * in tiles.
  */
 import { MSG, rnd, say, tileGap, wrapAngle } from './common.ts'
@@ -40,7 +41,14 @@ export const PROBLEM_SPECS: Record<
   greenpr: { hp: 40, chaseSpeed: 2048 * SPEED, points: 300, dropsTokens: true, opensDoors: true, feelsPain: true },
   // Half Slop's pace, and it does not flinch: a tool hit never cuts its wind-up short.
   overthinker: { hp: 150, chaseSpeed: 768 * SPEED, points: 500, dropsTokens: true, opensDoors: true, feelsPain: false },
+  // Drops tokens only as the last of its pack to be resolved (see damageProblem).
+  subagent: { hp: 15, chaseSpeed: 2048 * SPEED, points: 100, dropsTokens: true, opensDoors: true, feelsPain: true },
 }
+/**
+ * Sub-agents whose spawn tiles are at most this many tiles apart on both
+ * axes, in the same area, are one pack (and so is anyone near any of them).
+ */
+export const PACK_RANGE = 3
 
 /** Tools that do nothing to a kind of problem (the hit still costs its token). */
 export const IGNORES: Partial<Record<ProblemKind, readonly ToolId[]>> = { greenpr: ['linter', 'unittest'] }
@@ -85,13 +93,17 @@ const ATTACK: Record<ProblemKind, readonly Step[]> = {
   greenpr: [st(0, 12), st(1, 16, false, 'ranged'), st(0, 12)],
   // A 100-tic wind-up (about 1.4 s) in plain view; the hit lands as it ends, then a long follow-through.
   overthinker: [st(0, 100, false, 'heavy'), st(1, 40)],
+  subagent: [st(0, 10), st(1, 16, false, 'ranged'), st(0, 14)],
 }
+/** Extra halvings of a ranged attack's damage, for problems with a light touch. */
+const RANGED_SOFTEN: Partial<Record<ProblemKind, number>> = { subagent: 2 }
 const RESOLVING: Record<ProblemKind, readonly Step[]> = {
   slop: [st(0, 15), st(1, 15), st(2, 15)],
   hallucination: [st(0, 11), st(1, 11), st(2, 11)],
   loop: [st(0, 15), st(1, 15), st(2, 15)],
   greenpr: [st(0, 15), st(1, 15), st(2, 15)],
   overthinker: [st(0, 18), st(1, 18), st(2, 18)],
+  subagent: [st(0, 10), st(1, 10), st(2, 10)],
 }
 
 function stepsFor(a: Actor): readonly Step[] | null {
@@ -303,11 +315,35 @@ export function playerSees(game: Game, a: Actor): boolean {
 
 // ---------------------------------------------------------------- spawn
 
+/**
+ * Pack per spawn: sub-agents in the same area within PACK_RANGE of a pack
+ * mate share a pack, numbered by its first spawn in map order; -1 for every
+ * other kind. A lone sub-agent is a pack of one.
+ */
+export function packsOf(level: Level, areas: Areas): number[] {
+  const n = level.size
+  const area = (s: Level['spawns'][number]) => areas.of[Math.floor(s.y) * n + Math.floor(s.x)]
+  const pack = level.spawns.map((s, i) => (s.type === 'subagent' ? i : -1))
+  const root = (i: number): number => (pack[i] === i ? i : (pack[i] = root(pack[i])))
+  level.spawns.forEach((s, i) => {
+    if (s.type !== 'subagent') return
+    for (let j = 0; j < i; j++) {
+      const o = level.spawns[j]
+      if (o.type !== 'subagent' || area(o) !== area(s)) continue
+      if (tileGap(Math.floor(s.x), Math.floor(s.y), Math.floor(o.x), Math.floor(o.y)) > PACK_RANGE) continue
+      const [a, b] = [root(i), root(j)]
+      pack[Math.max(a, b)] = Math.min(a, b)
+    }
+  })
+  return pack.map((p, i) => (p < 0 ? -1 : root(i)))
+}
+
 /** A problem standing at each spawn, facing down its longest open line of floor. */
 export function spawnProblems(level: Level, areas: Areas): Actor[] {
   const n = level.size
   const floor = (x: number, y: number) => level.walls[y * n + x] === 0 && level.doorAt[y * n + x] < 0
-  return level.spawns.map((s): Actor => {
+  const packs = packsOf(level, areas)
+  return level.spawns.map((s, i): Actor => {
     const tx = Math.floor(s.x)
     const ty = Math.floor(s.y)
     let dir = E
@@ -338,6 +374,7 @@ export function spawnProblems(level: Level, areas: Areas): Actor[] {
       door: -1,
       area: areas.of[ty * n + tx],
       checksPassed: false,
+      pack: packs[i],
     }
   })
 }
@@ -355,7 +392,11 @@ export function enter(a: Actor, state: ActorState): void {
 
 const indexOf = (game: Game, a: Actor) => game.actors.indexOf(a)
 
-/** The problem has noticed the player: start working toward them. */
+/** Live problems in `a`'s pack, other than `a` itself. */
+const packMates = (game: Game, a: Actor) =>
+  a.pack < 0 ? [] : game.actors.filter((o) => o !== a && o.pack === a.pack && isLive(o))
+
+/** The problem has noticed the player: start working toward them. Its whole pack notices too. */
 export function notice(game: Game, a: Actor): void {
   if (a.alerted) return
   a.alerted = true
@@ -369,15 +410,20 @@ export function notice(game: Game, a: Actor): void {
   enter(a, 'walk')
   // Hallucinations are confident and quiet about it.
   if (a.kind !== 'hallucination') game.events.push({ type: 'alerted', kind: a.kind, actor: indexOf(game, a) })
+  for (const o of packMates(game, a)) notice(game, o)
 }
 
 /** What a tool's effect of `amount` takes from a problem: unalerted problems take double. */
 export const effectOn = (a: Actor, amount: number) => (a.alerted ? amount : amount * 2)
 
-/** Apply a tool's effect (see `effectOn`). Returns true if resolved. */
-export function damageProblem(game: Game, a: Actor, amount: number): boolean {
+/**
+ * Apply a tool's effect (see `effectOn`). `lost` overrides what the problem
+ * loses, for a tool that worked out every target's share before any landed.
+ * Returns true if resolved.
+ */
+export function damageProblem(game: Game, a: Actor, amount: number, lost = effectOn(a, amount)): boolean {
   if (!isLive(a)) return false
-  a.hp -= effectOn(a, amount)
+  a.hp -= lost
   const actor = indexOf(game, a)
   if (a.hp <= 0) {
     const spec = PROBLEM_SPECS[a.kind]
@@ -385,7 +431,8 @@ export function damageProblem(game: Game, a: Actor, amount: number): boolean {
     a.door = -1
     game.score += spec.points
     game.resolved++
-    if (spec.dropsTokens) {
+    // A pack drops its tokens once, from the last of it to go.
+    if (spec.dropsTokens && !packMates(game, a).length) {
       game.entities.push({
         kind: 'pickup',
         item: 'tokens_drop',
@@ -552,7 +599,7 @@ function settle(game: Game, a: Actor): void {
   a.area = areaAt(game, a.x, a.y, a.area)
 }
 
-/** Slop, hallucinations and overthinkers: attack when there is a clear line, otherwise close in. */
+/** Slop, hallucinations, overthinkers and sub-agents: attack when there is a clear line, otherwise close in. */
 function thinkChase(game: Game, a: Actor): void {
   const p = game.player
   let dodge = false
@@ -652,7 +699,7 @@ function rangedAttack(game: Game, a: Actor): void {
   const chance = (running ? 160 : 256) - gap * (playerSees(game, a) ? 16 : 8)
   const hit = rnd(game) < chance
   game.events.push({ type: 'attack', kind: a.kind, actor: indexOf(game, a), hit })
-  if (hit) hurtPlayer(game, rnd(game) >> (gap < 2 ? 2 : gap < 4 ? 3 : 4), a)
+  if (hit) hurtPlayer(game, rnd(game) >> ((gap < 2 ? 2 : gap < 4 ? 3 : 4) + (RANGED_SOFTEN[a.kind] ?? 0)), a)
 }
 
 /**

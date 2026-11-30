@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { damageProblem, enter, lineClear, notice, PROBLEM_SPECS } from './actors.ts'
+import { damageProblem, enter, lineClear, notice, PACK_RANGE, PROBLEM_SPECS } from './actors.ts'
 import { blockedAt, stepTic } from './rules.ts'
 import type { Game } from './rules.ts'
 import { at, eventsOf, gameOf, input, openDoor, run, runUntil } from './testkit.ts'
@@ -31,6 +31,7 @@ describe('problem spawns', () => {
       ['s', 'slop', 25],
       ['h', 'hallucination', 50],
       ['l', 'loop', 1],
+      ['n', 'subagent', 15],
     ] as const) {
       const g = gameOf(hall(c))
       const a = problem(g)
@@ -309,8 +310,7 @@ describe('resolving', () => {
   })
 
   it('resolves into a tidy file: points, a token drop, three frames, then a non-blocking decoration', () => {
-    for (const kind of ['slop', 'hallucination', 'loop'] as const) {
-      const c = kind[0]
+    for (const [c, kind] of [['s', 'slop'], ['h', 'hallucination'], ['l', 'loop'], ['n', 'subagent']] as const) {
       const g = gameOf(hall(c))
       const a = problem(g)
       notice(g, a)
@@ -322,7 +322,7 @@ describe('resolving', () => {
       assert.equal(blockedAt(g, 10.5, 2.5), false)
       const drop = g.entities.find((e) => e.kind === 'pickup' && e.item === 'tokens_drop')
       assert.equal(!!drop, kind !== 'loop')
-      const per = kind === 'hallucination' ? 11 : 15
+      const per = kind === 'hallucination' ? 11 : kind === 'subagent' ? 10 : 15
       const frames: number[] = []
       for (let i = 0; i < per * 3; i++) {
         frames.push(a.frame)
@@ -338,5 +338,98 @@ describe('resolving', () => {
       [PROBLEM_SPECS.slop.points, PROBLEM_SPECS.hallucination.points, PROBLEM_SPECS.loop.points],
       [100, 400, 200],
     )
+  })
+})
+
+describe('sub-agent packs', () => {
+  // Three sub-agents close together, (1,1), (3,1) and (3,3), and one at (9,1) too far from them.
+  const PACK = ['##########E#', '#n.n.....n.#', '#.>........#', '#..n.......#', '############']
+
+  it('is small and quick: 15 hit points, 100 points, faster than slop', () => {
+    const spec = PROBLEM_SPECS.subagent
+    assert.deepEqual([spec.hp, spec.points, spec.dropsTokens], [15, 100, true])
+    assert.ok(spec.chaseSpeed > PROBLEM_SPECS.slop.chaseSpeed)
+  })
+
+  it('packs the sub-agents near each other in one area, not across a wall or past PACK_RANGE', () => {
+    assert.equal(PACK_RANGE, 3)
+    assert.deepEqual(
+      gameOf(PACK).actors.map((a) => a.pack),
+      [0, 0, 2, 0],
+    )
+    // (3,1) is 2 tiles from (5,1) but on the other side of a wall; (5,1) and (9,1) are 4 apart.
+    const g = gameOf(['#####E#####', '#.>n#n.s.n#', '#...#.....#', '###########'])
+    assert.deepEqual(
+      g.actors.map((a) => [a.kind, a.pack]),
+      [
+        ['subagent', 0],
+        ['subagent', 1],
+        ['slop', -1],
+        ['subagent', 3],
+      ],
+    )
+  })
+
+  it('a pack notices together: one sees the player, all three come', () => {
+    const g = gameOf(PACK)
+    notice(g, g.actors[3])
+    assert.deepEqual(
+      g.actors.map((a) => a.alerted),
+      [true, true, false, true],
+    )
+    assert.deepEqual(
+      g.actors.map((a) => a.state),
+      ['walk', 'walk', 'stand', 'walk'],
+    )
+  })
+
+  it('a hit on one alerts its whole pack', () => {
+    const g = gameOf(PACK)
+    damageProblem(g, g.actors[1], 1)
+    assert.deepEqual(
+      g.actors.map((a) => a.alerted),
+      [true, true, false, true],
+    )
+  })
+
+  it('only the last of a pack to be resolved drops tokens', () => {
+    const g = gameOf(PACK)
+    const drops = () => g.entities.filter((e) => e.kind === 'pickup' && e.item === 'tokens_drop')
+    for (const i of [3, 0]) {
+      assert.equal(damageProblem(g, g.actors[i], 100), true)
+      assert.equal(drops().length, 0, `actor ${i} still has a pack mate`)
+    }
+    // The lone one at (9,1) is a pack of one: it drops its own.
+    damageProblem(g, g.actors[2], 100)
+    assert.equal(drops().length, 1)
+    damageProblem(g, g.actors[1], 100)
+    assert.equal(drops().length, 2)
+    assert.deepEqual([drops()[1].x, drops()[1].y], [3.5, 1.5], 'at the last one')
+    assert.equal(g.score, 400)
+    assert.equal(g.resolved, 4)
+  })
+
+  it('has a light ranged attack: up to 15 close, 7 at mid range, 3 far off', () => {
+    const hurts = (gap: number) => {
+      const out: number[] = []
+      for (let seed = 1; seed <= 300; seed++) {
+        const g = gameOf(hall('n'), { seed })
+        unlimited(g)
+        at(g, 10.5 - gap, 2.5, 0)
+        const a = problem(g)
+        a.alerted = true
+        enter(a, 'attack')
+        run(g, 30)
+        assert.equal(eventsOf(g, 'attack').length, 1, 'one check 30 tics in')
+        for (const h of eventsOf(g, 'hurt')) out.push(h.amount)
+      }
+      return out
+    }
+    const near = hurts(1)
+    const mid = hurts(3)
+    const far = hurts(8)
+    assert.ok(Math.max(...near) <= 15 && Math.max(...near) > 7)
+    assert.ok(Math.max(...mid) <= 7 && Math.max(...mid) > 3)
+    assert.ok(Math.max(...far) <= 3)
   })
 })

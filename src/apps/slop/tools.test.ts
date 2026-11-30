@@ -5,7 +5,7 @@ import { DEG } from './common.ts'
 import { stepTic } from './rules.ts'
 import type { Game, TicInput } from './rules.ts'
 import { at, eventsOf, gameOf, input, run } from './testkit.ts'
-import { AIM_HALF_ANGLE, aimTarget, COST_CENTS, LINTER_RANGE, TOOL_STEP_TICS } from './tools.ts'
+import { AIM_HALF_ANGLE, aimTarget, aimTargets, COST_CENTS, LINTER_RANGE, TOOL_STEP_TICS } from './tools.ts'
 
 const EMPTY = ['#####E#####', '#.........#', '#.>.......#', '#.........#', '###########']
 const TARGET = ['############E#', '#............#', '#.>.......s..#', '#............#', '##############']
@@ -208,6 +208,80 @@ describe('tool effects', () => {
     notice(g, g.actors[0])
     g.actors[0].state = 'resolving'
     assert.equal(aimTarget(g)?.actor, g.actors[1])
+  })
+})
+
+describe('the eval suite covers the whole cone', () => {
+  // Two sub-agents and a hallucination in a line 1, 2 and 3 tiles ahead, and a slop off to the side.
+  const LINE = ['############E#', '#.......s....#', '#.>.nnh......#', '#............#', '##############']
+  const ahead = (g: Game) => {
+    at(g, 3.4, 2.5, 0)
+    for (const a of g.actors) a.reaction = 1e9
+  }
+
+  it('aimTargets lists every problem in the cone, nearest first, and aimTarget is the first', () => {
+    const g = gameOf(LINE)
+    ahead(g)
+    const kinds = aimTargets(g).map((t) => g.actors.indexOf(t.actor))
+    assert.deepEqual(kinds, [1, 2, 3], 'the slop at (8,1) is outside the cone')
+    assert.equal(aimTarget(g)?.actor, g.actors[1])
+  })
+
+  it('hits every problem in the cone, each at full effect; a unit test hits only the nearest', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const g = gameOf(LINE, { seed })
+      ahead(g)
+      for (const a of g.actors) a.hp = 1000
+      install(g, 3)
+      fireTimes(g, 13)
+      const hits = eventsOf(g, 'toolHit')
+      assert.deepEqual(
+        hits.map((h) => h.actor),
+        [1, 2, 3],
+        `seed ${seed}`,
+      )
+      for (const h of hits) {
+        // Each rolls its own amount and takes it doubled: none had noticed the player before the volley.
+        assert.equal(h.amount % 2, 0, `seed ${seed} actor ${h.actor} doubled`)
+        assert.ok(h.amount <= 2 * 63)
+        assert.equal(g.actors[h.actor].hp, 1000 - h.amount)
+      }
+      assert.equal(g.player.tokens, 7, 'one token for the lot')
+
+      const u = gameOf(LINE, { seed })
+      ahead(u)
+      fireTimes(u, 13)
+      assert.deepEqual(
+        eventsOf(u, 'toolHit').map((h) => h.actor),
+        [1],
+      )
+    }
+  })
+
+  it('resolves a whole pack in one run, which drops its tokens once', () => {
+    let swept = 0
+    for (let seed = 1; seed <= 20; seed++) {
+      const g = gameOf(['############E#', '#............#', '#.>.nnn......#', '#............#', '##############'], {
+        seed,
+      })
+      ahead(g)
+      for (const a of g.actors) a.hp = 1
+      install(g, 3)
+      fireTimes(g, 13)
+      if (eventsOf(g, 'resolved').length < 3) continue
+      swept++
+      assert.equal(g.entities.filter((e) => e.kind === 'pickup' && e.item === 'tokens_drop').length, 1)
+      assert.equal(g.score, 300)
+    }
+    assert.ok(swept > 10, `${swept} of 20 runs resolved all three`)
+  })
+
+  it('a run with nothing in the cone is one miss', () => {
+    const g = gameOf(EMPTY)
+    install(g, 3)
+    fireTimes(g, 13)
+    assert.equal(eventsOf(g, 'toolMissed').length, 1)
+    assert.equal(eventsOf(g, 'toolHit').length, 0)
   })
 })
 
