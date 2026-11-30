@@ -694,7 +694,7 @@ function operateDoor(game: Game, index: number): void {
   }
   if (d.state === 'closed' || d.state === 'closing') {
     d.state = 'opening'
-    if (d.lock) say(game, MSG.approved)
+    if (d.lock) say(game, d.lock === 'approval' ? MSG.approvalDoorOpen : MSG.apiKeyDoorOpen)
     game.events.push({ type: 'door', door: index, opening: true })
   } else if (!tileOccupied(game, d.x, d.y)) {
     d.state = 'closing'

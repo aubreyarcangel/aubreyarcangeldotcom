@@ -15,8 +15,10 @@ export const MESSAGE_TICS = 140
 export const MSG = {
   needsApproval: 'NEEDS APPROVAL',
   needsApiKey: 'NEEDS AN API KEY',
-  /** A locked door opening with its key (either kind). */
-  approved: 'APPROVED',
+  /** The approval door opening with its key. */
+  approvalDoorOpen: 'LOOKS GOOD TO ME',
+  /** The API-key door opening with its key. */
+  apiKeyDoorOpen: 'APPROVED',
   gotApproval: 'APPROVAL OBTAINED',
   gotApiKey: 'API KEY OBTAINED',
   compacted: 'COMPACTED. CONTEXT RESTORED',

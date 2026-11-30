@@ -225,20 +225,20 @@ describe('doors', () => {
     g.player.keys.approval = true
     stepTic(g, input({ use: true }))
     assert.equal(locked.state, 'opening')
-    assert.equal(g.message, 'APPROVED')
+    assert.equal(g.message, 'LOOKS GOOD TO ME')
   })
 
-  it('says APPROVED when a door opens with its key, either kind, and nothing for a plain door', () => {
-    for (const [c, key] of [
-      ['Y', 'approval'],
-      ['I', 'api'],
+  it('says LOOKS GOOD TO ME or APPROVED when a door opens with its key, and nothing for a plain door', () => {
+    for (const [c, key, said] of [
+      ['Y', 'approval', 'LOOKS GOOD TO ME'],
+      ['I', 'api', 'APPROVED'],
     ] as const) {
       const g = newGame(mapOf(['#######E#', `#.>.${c}...#`, '#########']))
       at(g, 3.5, 1.5, 0)
       g.player.keys[key] = true
       stepTic(g, input({ use: true }))
       assert.equal(g.doors[0].state, 'opening')
-      assert.equal(g.message, 'APPROVED', c)
+      assert.equal(g.message, said, c)
     }
     const g = newGame(mapOf(ROOM))
     at(g, 5.5, 2.5, 0)
