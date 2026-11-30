@@ -1,5 +1,5 @@
 /**
- * Floor 1 knowledge shared by the bots in balance.ts and browser.ts: angles,
+ * Floor knowledge shared by the bots in balance.ts and browser.ts: angles,
  * breadth-first paths over tiles, the route's goals and named rooms, and the
  * route bot's decisions (which tool, which problem, where to walk). The two
  * scripts differ only in how they turn a decision into input.
@@ -7,7 +7,9 @@
 import { isLive, lineClear, playerSees } from '../../src/apps/slop/actors.ts'
 import { TAU } from '../../src/apps/slop/common.ts'
 import { DIRS } from '../../src/apps/slop/rules.ts'
-import type { Actor, Entity, Game, KeyId, Player } from '../../src/apps/slop/rules.ts'
+import type { Actor, Entity, Game, KeyId, Level, Player } from '../../src/apps/slop/rules.ts'
+import { LEVEL1 } from '../../src/apps/slop/level1.ts'
+import { LEVEL2 } from '../../src/apps/slop/level2.ts'
 
 
 /** Angle wrapped to -PI..PI. */
@@ -160,8 +162,10 @@ export function navigate(g: Game, nav: Nav, opts: { refresh: number; detours: bo
   return { key, path: nav.path, atExit }
 }
 
+type Room = [string, number, number, number, number]
+
 /** Named rooms of floor 1 (inclusive tile rectangles, first match wins). */
-const ROOMS: [string, number, number, number, number][] = [
+const ROOMS1: Room[] = [
   ['on-call desk', 3, 51, 10, 58],
   ['kitchenette', 13, 51, 19, 57],
   ['cold aisle', 3, 47, 35, 49],
@@ -178,9 +182,43 @@ const ROOMS: [string, number, number, number, number][] = [
   ['deploy room', 40, 5, 57, 14],
 ]
 
-export function roomOf(x: number, y: number): string {
+/** Named rooms of floor 2. */
+const ROOMS2: Room[] = [
+  ['intake', 3, 50, 12, 59],
+  ['floppy closet', 17, 50, 22, 54],
+  ['assembly lines', 3, 31, 29, 48],
+  ['parts store', 3, 15, 21, 29],
+  ['corridor', 23, 14, 29, 29],
+  ['staging', 3, 3, 29, 12],
+  ['SKILL.md closet', 53, 27, 60, 32],
+  ['build hall', 31, 31, 49, 48],
+  ['storeroom', 51, 38, 60, 46],
+  ['APPROVE? door', 40, 30, 40, 30],
+  ['QA lab', 31, 15, 51, 29],
+  ['API-key office', 53, 17, 60, 25],
+  ['release room', 31, 3, 60, 13],
+]
+
+/** By level name, so a variant of a floor (balance.ts VARIANT) keeps its rooms. */
+const ROOMS = new Map<string, Room[]>([
+  [LEVEL1.name, ROOMS1],
+  [LEVEL2.name, ROOMS2],
+])
+
+/** The named room of `level` at (x, y), or `?(x,y)`. */
+export function roomOf(level: Level, x: number, y: number): string {
   const tx = Math.floor(x)
   const ty = Math.floor(y)
-  for (const [name, x0, y0, x1, y1] of ROOMS) if (tx >= x0 && tx <= x1 && ty >= y0 && ty <= y1) return name
+  for (const [name, x0, y0, x1, y1] of ROOMS.get(level.name) ?? []) if (tx >= x0 && tx <= x1 && ty >= y0 && ty <= y1) return name
   return `?(${tx},${ty})`
+}
+
+/** The room with the DEPLOY switch: the tile below or beside it. */
+export function exitRoom(level: Level): string {
+  const { x, y } = level.exit
+  for (const [dx, dy] of DIRS) {
+    const name = roomOf(level, x + dx + 0.5, y + dy + 0.5)
+    if (!name.startsWith('?')) return name
+  }
+  return '?'
 }

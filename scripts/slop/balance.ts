@@ -1,5 +1,5 @@
 /**
- * Headless difficulty bot for Slop 3D floor 1. A bot estimate, not a player.
+ * Headless difficulty bot for one Slop 3D floor. A bot estimate, not a player.
  *
  * Plays through the real rules (real loadout, damage and pickups, no cheats):
  * path-finds the route (approval key, APPROVE? door, API key, API-key door,
@@ -8,7 +8,9 @@
  * Each skill level adds human-ish limits: reaction delay, aim jitter and a
  * turn-rate cap.
  *
- * Usage: node scripts/slop/balance.ts [seeds=50] [--verbose]
+ * Usage: node scripts/slop/balance.ts [seeds=50] [--floor=1] [--verbose]
+ *   --floor=N  play floor N, starting with the game's opening loadout (a
+ *              player arriving from the floor before usually has more)
  *   VARIANT="x,y,ch;x,y,ch"  swap level tiles (try pickup or layout changes)
  *   SKILLS_JSON='[{"name":"..","reaction":21,"jitterDeg":6,"turnDeg":6,"assistDeg":0}]'  replace the skill list
  */
@@ -16,30 +18,36 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isLive } from '../../src/apps/slop/actors.ts'
 import { DEG, TIC_RATE } from '../../src/apps/slop/common.ts'
-import { LEVEL1, LEVEL1_ROWS } from '../../src/apps/slop/level1.ts'
+import { FLOORS } from '../../src/apps/slop/floors.ts'
+import { LEVEL1_ROWS } from '../../src/apps/slop/level1.ts'
+import { LEVEL2_ROWS } from '../../src/apps/slop/level2.ts'
 import { idleInput, newGame, parseLevel, playSeconds, stepTic, RUN_TURN_DEG } from '../../src/apps/slop/rules.ts'
 import type { Actor, Tally, TicInput } from '../../src/apps/slop/rules.ts'
 import { toolSlot } from '../../src/apps/slop/tools.ts'
-import { bestToolSlot, navigate, nearestProblem, newNav, roomOf, wrap } from './floor.ts'
+import { bestToolSlot, exitRoom, navigate, nearestProblem, newNav, roomOf, wrap } from './floor.ts'
 import { cliArgs, outDir, positiveInt, rel, usageError } from './lib.ts'
 
-let level = LEVEL1
+const args = cliArgs(['verbose', 'floor'], 1)
+let runs = 50
+let floor = 1
+try {
+  runs = positiveInt(args.positional[0] ?? '50', 'The seed count')
+  floor = positiveInt(args.flags.get('floor') ?? '1', '--floor')
+  if (floor > FLOORS.length) throw new Error(`--floor must be at most ${FLOORS.length}`)
+} catch (e) {
+  usageError(e)
+}
+const ROWS = [LEVEL1_ROWS, LEVEL2_ROWS]
+let level = FLOORS[floor - 1].level
 if (process.env.VARIANT) {
-  const rows = LEVEL1_ROWS.map((r) => r.split(''))
+  const rows = ROWS[floor - 1].map((r) => r.split(''))
   for (const part of process.env.VARIANT.split(';')) {
     const [x, y, c] = part.split(',')
     rows[Number(y)][Number(x)] = c
   }
-  level = parseLevel('variant', rows.map((r) => r.join('')))
+  level = parseLevel(level.name, rows.map((r) => r.join('')), level.parSeconds)
 }
-
-const args = cliArgs(['verbose'], 1)
-let runs = 50
-try {
-  runs = positiveInt(args.positional[0] ?? '50', 'The seed count')
-} catch (e) {
-  usageError(e)
-}
+const lastRoom = exitRoom(level)
 const verbose = args.flags.has('verbose')
 
 interface Skill {
@@ -156,7 +164,7 @@ function play(seed: number, sk: Skill): Stats {
     for (const e of g.events) {
       if (e.type === 'hurt') {
         hurt += e.amount
-        const room = roomOf(g.player.x, g.player.y)
+        const room = roomOf(lv, g.player.x, g.player.y)
         lossBy[room] = (lossBy[room] ?? 0) + e.amount
         if (!target) {
           hurtDelay = sk.reaction
@@ -181,7 +189,7 @@ function play(seed: number, sk: Skill): Stats {
   return {
     done: g.phase === 'complete', exceeded: g.phase === 'exceeded', stuck: g.phase === 'playing',
     seconds: playSeconds(g), context: g.player.context, tokens: g.player.tokens,
-    minContext, hurt, spent, ranDry, misses, uses, room: roomOf(g.player.x, g.player.y), tally: g.tally, lossBy,
+    minContext, hurt, spent, ranDry, misses, uses, room: roomOf(lv, g.player.x, g.player.y), tally: g.tally, lossBy,
   }
 }
 
@@ -196,7 +204,7 @@ const say = (s: string) => {
   lines.push(s)
 }
 const table: string[][] = [['skill', 'completed', 'exceeded', 'stuck', 'median s', 'exit context', 'lowest context', 'miss rate']]
-say(`Slop 3D balance bot, ${runs} seeds per skill${process.env.VARIANT ? `, VARIANT ${process.env.VARIANT}` : ''}`)
+say(`Slop 3D balance bot, floor ${floor} (${level.name}), ${runs} seeds per skill${process.env.VARIANT ? `, VARIANT ${process.env.VARIANT}` : ''}`)
 for (const sk of skills) {
   const all: Stats[] = []
   for (let i = 0; i < runs; i++) all.push(play(1 + i * 7919, sk))
@@ -218,7 +226,7 @@ for (const sk of skills) {
   const rooms = new Map<string, number>()
   for (const s of all) for (const [k, v] of Object.entries(s.lossBy)) rooms.set(k, (rooms.get(k) ?? 0) + v)
   say(`  mean context lost per run by area: ${[...rooms].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${(v / runs).toFixed(1)}`).join(', ')}`)
-  say(`  runs that reached the deploy room ${all.filter((s) => s.done || s.room === 'deploy room').length}, of those ending there exceeded: ${all.filter((s) => s.exceeded && s.room === 'deploy room').length}`)
+  say(`  runs that reached the ${lastRoom} ${all.filter((s) => s.done || s.room === lastRoom).length}, of those ending there exceeded: ${all.filter((s) => s.exceeded && s.room === lastRoom).length}`)
   say(`  where unfinished runs ended: ${JSON.stringify(ended)}`)
   if (verbose) for (const s of all) say(JSON.stringify({ ...s, tally: undefined }))
   table.push([
@@ -230,6 +238,6 @@ for (const sk of skills) {
 const widths = table[0].map((_, c) => Math.max(...table.map((r) => r[c].length)))
 say('\nSummary (median over finished runs for time and exit context, all runs for lowest context)')
 for (const r of table) say(`  ${r.map((v, c) => v.padEnd(widths[c])).join('  ')}`)
-const file = join(outDir('balance'), 'summary.txt')
+const file = join(outDir('balance'), floor === 1 ? 'summary.txt' : `summary-floor${floor}.txt`)
 writeFileSync(file, `${lines.join('\n')}\n`)
 console.log(`\nWrote ${rel(file)}`)

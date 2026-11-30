@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { surface, fillRect, pack, SCREEN_W, SCREEN_H } from '../../src/apps/slop/art.ts'
 import type { Surface } from '../../src/apps/slop/art.ts'
 import { LEVEL1 } from '../../src/apps/slop/level1.ts'
+import { LEVEL2 } from '../../src/apps/slop/level2.ts'
 import { createPainter, blankHud } from '../../src/apps/slop/render.ts'
 import type { Hud, ViewExtras, WorldSprite } from '../../src/apps/slop/render.ts'
 import { idleInput, newGame, stepTic, PUSH_TICS } from '../../src/apps/slop/rules.ts'
@@ -30,6 +31,7 @@ const P = sp.problems
 const painter = createPainter()
 const frame = surface(SCREEN_W, SCREEN_H)
 const game = newGame(LEVEL1)
+const game2 = newGame(LEVEL2)
 const written: string[] = []
 const save = (s: Surface, name: string, k = K) => written.push(writePng(s, join(OUT, `${name}.png`), k))
 
@@ -54,12 +56,15 @@ interface View {
   over?: (frame: Surface) => void
   /** Door opening, 0 (closed) .. 64 (open), for every door. */
   doors?: number
+  /** Floor 2 instead of floor 1. */
+  floor2?: boolean
 }
 function view(v: View) {
-  ;[game.player.x, game.player.y, game.player.angle] = v.at
-  for (const d of game.doors) d.steps = v.doors ?? 0
+  const g = v.floor2 ? game2 : game
+  ;[g.player.x, g.player.y, g.player.angle] = v.at
+  for (const d of g.doors) d.steps = v.doors ?? 0
   const ex: ViewExtras = { sprites: v.sprites ?? [], toolView: sp.tools.unittest.idle, hurtFlash: 0, pickupFlash: 0, hud: hud(v.hud), ...v.extras }
-  painter.paint(frame, game, ex, { kind: 'none' })
+  painter.paint(frame, g, ex, { kind: 'none' })
   v.over?.(frame)
   save(frame, v.name)
 }
@@ -134,6 +139,13 @@ view({
 // Esc or focus loss: the live game draws the paused panel over the last frame.
 view({ name: 'view-g-paused', at: [3.5, Y, 0], over: drawPaused })
 view({ name: 'view-i-overlong-message', at: [3.5, Y, 0], hud: { message: 'A MESSAGE FAR LONGER THAN THE LIMIT', powerups: { skill: 0.3, sandbox: 0 } } })
+
+// ---- floor 2: its walls (pipeline panels, QA lab tiles, conveyors) and the release room.
+const DEG = Math.PI / 180
+view({ name: 'view-f2-build-hall', floor2: true, at: [33.5, 46.5, 150 * DEG], hud: { floor: 2 } })
+view({ name: 'view-f2-qa-lab', floor2: true, at: [33.5, 28.5, -45 * DEG], hud: { floor: 2 } })
+view({ name: 'view-f2-assembly', floor2: true, at: [4.5, 47.5, -60 * DEG], hud: { floor: 2 } })
+view({ name: 'view-f2-release-room', floor2: true, at: [44.5, 11.5, -60 * DEG], hud: { floor: 2 } })
 
 // ---- the kitchenette's secret wall (20,53), pushed east from (19,53) by the real rules, caught mid-slide.
 {

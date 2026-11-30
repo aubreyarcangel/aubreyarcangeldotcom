@@ -184,7 +184,7 @@ describe('level 2 layout', () => {
       [10, 6, 1, 1, 1, 5, 1, 1, 1],
     )
     assert.equal(lv.secrets.length, 2)
-    assert.equal(lv.parSeconds, 210)
+    assert.equal(lv.parSeconds, 135)
   })
 
   it('everything is reachable with the keys; the floppy disk and SKILL.md only by pushing walls', () => {
