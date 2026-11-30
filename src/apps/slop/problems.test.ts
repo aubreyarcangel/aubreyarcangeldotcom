@@ -127,6 +127,23 @@ describe('hearing', () => {
     run(g, 100)
     assert.equal(problem(g).state, 'stand')
   })
+
+  it('does not hear a linter hit either', () => {
+    // A slop right in front of the player at (3,2); the listener at (10,2) faces east, away.
+    const g = gameOf(['##########E###', '#.....#......#', '#.>s..D...s..#', '#.....#......#', '##############'])
+    const [near, far] = g.actors
+    near.hp = 1e9
+    far.dir = 0
+    far.facing = 0
+    openDoor(g, 0)
+    stepTic(g, input({ selectTool: 1 }))
+    stepTic(g, input({ fire: true }))
+    run(g, 30)
+    assert.equal(eventsOf(g, 'toolHit').length, 1)
+    run(g, 100)
+    assert.equal(far.state, 'stand')
+    assert.equal(far.alerted, false)
+  })
 })
 
 describe('chasing', () => {

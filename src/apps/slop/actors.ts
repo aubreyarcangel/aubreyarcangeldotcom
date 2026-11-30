@@ -334,7 +334,6 @@ export function notice(game: Game, a: Actor): void {
 /** Apply a tool's effect. Unalerted problems take double. Returns true if resolved. */
 export function damageProblem(game: Game, a: Actor, amount: number): boolean {
   if (!isLive(a)) return false
-  game.noise = true
   if (!a.alerted) amount *= 2
   a.hp -= amount
   const actor = indexOf(game, a)
