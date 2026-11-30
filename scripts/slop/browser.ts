@@ -137,11 +137,17 @@ async function waitFor<T>(c: Page, expr: string, ms = 10000): Promise<T | null> 
   return null
 }
 
-/** Load the site and wait for its desktop icons. */
+/**
+ * Load the site and wait until its desktop takes input. A first visit (an empty
+ * profile, as here) plays the boot screen: a full-screen overlay that sits on
+ * top of the already-rendered icons for about 2 s, ignores input for its first
+ * 300 ms and swallows the first input after that (src/power/). So the icons
+ * existing is not ready; the boot screen being gone is.
+ */
 async function load(c: Page): Promise<void> {
   await c.send('Page.navigate', { url })
   if (!(await waitFor(c, `!!document.querySelector('.icon-btn')`, 15000))) throw new Error(`no desktop icons at ${url}`)
-  await sleep(500)
+  if (!(await waitFor(c, `!document.querySelector('.power-screen')`, 15000))) throw new Error(`the boot screen did not finish at ${url}`)
 }
 
 async function pageShot(c: Page, size: Size): Promise<void> {
@@ -177,15 +183,10 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   // ---- open the game from the desktop and start the floor
   await load(c)
   await screen('00-desktop')
-  // The game's code loads on first open, so wait for its canvas. Headless Chrome
-  // can sit on input sent in the first seconds after a load, so a lost open is
-  // retried soon; the window is a singleton, so a late one does no harm.
+  // The game's code loads on first open, so wait for its canvas.
   const canvasRect = `(() => { const e = document.querySelector('.slop canvas'); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height } : null })()`
-  let canvas: Box | null = null
-  for (let i = 0; i < 6 && !canvas; i++) {
-    if (!(await c.evaluate(`!!document.querySelector('.slop')`))) await openApp(c, 'Slop 3D', phone)
-    canvas = await waitFor<Box>(c, canvasRect, 2500)
-  }
+  await openApp(c, 'Slop 3D', phone)
+  const canvas = await waitFor<Box>(c, canvasRect, 15000)
   if (!canvas) throw new Error('the game window did not open')
   await sleep(300)
   await screen('01-title')
