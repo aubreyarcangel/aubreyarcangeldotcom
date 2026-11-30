@@ -171,10 +171,12 @@ export function giveTokens(game: Game, n: number): number {
 /**
  * A tool pickup: install it, add its tokens, and switch to it if it is the
  * best so far. Mid-use, the use in flight finishes as the tool that started
- * it and the switch comes when it ends.
+ * it and the switch comes when it ends. Returns false, changing nothing, when
+ * the tool is already installed and tokens are full: the pickup is no use.
  */
-export function giveTool(game: Game, tool: ToolId): void {
+export function giveTool(game: Game, tool: ToolId): boolean {
   const p = game.player
+  if (p.tools[tool] && p.tokens >= MAX_TOKENS) return false
   const best = Math.max(...TOOL_SLOTS.filter((t) => p.tools[t]).map(toolSlot))
   p.tools[tool] = true
   giveTokens(game, TOOL_PICKUP_TOKENS)
@@ -182,4 +184,5 @@ export function giveTool(game: Game, tool: ToolId): void {
     p.chosenTool = tool
     if (p.toolFrame < 0) setTool(game, tool)
   }
+  return true
 }

@@ -241,6 +241,21 @@ describe('tool pickups', () => {
     assert.equal(g.player.tokens, 14, 'no token spent by the linter use')
   })
 
+  it('a tool already installed, found with tokens full, stays on the floor', () => {
+    const g = gameOf(withItem('e'))
+    g.player.tools.evals = true
+    g.player.tokens = 99
+    run(g, 12, { forward: 1 })
+    assert.equal(g.entities[0].active, true)
+    assert.deepEqual(eventsOf(g, 'pickup'), [])
+    assert.equal(g.message, '')
+    // With room for tokens it is taken for them.
+    g.player.tokens = 90
+    run(g, 1)
+    assert.equal(g.entities[0].active, false)
+    assert.equal(g.player.tokens, 96)
+  })
+
   it('the formal verifier installs; a lesser tool found later does not replace it', () => {
     const g = gameOf(['#####E#####', '#.........#', '#.>r.e....#', '#.........#', '###########'])
     run(g, 12, { forward: 1 })

@@ -891,11 +891,11 @@ function take(game: Game, item: PickupKind): boolean {
       say(game, MSG.floppy(FLOPPY_POINTS))
       return true
     case 'tool_evals':
-      giveTool(game, 'evals')
+      if (!giveTool(game, 'evals')) return false
       say(game, MSG.evals)
       return true
     case 'tool_verifier':
-      giveTool(game, 'verifier')
+      if (!giveTool(game, 'verifier')) return false
       say(game, MSG.verifier)
       return true
   }
