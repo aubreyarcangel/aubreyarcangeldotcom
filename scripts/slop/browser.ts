@@ -5,10 +5,11 @@
  * React's fiber on `.slop`, so a route bot can play the floor and know when to
  * take each screenshot.
  *
- * Serve a build first:  npm run build && npx vite preview --port 4174 --strictPort
+ * Serve a build first:  npm run build && npx vite preview --port 4173 --strictPort
+ * (the port is PREVIEW_PORT in lib.ts)
  *
  * Usage: node scripts/slop/browser.ts [flags]
- *   --url=http://localhost:4174/   the served site
+ *   --url=http://localhost:4173/   the served site
  *   --size=desktop|phone           one size (default: both)
  *   --check=pause,tools            only these checks (default: all; see CHECKS)
  *   --page [--open="Slop 3D"] [--wait=1500]
@@ -24,9 +25,9 @@ import { newGame } from '../../src/apps/slop/rules.ts'
 import type { Actor, Door, Entity, Player } from '../../src/apps/slop/rules.ts'
 import { aimTarget, toolSlot } from '../../src/apps/slop/tools.ts'
 import { launchChrome, sleep } from './cdp.ts'
-import type { Box, Page } from './cdp.ts'
+import type { Box, Chrome, Page } from './cdp.ts'
 import { bearing, bfs, DEG, detourPath, roomOf, routeGoal } from './floor.ts'
-import { flag, outDir, rel } from './lib.ts'
+import { cliArgs, outDir, PREVIEW_URL, rel, SERVE_HINT, usageError } from './lib.ts'
 
 const CHECKS: Record<string, string> = {
   problem: 'a live problem on screen a few tiles ahead',
@@ -46,13 +47,14 @@ const ROUTE_CHECKS = ['problem', 'tool-use', 'resolved', 'hurt', 'pickup', 'tall
 const SIZES = { desktop: { w: 1280, h: 800, phone: false }, phone: { w: 375, h: 700, phone: true } }
 type Size = keyof typeof SIZES
 
-const url = flag('url') ?? 'http://localhost:4174/'
-const pageMode = flag('page') !== undefined
-const sizeFlag = flag('size')
-if (sizeFlag && !(sizeFlag in SIZES)) throw new Error(`--size must be ${Object.keys(SIZES).join(' or ')}`)
+const { flags } = cliArgs(['url', 'size', 'check', 'page', 'open', 'wait'])
+const url = flags.get('url') ?? PREVIEW_URL
+const pageMode = flags.has('page')
+const sizeFlag = flags.get('size')
+if (sizeFlag !== undefined && !Object.hasOwn(SIZES, sizeFlag)) usageError(`--size must be ${Object.keys(SIZES).join(' or ')}, not "${sizeFlag}"`)
 const sizes: Size[] = sizeFlag ? [sizeFlag as Size] : pageMode ? ['desktop'] : ['desktop', 'phone']
-const wanted = new Set(flag('check')?.split(',') ?? Object.keys(CHECKS))
-for (const k of wanted) if (!CHECKS[k]) throw new Error(`unknown --check ${k}; one of: ${Object.keys(CHECKS).join(', ')}`)
+const wanted = new Set(flags.get('check')?.split(',') ?? Object.keys(CHECKS))
+for (const k of wanted) if (!Object.hasOwn(CHECKS, k)) usageError(`unknown --check "${k}"; one of: ${Object.keys(CHECKS).join(', ')}`)
 const OUT = outDir('browser')
 
 interface Row { size: Size; check: string; ok: boolean; detail: string }
@@ -62,7 +64,7 @@ const consoleBySize: Record<string, { level: string; text: string }[]> = {}
 try {
   await fetch(url)
 } catch {
-  console.error(`Nothing is served at ${url}. Start a build first:\n  npm run build && npx vite preview --port 4174 --strictPort`)
+  console.error(`Nothing is served at ${url}. Start a build first:\n  ${SERVE_HINT}`)
   process.exit(1)
 }
 
@@ -70,9 +72,10 @@ for (const size of sizes) {
   for (const f of readdirSync(OUT)) if (f.startsWith(`${size}-`)) rmSync(join(OUT, f), { force: true })
   const { w, h } = SIZES[size]
   console.log(`\n== ${size} (${w}x${h})`)
-  const chrome = await launchChrome(w, h)
+  let chrome: Chrome | null = null
   let c: Page | null = null
   try {
+    chrome = await launchChrome(w, h)
     c = await chrome.page()
     await c.emulate(w, h, SIZES[size].phone)
     if (pageMode) await pageShot(c, size)
@@ -82,10 +85,22 @@ for (const size of sizes) {
     console.error(e)
   } finally {
     if (c) consoleBySize[size] = c.consoleLog
-    await chrome.close()
+    await chrome?.close()
   }
-  const errors = (consoleBySize[size] ?? []).filter((m) => m.level === 'error')
-  rows.push({ size, check: 'console', ok: errors.length === 0, detail: `${errors.length} errors, ${(consoleBySize[size] ?? []).length - errors.length} warnings` })
+  const log = consoleBySize[size]
+  const errors = (log ?? []).filter((m) => m.level === 'error')
+  rows.push(log
+    ? { size, check: 'console', ok: errors.length === 0, detail: `${errors.length} errors, ${log.length - errors.length} warnings` }
+    : { size, check: 'console', ok: false, detail: 'no page to read' })
+}
+
+// Every wanted check reports at every size; a check that never got to run fails.
+if (!pageMode) {
+  for (const size of sizes) {
+    for (const check of wanted) {
+      if (!rows.some((r) => r.size === size && r.check === check)) rows.push({ size, check, ok: false, detail: 'no result: the run ended before this check' })
+    }
+  }
 }
 
 // ---- report
@@ -130,10 +145,10 @@ async function load(c: Page): Promise<void> {
 
 async function pageShot(c: Page, size: Size): Promise<void> {
   await load(c)
-  const app = flag('open')
+  const app = flags.get('open')
   if (app) {
     await openApp(c, app, SIZES[size].phone)
-    await sleep(Number(flag('wait') ?? 1500))
+    await sleep(Number(flags.get('wait') ?? 1500))
   }
   const file = await c.screenshot(join(OUT, `${size}-page.png`))
   rows.push({ size, check: 'page', ok: true, detail: `${app ? `opened "${app}", ` : ''}${rel(file)}` })
@@ -161,13 +176,14 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   // ---- open the game from the desktop and start the floor
   await load(c)
   await screen('00-desktop')
-  // The game's code loads on first open, so wait for its canvas; open once more if the first try is lost.
+  // The game's code loads on first open, so wait for its canvas. Headless Chrome
+  // can sit on input sent in the first seconds after a load, so a lost open is
+  // retried soon; the window is a singleton, so a late one does no harm.
   const canvasRect = `(() => { const e = document.querySelector('.slop canvas'); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height } : null })()`
-  await openApp(c, 'Slop 3D', phone)
-  let canvas = await waitFor<Box>(c, canvasRect)
-  if (!canvas) {
-    await openApp(c, 'Slop 3D', phone)
-    canvas = await waitFor<Box>(c, canvasRect)
+  let canvas: Box | null = null
+  for (let i = 0; i < 6 && !canvas; i++) {
+    if (!(await c.evaluate(`!!document.querySelector('.slop')`))) await openApp(c, 'Slop 3D', phone)
+    canvas = await waitFor<Box>(c, canvasRect, 2500)
   }
   if (!canvas) throw new Error('the game window did not open')
   await sleep(300)
@@ -381,7 +397,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     } else await c.press('KeyH')
     await sleep(400)
     const opened: boolean = await c.evaluate(`!!document.querySelector('.slop-help') && window.__slopRef.current.helpOpen`)
-    const held = await ticsIn500()
+    const heldTics = await ticsIn500()
     await screen('2-help')
     if (phone) {
       const b = await c.rect(`[...document.querySelectorAll('.slop-help button')].find((b) => b.textContent.trim() === 'Close')`)
@@ -391,8 +407,8 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     const closed: boolean = await c.evaluate(`!document.querySelector('.slop-help') && !window.__slopRef.current.helpOpen`)
     const open = await windowOpen()
     const after = await ticsIn500()
-    pass('help', opened && held === 0 && closed && open && after > 0,
-      `${phone ? '? button' : 'H'}: help ${opened ? 'opened' : 'did not open'}, tics per 0.5 s while open ${held}; ${phone ? 'Close' : 'Esc'}: help ${closed ? 'closed' : 'still open'}, window ${open ? 'open' : 'gone'}, tics per 0.5 s after ${after}`)
+    pass('help', opened && heldTics === 0 && closed && open && after > 0,
+      `${phone ? '? button' : 'H'}: help ${opened ? 'opened' : 'did not open'}, tics per 0.5 s while open ${heldTics}; ${phone ? 'Close' : 'Esc'}: help ${closed ? 'closed' : 'still open'}, window ${open ? 'open' : 'gone'}, tics per 0.5 s after ${after}`)
   }
 
   // ---- esc-pause: Esc during play shows the paused screen; the window stays open; a key (or tap) resumes
@@ -401,7 +417,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     await c.press('Escape')
     await sleep(400)
     const paused: boolean = await c.evaluate(`window.__slopRef.current.userPaused`)
-    const still = await ticsIn500()
+    const pausedTics = await ticsIn500()
     const open = await windowOpen()
     await screen('3-esc-paused')
     if (phone) await c.tap(canvas.x, canvas.y - canvas.h / 4)
@@ -409,8 +425,8 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     await sleep(400)
     const resumed: boolean = !(await c.evaluate(`window.__slopRef.current.userPaused`))
     const after = await ticsIn500()
-    pass('esc-pause', paused && still === 0 && open && resumed && after > 0,
-      `Esc: paused ${paused}, tics per 0.5 s ${still}, window ${open ? 'open' : 'gone'}; ${phone ? 'tap' : 'W'}: resumed ${resumed}, tics per 0.5 s ${after}`)
+    pass('esc-pause', paused && pausedTics === 0 && open && resumed && after > 0,
+      `Esc: paused ${paused}, tics per 0.5 s ${pausedTics}, window ${open ? 'open' : 'gone'}; ${phone ? 'tap' : 'W'}: resumed ${resumed}, tics per 0.5 s ${after}`)
   }
 
   // ---- secret: walk to (19,53), face east, Use; the wall rests at (22,53); take the Formal Verifier at (21,53)
@@ -610,19 +626,20 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       `phase ${at.phase} in ${roomOf(at.p.x, at.p.y)}; after retry input: phase ${s.phase}, context ${s.p.context}`)
   }
 
-  // ---- pause: tics stop when focus leaves the game window, start again on click
+  // ---- pause: tics stop when focus leaves the game window (the taskbar's Start button takes it), start again on a click in the game
   if (wanted.has('pause')) {
     await c.press('KeyW', 200)
     const focused = await ticsIn500()
-    if (phone) {
-      const bar = await c.rect(`document.querySelector('[class*=taskbar], [class*=TaskBar], nav, footer')`)
-      await c.tap(bar ? bar.x + bar.w / 2 - 30 : 300, bar ? bar.y : 690)
-    } else await c.click(1200, 60)
+    const start = await c.rect(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Start')`)
+    if (!start) throw new Error('no Start button on the taskbar')
+    if (phone) await c.tap(start.x, start.y)
+    else await c.click(start.x, start.y)
     await sleep(500)
     const away = await ticsIn500()
     await screen('8a-paused')
-    if (phone) await c.tap(canvas.x, canvas.y - canvas.h / 4)
-    else await c.click(canvas.x, canvas.y - canvas.h / 4)
+    const game = (await c.rect(`document.querySelector('.slop canvas')`)) ?? canvas
+    if (phone) await c.tap(game.x, game.y - game.h / 4)
+    else await c.click(game.x, game.y - game.h / 4)
     await sleep(400)
     const back = await ticsIn500()
     await releaseAll()
