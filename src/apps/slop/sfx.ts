@@ -201,11 +201,6 @@ export const RECIPES: Record<SfxName, Part[]> = {
   ],
 }
 
-/** Seconds from start to the end of an effect's last layer. */
-export function sfxDuration(name: SfxName): number {
-  return Math.max(...RECIPES[name].map((p) => (p.at ?? 0) + p.dur))
-}
-
 /** Master gain, about -14 dB. */
 export const MASTER_GAIN = 0.2
 /** Effects playing at once; the oldest stops for a new one. */
@@ -270,8 +265,6 @@ export interface Voice {
   name: SfxName
   nodes: AudioNode[]
   sources: AudioScheduledSourceNode[]
-  /** Context time when its last layer ends. */
-  end: number
   /** The source that stops last. */
   last: AudioScheduledSourceNode | null
 }
@@ -290,7 +283,7 @@ export function scheduleSfx(
 ): Voice {
   const bus = c.createGain()
   bus.gain.value = Math.max(0, Math.min(1, opts.gain ?? 1))
-  const v: Voice = { name, nodes: [bus], sources: [], end: t0 + sfxDuration(name), last: null }
+  const v: Voice = { name, nodes: [bus], sources: [], last: null }
   let lastEnd = -1
   if (typeof c.createStereoPanner === 'function' && opts.pan) {
     const pn = c.createStereoPanner()
