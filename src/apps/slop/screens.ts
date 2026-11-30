@@ -14,6 +14,10 @@ export const SUBTITLE = 'TIDY THE DATA CENTER. SHIP.'
 export const START_KEY = 'PRESS ANY KEY TO START'
 export const START_TOUCH = 'TAP TO START'
 export const FOOTER = 'SOUND OFF - PRESS M'
+export const FOOTER_ON = 'SOUND ON - PRESS M'
+/** Phones have a SOUND button instead of an M key. */
+export const FOOTER_TOUCH = 'SOUND OFF'
+export const FOOTER_TOUCH_ON = 'SOUND ON'
 
 /** [key, action]; shown in two columns, and as one line they fit in 28 characters. */
 export const CONTROLS_DESKTOP: readonly (readonly [string, string])[] = [
@@ -44,6 +48,9 @@ export const ALL_SCREEN_STRINGS: readonly string[] = [
   START_KEY,
   START_TOUCH,
   FOOTER,
+  FOOTER_ON,
+  FOOTER_TOUCH,
+  FOOTER_TOUCH_ON,
   ...CONTROLS_DESKTOP.map(([k, a]) => `${k} ${a}`),
   ...CONTROLS_TOUCH.map(([k, a]) => `${k} ${a}`),
   EXCEEDED_TITLE_BAR,
@@ -67,9 +74,11 @@ interface ScreenOpts {
   blink: boolean
   /**
    * Title only: show the sound footer and the M row (default true). Pass
-   * false until there is sound to toggle.
+   * false when there is no sound to toggle.
    */
   sound?: boolean
+  /** Title only: sound is on (the footer says so). Default false. */
+  soundOn?: boolean
 }
 
 /** Teal desktop with a faint perspective grid, as if seen down a corridor. */
@@ -143,7 +152,8 @@ export function drawTitle(dst: Surface, o: ScreenOpts): void {
 
   const startY = py + panelH + 28
   if (o.blink) textCentered(dst, o.touch ? START_TOUCH : START_KEY, 160, startY, WHITE)
-  if (sound) textCentered(dst, FOOTER, 160, 188, '#7ab8b8', { font: F5 })
+  const footer = o.touch ? (o.soundOn ? FOOTER_TOUCH_ON : FOOTER_TOUCH) : o.soundOn ? FOOTER_ON : FOOTER
+  if (sound) textCentered(dst, footer, 160, 188, '#7ab8b8', { font: F5 })
 }
 
 const DIALOG = { x: 40, y: 36, w: 240, h: 128 }

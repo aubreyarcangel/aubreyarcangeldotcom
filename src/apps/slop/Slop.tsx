@@ -6,6 +6,7 @@ import { NARROW_QUERY } from '../../wm/placement.ts'
 import type { AppComponentProps, AppPropsMap } from '../types.ts'
 import { LOW_CONTEXT } from './actors.ts'
 import { trackFloorComplete } from './analytics.ts'
+import { say } from './common.ts'
 import { LEVEL1 } from './level1.ts'
 import { createPartner } from './partner.ts'
 import type { Partner, PartnerCue } from './partner.ts'
@@ -14,6 +15,8 @@ import type { Overlay } from './render.ts'
 import { idleInput, newGame, restartFloor, stepTic, takeTics } from './rules.ts'
 import type { Clock, Game, TicInput } from './rules.ts'
 import { drawExceeded, drawPaused, drawTitle } from './screens.ts'
+import { createSfx } from './sfx.ts'
+import { createSound, SOUND_MSG } from './sound.ts'
 import { saveRecords } from './storage.ts'
 import { TallyDialog } from './TallyDialog.tsx'
 import type { TallyView } from './TallyDialog.tsx'
@@ -122,6 +125,10 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
   const portrait = useMedia('(orientation: portrait)')
   const overlayControls = touch && !portrait
   const [tally, setTally] = useState<TallyView | null>(null)
+  // Off unless turned on before; no audio is created until a key press or tap.
+  const [sound] = useState(() => createSound(createSfx()))
+  const [soundOn, setSoundOn] = useState(() => sound.enabled())
+  useEffect(() => () => sound.dispose(), [sound])
 
   useLayoutEffect(() => {
     touchRef.current = touch
@@ -231,6 +238,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
         }
       }
       if (contextBefore >= LOW_CONTEXT && g.player.context < LOW_CONTEXT && g.player.context > 0) cue('lowContext')
+      sound.frame(g.events, g, contextBefore, performance.now())
       g.events.length = 0
       if (g.phase === 'complete') complete()
     }
@@ -244,7 +252,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     const paint = (now: number) => {
       const isPaused = paused()
       if (s.mode === 'title') {
-        renderer.present((f) => drawTitle(f, { touch: touchRef.current, blink: isPaused || blink(now), sound: false }))
+        renderer.present((f) => drawTitle(f, { touch: touchRef.current, blink: isPaused || blink(now), soundOn: sound.enabled() }))
       } else if (s.game.phase === 'exceeded') {
         renderer.present((f) => drawExceeded(f, { touch: touchRef.current, blink: isPaused || blink(now) }))
       } else {
@@ -297,6 +305,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     s.kick = () => {
       if (raf) return
       if (paused()) {
+        sound.stopAll()
         clearInput()
         if (document.pointerLockElement === canvas) document.exitPointerLock()
         paint(performance.now())
@@ -314,6 +323,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       s.lastInputAt = performance.now()
       clearInput()
       resetViewUi(s.ui)
+      sound.play('menuStart')
     }
     s.advance = () => {
       if (s.tallyOpen) return
@@ -406,8 +416,9 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       document.removeEventListener('keydown', onUserInput, true)
       unsubs.forEach((u) => u())
       if (document.pointerLockElement === canvas) document.exitPointerLock()
+      sound.stopAll()
     }
-  }, [subscribe, id])
+  }, [subscribe, id, sound])
 
   // Fit the 320x200 canvas to the stage, keeping its aspect. In landscape on
   // a touch screen the controls float over the view; `--slop-hud` lifts them
@@ -438,6 +449,16 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
   /** True if the session is on a screen where any key or tap moves on. */
   const waiting = (s: Session) => s.mode === 'title' || s.game.phase === 'exceeded'
 
+  /** M or the phone's sound button. Runs inside the key press or tap, so audio may start. */
+  const toggleSound = () => {
+    const on = sound.toggle()
+    setSoundOn(on)
+    const s = sessionRef.current
+    if (!s) return
+    if (s.mode === 'game' && s.game.phase === 'playing') say(s.game, on ? SOUND_MSG.on : SOUND_MSG.off)
+    s.kick()
+  }
+
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const s = sessionRef.current
     if (e.code === 'Escape') {
@@ -449,6 +470,12 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     if (!s || s.tallyOpen) return
     // Modifier shortcuts (Ctrl+F, Cmd+W, ...) belong to the browser.
     if (e.ctrlKey || e.altKey || e.metaKey) return
+    sound.unlock()
+    if (e.code === 'KeyM') {
+      e.preventDefault()
+      if (!e.repeat) toggleSound()
+      return
+    }
     s.lastInputAt = performance.now()
     if (waiting(s)) {
       if (PASS_CODES.has(e.code)) return
@@ -543,6 +570,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       s.toolQueued = nextToolSlot(s.game)
     }),
     focus: focusRoot,
+    sound: toggleSound,
   }
 
   const onRetry = () => {
@@ -564,7 +592,10 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       onPointerDown={(e) => {
         // Clicks inside the tally dialog keep their own focus.
         if (!(e.target instanceof Element && e.target.closest('.slop-tally'))) focusRoot()
+        sound.unlock()
       }}
+      // A tap only counts as a gesture for audio when it lifts.
+      onPointerUp={() => sound.unlock()}
       role='application'
       aria-label='Slop 3D. Arrow keys or W A S D move, Shift runs, F or click uses the tool in hand, 1 to 4 pick a tool, Space or E opens doors and flips switches.'
     >
@@ -583,7 +614,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
           </div>
         )}
       </div>
-      {touch && <TouchControls on={controls} />}
+      {touch && <TouchControls on={controls} soundOn={soundOn} />}
     </div>
   )
 }
@@ -596,10 +627,12 @@ interface ControlHandlers {
   /** Pick the next owned tool. */
   tool: () => void
   focus: () => void
+  /** Flip sound on or off (same as M). */
+  sound: () => void
 }
 
 /** Thumb pad (move / turn, run at the edge) on the left; CHECK, USE and TOOL on the right. Multi-touch. */
-function TouchControls({ on }: { on: ControlHandlers }) {
+function TouchControls({ on, soundOn }: { on: ControlHandlers; soundOn: boolean }) {
   const padRef = useRef<HTMLDivElement>(null)
   const nubRef = useRef<HTMLDivElement>(null)
   const padPointer = useRef<number | null>(null)
@@ -701,6 +734,22 @@ function TouchControls({ on }: { on: ControlHandlers }) {
           {button('USE', 'slop-btn--use', on.use, () => {})}
           {button('TOOL', 'slop-btn--tool', on.tool, () => {})}
         </div>
+        <button
+          type='button'
+          tabIndex={-1}
+          className='slop-btn'
+          style={{ minHeight: 28, fontSize: 11 }}
+          aria-pressed={soundOn}
+          onPointerDown={(e) => {
+            e.preventDefault()
+            on.focus()
+          }}
+          // A click, not pointerdown: phones only allow audio to start once the tap lifts.
+          onClick={on.sound}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          {soundOn ? 'SOUND ON' : 'SOUND OFF'}
+        </button>
       </div>
     </div>
   )
