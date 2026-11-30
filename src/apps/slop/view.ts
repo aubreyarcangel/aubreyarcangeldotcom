@@ -31,9 +31,12 @@ export const HURT_FACE_TICS = 35
 export const GLANCE_HURT_TICS = 140
 /** Tics the face smiles after a resolve. */
 export const HAPPY_FACE_TICS = 105
+/** Share of the floor's problems resolved from which the resting face is pleased, then cheerful. */
+export const PLEASED_RATIO = 1 / 3
+export const CHEERFUL_RATIO = 2 / 3
 /** Tics per glance frame while idle. */
 export const GLANCE_TICS = 50
-/** Idle glance order: center, left, center, right (indexes into faces.normal). */
+/** Idle glance order: center, left, center, right (indexes into a resting face set). */
 const GLANCE = [1, 0, 1, 1, 2, 1] as const
 /** Milliseconds for the pickup flash to fade from 1 to 0. */
 export const PICKUP_FLASH_MS = 250
@@ -140,7 +143,17 @@ function actorFrame(set: ProblemSprites, a: Actor): Surface {
   }
 }
 
-/** The pair partner's face for this frame. */
+/**
+ * The resting faces for how clean the floor is: the partner gets happier as
+ * more of the floor's problems are resolved.
+ */
+export function restingFaces(game: Game): readonly Surface[] {
+  const faces = getSprites().faces
+  const ratio = game.problemsTotal > 0 ? game.resolved / game.problemsTotal : 0
+  return ratio >= CHEERFUL_RATIO ? faces.cheerful : ratio >= PLEASED_RATIO ? faces.pleased : faces.normal
+}
+
+/** The pair partner's face for this frame: short reactions over the resting face. */
 export function chooseFace(game: Game, ui: ViewUi): Surface {
   const faces = getSprites().faces
   const p = game.player
@@ -152,8 +165,9 @@ export function chooseFace(game: Game, ui: ViewUi): Surface {
   if (p.context < LOW_CONTEXT) return faces.low
   const sinceResolve = t - ui.lastResolvedTic
   if (sinceResolve >= 0 && sinceResolve < HAPPY_FACE_TICS) return faces.happy
-  if (sinceHurt >= 0 && sinceHurt < GLANCE_HURT_TICS) return faces.normal[Math.max(-1, Math.min(1, p.hurtSide)) + 1]
-  return faces.normal[GLANCE[Math.floor(t / GLANCE_TICS) % GLANCE.length]]
+  const rest = restingFaces(game)
+  if (sinceHurt >= 0 && sinceHurt < GLANCE_HURT_TICS) return rest[Math.max(-1, Math.min(1, p.hurtSide)) + 1]
+  return rest[GLANCE[Math.floor(t / GLANCE_TICS) % GLANCE.length]]
 }
 
 /** Build this frame's renderer input. The result is reused: read it before the next call. */

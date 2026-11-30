@@ -51,7 +51,20 @@ export interface Sprites {
   pickups: Record<PickupKind, Surface>
   tools: Record<ToolKind, ToolSprites>
   /** 32x32. normal = glance left, center, right. */
-  faces: { normal: Surface[]; hurt: Surface; low: Surface; happy: Surface; blank: Surface }
+  /**
+   * `normal`, `pleased` and `cheerful` are the resting faces as the floor gets
+   * cleaner, each looking left, ahead and right; `hurt`, `low` and `happy`
+   * (just resolved something) are short reactions; `blank` is context gone.
+   */
+  faces: {
+    normal: Surface[]
+    pleased: Surface[]
+    cheerful: Surface[]
+    hurt: Surface
+    low: Surface
+    happy: Surface
+    blank: Surface
+  }
 }
 
 export const TOOL_W = 112
@@ -849,6 +862,8 @@ export function getSprites(): Sprites {
     },
     faces: {
       normal: [-1, 0, 1].map((look) => face('dot', 'smile', look)),
+      pleased: [-1, 0, 1].map((look) => face('dot', 'grin', look)),
+      cheerful: [-1, 0, 1].map((look) => face('happy', 'smile', look)),
       hurt: face('wince', 'wobble', 0, true),
       low: face('wide', 'wobble', 0, true, true),
       happy: face('happy', 'grin'),
