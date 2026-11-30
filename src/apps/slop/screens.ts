@@ -4,6 +4,7 @@
  */
 import { F5, blit, fillRect, measure, pack, raised, sunken, text, textCentered } from './art.ts'
 import type { Surface } from './art.ts'
+import { MSG } from './common.ts'
 import { getSprites } from './sprites.ts'
 
 export const SCREEN_W = 320
@@ -13,11 +14,11 @@ export const TITLE = 'SLOP 3D'
 export const SUBTITLE = 'TIDY THE DATA CENTER. SHIP.'
 export const START_KEY = 'PRESS ANY KEY TO START'
 export const START_TOUCH = 'TAP TO START'
-export const FOOTER = 'SOUND OFF - PRESS M'
-export const FOOTER_ON = 'SOUND ON - PRESS M'
+export const FOOTER = `${MSG.soundOff} - PRESS M`
+export const FOOTER_ON = `${MSG.soundOn} - PRESS M`
 /** Phones have a SOUND button instead of an M key. */
-export const FOOTER_TOUCH = 'SOUND OFF'
-export const FOOTER_TOUCH_ON = 'SOUND ON'
+export const FOOTER_TOUCH = MSG.soundOff
+export const FOOTER_TOUCH_ON = MSG.soundOn
 
 /** [key, action]; shown in two columns, and as one line they fit in 28 characters. */
 export const CONTROLS_DESKTOP: readonly (readonly [string, string])[] = [

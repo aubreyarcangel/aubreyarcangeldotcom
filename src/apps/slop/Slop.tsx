@@ -825,7 +825,7 @@ function TouchControls({ on, soundOn }: { on: ControlHandlers; soundOn: boolean 
           onClick={on.sound}
           onContextMenu={(e) => e.preventDefault()}
         >
-          {soundOn ? 'SOUND ON' : 'SOUND OFF'}
+          {soundOn ? MSG.soundOn : MSG.soundOff}
         </button>
       </div>
     </div>
