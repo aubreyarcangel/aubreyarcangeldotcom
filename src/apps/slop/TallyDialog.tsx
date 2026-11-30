@@ -1,33 +1,9 @@
 import { useEffect, useRef } from 'react'
 import type { MouseEvent } from 'react'
 import { formatTime, ratingFor } from './format.ts'
+import type { TallyView } from './session.ts'
 import './win95.css'
 import './TallyDialog.css'
-
-export interface TallyView {
-  floor: number
-  floorName: string
-  timeSeconds: number
-  parSeconds: number
-  resolved: number
-  resolvedTotal: number
-  resolvedPct: number
-  gpus: number
-  gpusTotal: number
-  gpuPct: number
-  secrets: number
-  secretsTotal: number
-  secretPct: number
-  /** The under-budget (time) bonus alone. */
-  timeBonus: number
-  /** The bonus for each ratio at 100%, 0 otherwise. */
-  resolvedBonus: number
-  gpuBonus: number
-  secretBonus: number
-  score: number
-  best: number
-  isNewBest: boolean
-}
 
 export interface TallyDialogProps {
   tally: TallyView

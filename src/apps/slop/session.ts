@@ -4,8 +4,8 @@
  * lives outside React state so input never re-renders; `Slop.tsx` owns the
  * React shell and talks to it through `Session`.
  */
-import { ModalEvents } from '@react95/core'
-import type { useModal } from '@react95/core'
+// Types only: @react95/core imports CSS, and the session tests load this file under Node.
+import type { ModalEvents } from '@react95/core'
 import { crossedLowContext } from './actors.ts'
 import { trackFloorComplete } from './analytics.ts'
 import type { Surface } from './art.ts'
@@ -23,7 +23,6 @@ import type { FullScreen, ScreenOpts } from './screens.ts'
 import type { Sound } from './sound.ts'
 import { createStill } from './still.ts'
 import { saveRecords } from './storage.ts'
-import type { TallyView } from './TallyDialog.tsx'
 import { buildExtras, createViewUi, decayFlash, noteEvents, resetViewUi } from './view.ts'
 import type { ViewUi } from './view.ts'
 
@@ -98,13 +97,41 @@ export const screenOf = (s: Session): Screen =>
 /** A dialog (the floor tally or help) is up and owns input: the game ignores it. */
 export const dialogUp = (s: Session) => s.tallyOpen || s.helpOpen
 
+/** What the floor-complete dialog shows. */
+export interface TallyView {
+  floor: number
+  floorName: string
+  timeSeconds: number
+  parSeconds: number
+  resolved: number
+  resolvedTotal: number
+  resolvedPct: number
+  gpus: number
+  gpusTotal: number
+  gpuPct: number
+  secrets: number
+  secretsTotal: number
+  secretPct: number
+  /** The under-budget (time) bonus alone. */
+  timeBonus: number
+  /** The bonus for each ratio at 100%, 0 otherwise. */
+  resolvedBonus: number
+  gpuBonus: number
+  secretBonus: number
+  score: number
+  best: number
+  isNewBest: boolean
+}
+
 /** What a session needs from the React shell. */
 export interface SessionEnv {
   id: string
   root: HTMLDivElement
   canvas: HTMLCanvasElement
   sound: Sound
-  subscribe: ReturnType<typeof useModal>['subscribe']
+  /** `useModal().subscribe` and `ModalEvents` from @react95/core, passed in so this file loads without it. */
+  subscribe: (event: ModalEvents, callback: (data: { id?: string }) => void) => () => void
+  modalEvents: typeof ModalEvents
   sessionRef: { current: Session | null }
   touchRef: { current: boolean }
   /** performance.now() when mouse look was last released, for the Esc guard. */
@@ -117,7 +144,7 @@ export interface SessionEnv {
  * mouse look. Returns the stop function, or null if the canvas has no 2D context.
  */
 export function startSession(env: SessionEnv): (() => void) | null {
-  const { id, root, canvas, sound, subscribe, sessionRef, touchRef, unlockedAt, setTally } = env
+  const { id, root, canvas, sound, subscribe, modalEvents, sessionRef, touchRef, unlockedAt, setTally } = env
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
   /** Give the mouse back to the page. */
@@ -429,15 +456,15 @@ export function startSession(env: SessionEnv): (() => void) | null {
   document.addEventListener('pointerdown', onUserInput, true)
   document.addEventListener('keydown', onUserInput, true)
   const unsubs = [
-    subscribe(ModalEvents.ModalVisibilityChanged, ({ id: active }) => {
+    subscribe(modalEvents.ModalVisibilityChanged, ({ id: active }) => {
       modalActive = active === id
       s.kick()
     }),
-    subscribe(ModalEvents.MinimizeModal, ({ id: target }) => {
+    subscribe(modalEvents.MinimizeModal, ({ id: target }) => {
       if (target === id) minimized = true
       s.kick()
     }),
-    subscribe(ModalEvents.RestoreModal, ({ id: target }) => {
+    subscribe(modalEvents.RestoreModal, ({ id: target }) => {
       if (target === id) minimized = false
       s.kick()
     }),

@@ -24,7 +24,7 @@
  *                                  its desktop icon label, take one screenshot (desktop
  *                                  size unless --size is given)
  */
-import { readdirSync, rmSync } from 'node:fs'
+import { readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { areaAt, isLive, lineClear, playerSees } from '../../src/apps/slop/actors.ts'
 import { SCREEN_H, SCREEN_W } from '../../src/apps/slop/art.ts'
@@ -656,6 +656,8 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       const m = matchMessage(page, g, s.msg, { skill: s.p.skillTics / POWERUP_TICS, sandbox: s.p.sandboxTics / POWERUP_TICS })
       return { ok: m.pixels >= MIN_INK && m.score >= TEXT_MATCH, detail: `message "${s.msg}": ${pct(m.score)} of ${m.pixels} ink px drawn in its place` }
     })
+    /** Each context loss since the last exceeded screen: when, where, and what was close. */
+    const losses: { gameSeconds: number; room: string; context: string; tool: string; tokens: number; near: string[] }[] = []
     let prevFlash = 0, prevContext = 100, prevMsg = '', timing: 'off' | 'on' | 'done' = 'off'
     let switchedWithEvals = false
     const t0 = Date.now()
@@ -666,13 +668,21 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       if (!untilTally && routeWanted.every((k) => seen[k] || exhausted(k))) break
       if (s.phase === 'exceeded') {
         resets++
-        note(`route: context exceeded in ${roomOf(s.p.x, s.p.y)}; retrying (${resets})`)
+        // What drained the context, for diagnosing a run that keeps running out.
+        const file = join(OUT, `${size}-route-exceeded-${resets}.json`)
+        writeFileSync(file, JSON.stringify({ room: roomOf(s.p.x, s.p.y), gameSeconds: s.tic / TIC_RATE, losses }, null, 1))
+        losses.length = 0
+        note(`route: context exceeded in ${roomOf(s.p.x, s.p.y)}; retrying (${resets}); context losses in ${rel(file)}`)
         await recoverFromExceeded()
         continue
       }
       sync(s)
       if (step % 40 === 0) await syncWalls()
       const p = g.player
+      if (p.context < prevContext) {
+        const near = g.actors.filter((a) => isLive(a) && dist(a) < 6).map((a) => `${a.kind} ${a.state} ${dist(a).toFixed(1)}`)
+        losses.push({ gameSeconds: +(s.tic / TIC_RATE).toFixed(1), room: roomOf(p.x, p.y), context: `${prevContext} -> ${p.context}`, tool: p.tool, tokens: p.tokens, near })
+      }
       /**
        * A capture can take a second or more with the controls released, so what came
        * before it is stale: read the game again, and judge the checks after it

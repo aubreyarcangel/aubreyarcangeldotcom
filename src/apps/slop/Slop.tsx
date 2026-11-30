@@ -1,4 +1,4 @@
-import { useModal } from '@react95/core'
+import { ModalEvents, useModal } from '@react95/core'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import { useWindows } from '../../wm/context.ts'
@@ -11,11 +11,11 @@ import { NO_CANVAS_MESSAGE } from './helpText.ts'
 import { routeKey } from './keys.ts'
 import { VIEW_H } from './render.ts'
 import { dialogUp, screenOf, startSession, TOUCH_AIM_ASSIST } from './session.ts'
+import type { TallyView } from './session.ts'
 import type { Session } from './session.ts'
 import { createSfx } from './sfx.ts'
 import { createSound } from './sound.ts'
 import { TallyDialog } from './TallyDialog.tsx'
-import type { TallyView } from './TallyDialog.tsx'
 import { TouchControls } from './TouchControls.tsx'
 import type { ControlHandlers } from './TouchControls.tsx'
 import { nextToolSlot } from './view.ts'
@@ -79,6 +79,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       canvas: canvasRef.current!,
       sound,
       subscribe,
+      modalEvents: ModalEvents,
       sessionRef,
       touchRef,
       unlockedAt,
