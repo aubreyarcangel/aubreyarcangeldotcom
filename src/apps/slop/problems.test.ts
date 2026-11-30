@@ -229,7 +229,7 @@ describe('problem attacks', () => {
     assert.ok(far.hits > 110 && far.hits < 190, `${far.hits}`)
   })
 
-  it('a loop closes in and bites for up to 15', () => {
+  it('a loop closes in and costs up to 15 a hit', () => {
     const hurts: number[] = []
     for (let seed = 1; seed <= 40; seed++) {
       const g = gameOf(hall('l'), { seed })
@@ -243,7 +243,7 @@ describe('problem attacks', () => {
     assert.ok(Math.max(...hurts) <= 15)
   })
 
-  it('a loop out of reach bites nothing', () => {
+  it('a loop out of reach costs nothing', () => {
     const g = gameOf(hall('l'))
     const a = problem(g)
     a.alerted = true
@@ -251,6 +251,20 @@ describe('problem attacks', () => {
     run(g, 50)
     assert.deepEqual(eventsOf(g, 'attack'), [{ type: 'attack', kind: 'loop', actor: 0, hit: false }])
     assert.equal(g.player.context, 100)
+  })
+
+  it('a loop in reach but behind a wall costs nothing', () => {
+    // The loop at (2,1) and the player at (2.5,3.4) are within reach, with a wall row between.
+    for (let seed = 1; seed <= 50; seed++) {
+      const g = gameOf(['#####E#', '#.l...#', '#######', '#.>...#', '#######'], { seed })
+      at(g, 2.5, 3.4, 0)
+      const a = problem(g)
+      a.alerted = true
+      enter(a, 'attack')
+      run(g, 30)
+      assert.deepEqual(eventsOf(g, 'attack'), [{ type: 'attack', kind: 'loop', actor: 0, hit: false }], `seed ${seed}`)
+      assert.equal(g.player.context, 100, `seed ${seed}`)
+    }
   })
 })
 

@@ -550,7 +550,7 @@ function thinkChase(game: Game, a: Actor): void {
   }
 }
 
-/** Loops: always zig-zag in, and lunge once within reach. */
+/** Loops: always zig-zag in, and attack once within reach. */
 function thinkLoop(game: Game, a: Actor): void {
   if (a.dir === NONE) {
     chooseDodgeDir(game, a)
@@ -604,7 +604,9 @@ function rangedAttack(game: Game, a: Actor): void {
 
 function closeAttack(game: Game, a: Actor): void {
   const p = game.player
-  const reach = Math.abs(p.x - a.x) - 1 <= MIN_ACTOR_DIST && Math.abs(p.y - a.y) - 1 <= MIN_ACTOR_DIST
+  const near = Math.abs(p.x - a.x) - 1 <= MIN_ACTOR_DIST && Math.abs(p.y - a.y) - 1 <= MIN_ACTOR_DIST
+  // In reach only with a clear line at the moment it lands (no hits through walls or shut doors).
+  const reach = near && lineClear(game, a.x, a.y, p.x, p.y)
   const hit = reach && rnd(game) < 180
   game.events.push({ type: 'attack', kind: a.kind, actor: indexOf(game, a), hit })
   if (hit) hurtPlayer(game, rnd(game) >> 4, a)
