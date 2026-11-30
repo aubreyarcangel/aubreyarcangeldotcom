@@ -199,6 +199,8 @@ async function pageShot(c: Page, size: Size): Promise<void> {
 interface Snap {
   mode: string; phase: string; tallyOpen: boolean; tic: number; msg: string; pickupFlash: number; resolved: number; aimAssist: number; exitOn: boolean
   pushwall: Game['pushwall']
+  /** The wall map, read by look() only. */
+  walls?: number[]
   p: Pick<Player, 'x' | 'y' | 'angle' | 'context' | 'tokens' | 'tool' | 'toolFrame' | 'keys' | 'tools' | 'damageFlash' | 'skillTics' | 'sandboxTics'>
   actors: Pick<Actor, 'x' | 'y' | 'state' | 'frame' | 'kind' | 'alerted' | 'tx' | 'ty'>[]
   doors: Pick<Door, 'state' | 'steps'>[]
@@ -253,6 +255,8 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   const look = async (): Promise<{ s: Snap; page: Surface }> => {
     const r = await c.evaluate(`(() => {
       const s = ${SNAP}
+      // The wall map too (secret walls move it): the pixel checks paint the whole scene from it.
+      s.walls = Array.from(window.__slopRef.current.game.level.walls)
       const cv = document.querySelector('.slop canvas')
       if (cv.width !== ${SCREEN_W} || cv.height !== ${SCREEN_H}) throw new Error('the game canvas is ' + cv.width + 'x' + cv.height)
       // Copy to a canvas of our own made for reading: reading the game's canvas again and again makes Chrome warn.
@@ -265,6 +269,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       for (let i = 0; i < d.length; i += 0x8000) bin += String.fromCharCode.apply(null, d.subarray(i, i + 0x8000))
       return { s, px: btoa(bin) }
     })()`)
+    if (r.s.walls) g.level.walls.set(r.s.walls)
     return { s: r.s, page: surfaceOf(Buffer.from(r.px, 'base64')) }
   }
   const startInput = async () => {
@@ -576,16 +581,12 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     const skipped: Record<string, string> = {}
     const MAX_LOOKS = 3
     /**
-     * Looks that could not judge, per check, and the time spent looking. A look
-     * stands still (controls released) beside problems, so a check that keeps
-     * missing its moment is let go after MAX_SKIPS, and tries again only after
-     * SKIP_WAIT_MS: on main a check took one quick screenshot.
+     * Looks that could not judge, per check, and the time spent looking (the
+     * controls are released meanwhile), for the route summary.
      */
     const skips: Record<string, number> = {}
-    const MAX_SKIPS = 6
-    const SKIP_WAIT_MS = 2000
     let lookMs = 0
-    const exhausted = (check: string) => (rejected[check]?.length ?? 0) >= MAX_LOOKS || (skips[check] ?? 0) >= MAX_SKIPS
+    const exhausted = (check: string) => (rejected[check]?.length ?? 0) >= MAX_LOOKS
     /**
      * A route moment worth a screenshot, with the pixel check that says the
      * game drew it. `freeze` lets go of the controls first (for what stands
@@ -603,7 +604,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       if (v.inconclusive) {
         skipped[check] = v.detail
         skips[check] = (skips[check] ?? 0) + 1
-        retryAt[check] = Date.now() + SKIP_WAIT_MS
+        retryAt[check] = Date.now() + 500
         return true
       }
       await screen(`1-${check}`)
@@ -616,7 +617,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       }
       return true
     }
-    const verifyActor = (i: number, resolved: boolean) => lookUntil(600, (s, page) => {
+    const verifyActor = (i: number, resolved: boolean) => lookUntil(1500, (s, page) => {
       const a = g.actors[i]
       const set = getSprites().problems[a.kind]
       const frames: SpriteCandidate[] = resolved
@@ -673,7 +674,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       if (step % 40 === 0) await syncWalls()
       const p = g.player
       /**
-       * A capture takes up to 0.6 s with the controls released, so what came
+       * A capture can take a second or more with the controls released, so what came
        * before it is stale: read the game again, and judge the checks after it
        * (and steer) from that. The hurt bookkeeping (prevFlash, prevContext,
        * prevMsg) stays at the last iteration's values until then, so a hit or
@@ -691,10 +692,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       if (aim && aim.ahead < 5) await looked(await capture('tool-use', `${p.tool} frame ${p.toolFrame} aimed at ${aim.actor.kind} (${aim.actor.state})`, verifyToolFrame, false))
       const done = g.actors.find((a) => a.state === 'resolved' && playerSees(g, a) && dist(a) < 4 && facing(a, 25, 6))
       if (done) await looked(await capture('resolved', `${done.kind} resolved ${dist(done).toFixed(1)} tiles away`, () => verifyActor(g.actors.indexOf(done), true), true))
-      const hit = p.damageFlash > prevFlash && p.context <= prevContext - 5
-      // The hurt check compares the whole scene, so the wall map (secret walls move it) must be current.
-      if (hit && wanted.has('hurt') && !seen.hurt) await syncWalls()
-      if (hit) await looked(await capture('hurt', `context ${prevContext} -> ${p.context}`, verifyHurt, false))
+      if (p.damageFlash > prevFlash && p.context <= prevContext - 5) await looked(await capture('hurt', `context ${prevContext} -> ${p.context}`, verifyHurt, false))
       prevFlash = p.damageFlash
       prevContext = p.context
       if (s.msg && s.msg !== prevMsg && /^\+\d+ TOKENS|^CONTEXT \+|^COMPACTED|^GPU ACQUIRED|INSTALLED$|^BACKUP FOUND|^SKILL\.MD|^SANDBOX ON/.test(s.msg)) await looked(await capture('pickup', `"${s.msg}"`, verifyMessage, false))
