@@ -4,7 +4,7 @@
  * 6-tic steps; the effect lands on the second step, and the automatic tools
  * loop back while fire is held.
  */
-import { damageProblem, isLive, lineClear } from './actors.ts'
+import { damageProblem, effectOn, isLive, lineClear } from './actors.ts'
 import { MSG, rnd, say, tileGap } from './common.ts'
 import type { Actor, Game, ToolId } from './rules.ts'
 
@@ -70,7 +70,8 @@ function report(game: Game, target: Actor | null, amount: number): void {
     game.events.push({ type: 'toolMissed', tool })
     return
   }
-  game.events.push({ type: 'toolHit', tool, kind: target.kind, actor: game.actors.indexOf(target), amount })
+  const lost = effectOn(target, amount)
+  game.events.push({ type: 'toolHit', tool, kind: target.kind, actor: game.actors.indexOf(target), amount: lost })
   damageProblem(game, target, amount)
 }
 

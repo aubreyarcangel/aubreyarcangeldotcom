@@ -331,11 +331,13 @@ export function notice(game: Game, a: Actor): void {
   if (a.kind !== 'hallucination') game.events.push({ type: 'alerted', kind: a.kind, actor: indexOf(game, a) })
 }
 
-/** Apply a tool's effect. Unalerted problems take double. Returns true if resolved. */
+/** What a tool's effect of `amount` takes from a problem: unalerted problems take double. */
+export const effectOn = (a: Actor, amount: number) => (a.alerted ? amount : amount * 2)
+
+/** Apply a tool's effect (see `effectOn`). Returns true if resolved. */
 export function damageProblem(game: Game, a: Actor, amount: number): boolean {
   if (!isLive(a)) return false
-  if (!a.alerted) amount *= 2
-  a.hp -= amount
+  a.hp -= effectOn(a, amount)
   const actor = indexOf(game, a)
   if (a.hp <= 0) {
     const spec = PROBLEM_SPECS[a.kind]

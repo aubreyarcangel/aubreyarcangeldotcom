@@ -408,6 +408,7 @@ export type GameEvent =
   | { type: 'key'; key: KeyId }
   | { type: 'pickup'; item: PickupKind }
   | { type: 'toolUsed'; tool: ToolId }
+  /** `amount` is what the problem lost (doubled if it had not noticed the player). */
   | { type: 'toolHit'; tool: ToolId; kind: ProblemKind; actor: number; amount: number }
   | { type: 'toolMissed'; tool: ToolId }
   | { type: 'toolChanged'; tool: ToolId }

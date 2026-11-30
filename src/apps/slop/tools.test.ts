@@ -131,6 +131,7 @@ describe('tool effects', () => {
       const a = g.actors[0]
       a.hp = 1e9
       a.reaction = 1e9
+      a.alerted = true // the plain amounts, not doubled
       at(g, 10.5 - gap, 2.5, 0)
       fireTimes(g, 13)
       for (const e of g.events) {
@@ -164,7 +165,8 @@ describe('tool effects', () => {
     const hit = eventsOf(g, 'toolHit')[0]
     assert.ok(hit)
     assert.ok(hit.amount > 0)
-    assert.equal(a.hp, 1000 - hit.amount * 2)
+    assert.equal(hit.amount % 2, 0, 'doubled')
+    assert.equal(a.hp, 1000 - hit.amount, 'the event reports what the problem lost')
     assert.equal(a.alerted, true)
   })
 
@@ -172,6 +174,7 @@ describe('tool effects', () => {
     const g = gameOf(TARGET, { seed: 5 })
     const a = g.actors[0]
     a.reaction = 1e9
+    a.alerted = true
     a.hp = 1e9
     stepTic(g, input({ selectTool: 1 }))
     at(g, 10.5 - LINTER_RANGE + 0.2, 2.5, 0)
