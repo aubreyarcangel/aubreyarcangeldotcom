@@ -9,7 +9,7 @@
  * in tiles.
  */
 import { MSG, rnd, say, tileGap, wrapAngle } from './common.ts'
-import type { Actor, ActorState, Game, Level, ProblemKind } from './rules.ts'
+import type { Actor, ActorState, Game, Level, ProblemKind, ToolId } from './rules.ts'
 
 // ---------------------------------------------------------------- constants
 
@@ -37,7 +37,13 @@ export const PROBLEM_SPECS: Record<
   slop: { hp: 25, chaseSpeed: 1536 * SPEED, points: 100, dropsTokens: true, opensDoors: true, feelsPain: true },
   hallucination: { hp: 50, chaseSpeed: 2560 * SPEED, points: 400, dropsTokens: true, opensDoors: true, feelsPain: true },
   loop: { hp: 1, chaseSpeed: 3000 * SPEED, points: 200, dropsTokens: false, opensDoors: false, feelsPain: false },
+  greenpr: { hp: 40, chaseSpeed: 2048 * SPEED, points: 300, dropsTokens: true, opensDoors: true, feelsPain: true },
 }
+
+/** Tools that do nothing to a kind of problem (the hit still costs its token). */
+export const IGNORES: Partial<Record<ProblemKind, readonly ToolId[]>> = { greenpr: ['linter', 'unittest'] }
+/** A disguised Green PR shows itself when the player comes within this many tiles. */
+export const REVEAL_TILES = 2
 
 /** One frame of a problem's animation. `act` fires as the step ends. */
 interface Step {
@@ -55,11 +61,13 @@ const ATTACK: Record<ProblemKind, readonly Step[]> = {
   slop: [st(0, 20), st(1, 20, false, 'ranged'), st(0, 20)],
   hallucination: [st(0, 6), st(1, 20, false, 'ranged'), st(0, 10)],
   loop: [st(0, 10), st(1, 10, false, 'close'), st(1, 10), st(0, 10), st(0, 10)],
+  greenpr: [st(0, 12), st(1, 16, false, 'ranged'), st(0, 12)],
 }
 const RESOLVING: Record<ProblemKind, readonly Step[]> = {
   slop: [st(0, 15), st(1, 15), st(2, 15)],
   hallucination: [st(0, 11), st(1, 11), st(2, 11)],
   loop: [st(0, 15), st(1, 15), st(2, 15)],
+  greenpr: [st(0, 15), st(1, 15), st(2, 15)],
 }
 
 function stepsFor(a: Actor): readonly Step[] | null {
@@ -96,6 +104,13 @@ function between(a: number, b: number): number {
 
 /** Is this problem still in play (blocking, targetable, thinking)? */
 export const isLive = (a: Actor) => a.state !== 'resolving' && a.state !== 'resolved'
+
+/**
+ * Is this a Green PR still passing for a resolved file? It stands still,
+ * neither sees nor hears, and does not block the player, until the player
+ * comes near or a tool that works on it lands.
+ */
+export const isDisguised = (a: Actor) => a.kind === 'greenpr' && !a.alerted && isLive(a)
 
 // ---------------------------------------------------------------- areas
 
@@ -298,6 +313,7 @@ export function spawnProblems(level: Level, areas: Areas): Actor[] {
       dist: 0,
       door: -1,
       area: areas.of[ty * n + tx],
+      checksPassed: false,
     }
   })
 }
@@ -576,8 +592,20 @@ function thinkLoop(game: Game, a: Actor): void {
   }
 }
 
+/** A disguised Green PR shows itself the moment the player is near, with a clear line. */
+function thinkDisguised(game: Game, a: Actor): void {
+  if (!game.areaLinked[a.area]) return
+  const p = game.player
+  if (tileGap(a.tx, a.ty, Math.floor(p.x), Math.floor(p.y)) > REVEAL_TILES) return
+  if (lineClear(game, a.x, a.y, p.x, p.y)) notice(game, a)
+}
+
 /** A standing problem watches and listens, then reacts after a short delay. */
 function thinkStand(game: Game, a: Actor): void {
+  if (isDisguised(a)) {
+    thinkDisguised(game, a)
+    return
+  }
   if (a.reaction > 0) {
     if (--a.reaction > 0) return
     notice(game, a)

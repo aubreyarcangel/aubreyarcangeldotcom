@@ -8,7 +8,9 @@ The owner-approved spec for Slop 3D (`src/apps/slop/`). Every section above "App
 - A 320x200 canvas. Two floors (Floor 1, The Harness; Floor 2, The Software Factory) and one difficulty level.
 - Health is CONTEXT, 0 to 100; at 0 the floor restarts. Ammo is TOKENS: start 8, max 99. Treasure is GPUs. COST is a cosmetic running counter (cents per token: Linter 0, Unit Test 2, Eval Suite 3, Formal Verifier 5).
 - Four tools in slots 1 to 4: Linter (close range, no tokens), Unit Test, Eval Suite, Formal Verifier (one token per use each). The player starts with the Linter and the Unit Test.
-- Three problems: Slop, Hallucination, Runaway Loop. Problems are "resolved" into a tidy file with a green tick.
+- Problems are "resolved" into a tidy file with a green tick:
+  - Slop, Hallucination, Runaway Loop.
+  - Green PR (map character `w`): 40 HP, 300 points, drops tokens. It stands disguised as a resolved file whose tick is drawn backwards (mirrored), the one tell, the same on every Green PR. Disguised, it does not move, attack, see or hear, and the player walks over it, but it counts toward Resolved like any problem. It shows itself when the player comes within 2 tiles with a clear line, or when the Eval Suite or Formal Verifier lands on it (double effect while disguised, as for any problem that has not noticed the player); from then on it chases at a moderate speed (between Slop and Hallucination), opens plain doors and attacks from range like Slop. The Linter and the Unit Test do nothing to it, disguised or not, though the use still costs its token; the first time either lands on a given Green PR, the message `CHECKS PASS. STILL WRONG`.
 - Pickups:
   - Tokens +8; tokens dropped by some resolved problems +4; never past 99.
   - Context +20%, up to 100. Compaction restores context to 100. Both stay on the floor at full context.
@@ -78,6 +80,7 @@ Transient messages (`MSG` in `common.ts`):
 | API-key door opens | `APPROVED` |
 | Secret found | `UNDOCUMENTED FEATURE FOUND` |
 | Tool out of tokens | `OUT OF TOKENS` |
+| Linter or Unit Test lands on a Green PR (once per Green PR) | `CHECKS PASS. STILL WRONG` |
 | Context drops below 25 | `LOW CONTEXT` |
 | Sound toggled in play | `SOUND ON` / `SOUND OFF` |
 
@@ -141,6 +144,7 @@ Mixed case (`helpText.ts`). Opened by H, F1 or the `?` button.
 | Slop | Shambling generated filler. Plenty of it, none of it urgent. |
 | Hallucination | Appears from nowhere without a sound. Entirely confident, entirely wrong. Needs a source. |
 | Runaway Loop | Fast, low to the ground, and keeps coming back for another turn. |
+| Green PR | Looks fine. Passes the checks it was shown. Is not fine. Needs better evals. |
 
 Note: Resolved problems turn into a tidy file with a green tick.
 
@@ -194,11 +198,10 @@ In `README.md`:
 Owner-approved content for later work. Its absence from the game is expected, not a bug.
 
 - Floor 3, with the model line `MODEL: STILL NUMBER ONE`.
-- Four more problems, for the help panel when they exist:
+- Three more problems, for the help panel when they exist:
 
   | Name | Description |
   |---|---|
   | Sub-agent | Never works alone. Arrives in packs, each one sure it was delegated. |
   | Overthinker | Slow, and takes a lot of tool calls to resolve. Considering its options. |
-  | Green PR | Looks fine. Passes the checks it was shown. Is not fine. Needs better evals. |
   | Trash Mountain | The boss. A backlog of unreviewed generated files, folded into one very large pile. |

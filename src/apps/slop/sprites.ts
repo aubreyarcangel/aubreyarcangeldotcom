@@ -1,5 +1,5 @@
 /**
- * Slop 3D slice-2 art: the three problems, the pickups, the held tools and
+ * Slop 3D slice-2 art: the problems, the pickups, the held tools and
  * the pair-partner faces. Everything is painted by code with art.ts's Pix.
  *
  * Conventions
@@ -12,7 +12,7 @@
 import { F3, F5, Pix, blit, hash, mix, onFloor, pack, surface } from './art.ts'
 import type { Surface } from './art.ts'
 
-export type ProblemKind = 'slop' | 'hallucination' | 'loop'
+export type ProblemKind = 'slop' | 'hallucination' | 'loop' | 'greenpr'
 export type PickupKind =
   | 'tokens'
   | 'tokens_small'
@@ -204,8 +204,11 @@ function dotted(s: Surface, pts: Pt[], hex: string): void {
 
 // ---------------------------------------------------------------- resolved: the tidy file
 
-/** A document lying flat on the floor, seen in perspective. */
-function tidyFile(withTick: boolean): Surface {
+/**
+ * A document lying flat on the floor, seen in perspective. `backwards`
+ * mirrors the tick: the one tell of a Green PR in disguise.
+ */
+function tidyFile(withTick: boolean, backwards = false): Surface {
   const p = new Pix(64, 64)
   p.poly([[20, 48], [36, 48], [42, 53], [47, 62], [13, 62]], '#ebe6d6')
   p.poly([[36, 48], [36, 53], [42, 53]], '#c4bea8')
@@ -216,7 +219,10 @@ function tidyFile(withTick: boolean): Surface {
   }
   if (withTick) {
     p.ell(46, 51, 6.5, 5.5, TICK)
-    p.line(43, 51, 45, 53, '!#ffffff').line(45, 53, 49, 48, '!#ffffff').line(44, 51, 45, 52, '!#ffffff').line(45, 52, 48, 48, '!#ffffff')
+    // Mirrored about the badge's center: pixel column x and 91 - x swap.
+    const x = (v: number) => (backwards ? 91 - v : v)
+    p.line(x(43), 51, x(45), 53, '!#ffffff').line(x(45), 53, x(49), 48, '!#ffffff')
+    p.line(x(44), 51, x(45), 52, '!#ffffff').line(x(45), 52, x(48), 48, '!#ffffff')
   }
   return p.bake()
 }
@@ -513,6 +519,95 @@ function loopSprites(resolved: Surface): ProblemSprites {
   sparkle(pain, 40, 16, 1, '#ffe060')
   sparkle(pain, 32, 13, 1)
   return problem(loopBody({ rot: 0, step: 1, eyes: 'look' }), walk, [windup, lunge], pain, LOOP, resolved)
+}
+
+// ---------------------------------------------------------------- Green PR
+
+const PR_PAGE = '#eef0e4'
+const PR_FOLD = '#c8ccbc'
+const PR_LEG = '#5a6a5c'
+
+interface PrPose {
+  bob: number
+  step: number
+  lean: number
+  badge: 'worn' | 'raise' | 'fling'
+  eyes: 'smug' | 'squeeze'
+}
+
+/**
+ * A pull request on stubby legs: a page of diff with an approving tick on
+ * its chest. The added lines are green; one removed line is red and spreading.
+ */
+function greenPr(o: PrPose): Surface {
+  const p = new Pix(64, 64)
+  const y = o.bob
+  const l = o.lean
+  const lift = [[0, 2], [1, 1], [2, 0], [1, 1]][o.step & 3]
+  for (const [i, lx] of [[0, 25], [1, 36]]) {
+    const up = lift[i]
+    p.rect(lx, 53, 3, 8 - up, PR_LEG).rect(lx - 1, 60 - up, 5, 2, PR_LEG)
+  }
+  // The page, its top leaning with `lean`, and a folded corner.
+  p.poly([[19 + l, 10 + y], [40 + l, 10 + y], [46 + l, 16 + y], [45, 54], [19, 54]], PR_PAGE)
+  p.poly([[40 + l, 10 + y], [40 + l, 16 + y], [46 + l, 16 + y]], PR_FOLD)
+  p.rect(21 + l, 12 + y, 14, 2, '!#5a8ad0')
+  // The diff: green additions, gray context and one red removal with a crack.
+  const rows: [number, number, string][] = [
+    [33, 18, '#4fae5c'], [36, 12, '#4fae5c'], [39, 20, '#9aa4b4'], [42, 15, '#4fae5c'],
+    [45, 19, '#d0483c'], [48, 10, '#4fae5c'], [51, 16, '#9aa4b4'],
+  ]
+  for (const [ry, w, c] of rows) {
+    const sh = Math.round((l * (54 - ry)) / 44)
+    p.rect(22 + sh, ry + (ry < 44 ? y : 0), w, 1, '!' + c)
+  }
+  p.line(39, 45, 42, 41 + y, '!#d0483c').line(42, 41 + y, 41, 38 + y, '!#d0483c')
+  // Smug eyes: half-lidded and pleased with itself.
+  const ey = 22 + y
+  for (const ex of [26 + l, 35 + l]) {
+    if (o.eyes === 'squeeze') {
+      p.line(ex - 2, ey - 1, ex + 2, ey + 1, '!' + INK).line(ex - 2, ey + 1, ex + 2, ey - 1, '!' + INK)
+      continue
+    }
+    p.ell(ex, ey, 3, 2.5, '!#ffffff')
+    p.rect(ex - 3, ey - 2, 6, 1, '!' + INK)
+    p.rect(ex - 1, ey, 2, 2, '!' + INK)
+  }
+  for (let x = 27; x <= 35; x++) p.set(x + l, 28 + y - (x === 27 || x === 35 ? 1 : 0), '!' + INK)
+  const body = p.bake()
+
+  // The approving badge: worn on the chest, raised, or flung.
+  const b = new Pix(64, 64)
+  if (o.badge === 'worn') {
+    b.ell(15 + l, 30 + y, 6, 6, TICK)
+    tick(b, 12 + l, 30 + y, 2, '!#ffffff', 1)
+  } else if (o.badge === 'raise') {
+    b.line(19 + l, 28 + y, 12 + l, 16 + y, PR_PAGE, 3)
+    b.ell(11 + l, 11 + y, 7, 7, TICK)
+    tick(b, 7 + l, 11 + y, 3, '!#ffffff', 1)
+  } else {
+    b.line(19 + l, 28 + y, 8 + l, 30 + y, PR_PAGE, 3)
+    b.ell(32, 33, 9, 8, TICK)
+    tick(b, 27, 33, 3, '!#ffffff', 2)
+  }
+  const badge = b.bake()
+  if (o.badge === 'fling') burst(badge, 32, 33, 11, 16, '#b8f0c0')
+  return stack(body, badge)
+}
+
+function greenPrSprites(resolved: Surface): ProblemSprites {
+  const base: PrPose = { bob: 0, step: 1, lean: 0, badge: 'worn', eyes: 'smug' }
+  const walk = [
+    { bob: 0, step: 0, lean: -1 },
+    { bob: -1, step: 1, lean: 0 },
+    { bob: 0, step: 2, lean: 1 },
+    { bob: -1, step: 3, lean: 0 },
+  ].map((w) => greenPr({ ...base, ...w }))
+  const attack = [greenPr({ ...base, lean: -2, badge: 'raise' }), greenPr({ ...base, lean: 2, badge: 'fling' })]
+  const pain = tint(greenPr({ ...base, eyes: 'squeeze', lean: -1 }), '#ff8a7a', 0.3)
+  const set = problem(greenPr(base), walk, attack, pain, TICK, resolved)
+  // It stands as a resolved file with its tick on backwards, until it is found out.
+  return { ...set, stand: tidyFile(true, true) }
 }
 
 // ---------------------------------------------------------------- pickups (32x32, placed on the floor)
@@ -841,7 +936,12 @@ export function getSprites(): Sprites {
   if (sprites) return sprites
   const resolved = tidyFile(true)
   sprites = {
-    problems: { slop: slopSprites(resolved), hallucination: halSprites(resolved), loop: loopSprites(resolved) },
+    problems: {
+      slop: slopSprites(resolved),
+      hallucination: halSprites(resolved),
+      loop: loopSprites(resolved),
+      greenpr: greenPrSprites(resolved),
+    },
     pickups: {
       tokens: onFloor(pkTokens()),
       tokens_small: onFloor(pkTokensSmall()),

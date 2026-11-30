@@ -336,7 +336,7 @@ describe('resolving', () => {
     }
     assert.deepEqual(
       Object.values(PROBLEM_SPECS).map((s) => s.points),
-      [100, 400, 200],
+      [100, 400, 200, 300],
     )
   })
 })
