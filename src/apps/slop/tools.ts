@@ -5,7 +5,7 @@
  * loop back while fire is held.
  */
 import { damageProblem, isLive, lineClear } from './actors.ts'
-import { rnd, say, tileGap } from './common.ts'
+import { MSG, rnd, say, tileGap } from './common.ts'
 import type { Actor, Game, ToolId } from './rules.ts'
 
 /** Tools in slot order (slot 1 first). */
@@ -99,7 +99,7 @@ function runTool(game: Game): void {
     else report(game, a, Math.floor(rnd(game) / 6))
   }
   if (p.tokens === 0) {
-    say(game, 'OUT OF TOKENS')
+    say(game, MSG.outOfTokens)
     game.events.push({ type: 'outOfTokens' })
   }
 }

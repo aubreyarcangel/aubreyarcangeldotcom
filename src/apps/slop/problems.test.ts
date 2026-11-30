@@ -197,8 +197,8 @@ describe('chasing', () => {
 })
 
 describe('problem attacks', () => {
-  /** Hurt amounts and hits from one slop shot at tile gap `gap`, over many seeds. */
-  function shots(gap: number, seeds = 300) {
+  /** Hurt amounts and hits from one slop check at tile gap `gap`, over many seeds. */
+  function checks(gap: number, seeds = 300) {
     const hurts: number[] = []
     let hits = 0
     for (let seed = 1; seed <= seeds; seed++) {
@@ -210,7 +210,7 @@ describe('problem attacks', () => {
       enter(a, 'attack')
       run(g, 40)
       const ev = eventsOf(g, 'attack')
-      assert.equal(ev.length, 1, 'one shot after 40 tics')
+      assert.equal(ev.length, 1, 'one check after 40 tics')
       if (ev[0].hit) hits++
       for (const h of eventsOf(g, 'hurt')) hurts.push(h.amount)
     }
@@ -218,9 +218,9 @@ describe('problem attacks', () => {
   }
 
   it('slop damage falls off with distance: up to 63, then 31, then 15', () => {
-    const near = shots(1)
-    const mid = shots(3)
-    const far = shots(8)
+    const near = checks(1)
+    const mid = checks(3)
+    const far = checks(8)
     assert.ok(Math.max(...near.hurts) <= 63 && Math.max(...near.hurts) > 31)
     assert.ok(Math.max(...mid.hurts) <= 31 && Math.max(...mid.hurts) > 15)
     assert.ok(Math.max(...far.hurts) <= 15)

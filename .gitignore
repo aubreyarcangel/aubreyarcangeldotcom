@@ -16,6 +16,7 @@ dist
 
 # editors / local tooling
 .claude/settings.local.json
+HANDOFF.md
 .idea/
 *.swp
 Thumbs.db

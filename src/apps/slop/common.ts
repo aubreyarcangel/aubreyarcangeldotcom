@@ -7,6 +7,29 @@ import type { Game } from './rules.ts'
 /** How long a status-bar message stays up. */
 export const MESSAGE_TICS = 140
 
+/**
+ * Every transient status-line message. Fixed ones are strings, the rest
+ * take a number. textGuards.test.ts checks each is uppercase, at most 28
+ * characters and drawable in the bitmap font, so add new messages here.
+ */
+export const MSG = {
+  needsApproval: 'NEEDS APPROVAL',
+  needsApiKey: 'NEEDS AN API KEY',
+  gotApproval: 'APPROVAL OBTAINED',
+  gotApiKey: 'API KEY OBTAINED',
+  compacted: 'COMPACTED. CONTEXT RESTORED',
+  skill: 'SKILL.MD LOADED: FASTER',
+  sandbox: 'SANDBOX ON: PROTECTED',
+  gpu: 'GPU ACQUIRED',
+  evals: 'EVAL SUITE INSTALLED',
+  verifier: 'FORMAL VERIFIER INSTALLED',
+  lowContext: 'LOW CONTEXT',
+  outOfTokens: 'OUT OF TOKENS',
+  tokens: (n: number) => `+${n} TOKENS`,
+  context: (n: number) => `CONTEXT +${n}%`,
+  floppy: (n: number) => `BACKUP FOUND +${n}`,
+}
+
 /** Show a status-line message. */
 export function say(game: Game, text: string): void {
   game.message = text
