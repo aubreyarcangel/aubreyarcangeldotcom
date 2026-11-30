@@ -294,6 +294,8 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       g = newGame(FLOORS[s.floor - 1].level, { seed: 1 })
       nav.path = null
       nav.goalKey = ''
+      // look() copied the page's walls into the old copy.
+      if (s.walls) g.level.walls.set(s.walls)
     }
     Object.assign(g.player, s.p)
     g.player.area = areaAt(g, s.p.x, s.p.y, g.player.area)
@@ -548,13 +550,14 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     pass('secret', ok, detail)
   }
 
-  /** Retry Floor: a tap on phones; on desktop, Tab from Next Floor (which has focus) and Enter. */
+  /** Retry Floor: a tap on phones; on desktop, focus it and press Enter. */
   const restartAfterTally = async () => {
+    const find = `[...document.querySelectorAll('.slop-tally button')].find((b) => b.textContent === 'Retry Floor')`
     if (phone) {
-      const b = await c.rect(`[...document.querySelectorAll('.slop-tally button')].find((b) => b.textContent === 'Retry Floor')`)
+      const b = await c.rect(find)
       if (b) await c.tap(b.x, b.y)
     } else {
-      await c.press('Tab')
+      await c.evaluate(`${find}?.focus()`)
       await c.press('Enter')
     }
     await sleep(600)
@@ -566,6 +569,18 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   let resets = 0
   if (routeWanted.length) {
     const pct = (v: number) => `${Math.round(v * 100)}%`
+    /** Each context loss since the last exceeded screen: when, where, and what was close. */
+    const losses: { gameSeconds: number; room: string; context: string; tool: string; tokens: number; near: string[] }[] = []
+    let lossContext = (await snap()).p.context
+    /** Log a context loss since the last read, from a snapshot `sync`ed into `g`. */
+    const noteLoss = (s: Snap) => {
+      const p = g.player
+      if (p.context < lossContext) {
+        const near = g.actors.filter((a) => isLive(a) && dist(a) < 6).map((a) => `${a.kind} ${a.state} ${dist(a).toFixed(1)}`)
+        losses.push({ gameSeconds: +(s.tic / TIC_RATE).toFixed(1), room: roomOf(g.level, p.x, p.y), context: `${lossContext} -> ${p.context}`, tool: p.tool, tokens: p.tokens, near })
+      }
+      lossContext = p.context
+    }
     /**
      * Look at the page again and again, for up to `ms`, until `judge` is
      * satisfied. Otherwise the last look that could judge (a failure), or, if
@@ -576,6 +591,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       for (const t0 = Date.now(); ; await sleep(10)) {
         const { s, page } = await look()
         sync(s)
+        noteLoss(s)
         // Out of context during the look (controls are released for it): the exceeded screen is not what these checks judge.
         if (s.phase !== 'playing' || s.mode !== 'game') return failure ?? { ok: false, inconclusive: true, detail: `the game was not playing (${s.mode}, ${s.phase})` }
         const v = judge(s, page)
@@ -669,18 +685,6 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       const m = matchMessage(page, g, s.msg, { skill: s.p.skillTics / POWERUP_TICS, sandbox: s.p.sandboxTics / POWERUP_TICS })
       return { ok: m.pixels >= MIN_INK && m.score >= TEXT_MATCH, detail: `message "${s.msg}": ${pct(m.score)} of ${m.pixels} ink px drawn in its place` }
     })
-    /** Each context loss since the last exceeded screen: when, where, and what was close. */
-    const losses: { gameSeconds: number; room: string; context: string; tool: string; tokens: number; near: string[] }[] = []
-    let lossContext = 100
-    /** Log a context loss since the last read, from a snapshot `sync`ed into `g`. */
-    const noteLoss = (s: Snap) => {
-      const p = g.player
-      if (p.context < lossContext) {
-        const near = g.actors.filter((a) => isLive(a) && dist(a) < 6).map((a) => `${a.kind} ${a.state} ${dist(a).toFixed(1)}`)
-        losses.push({ gameSeconds: +(s.tic / TIC_RATE).toFixed(1), room: roomOf(g.level, p.x, p.y), context: `${lossContext} -> ${p.context}`, tool: p.tool, tokens: p.tokens, near })
-      }
-      lossContext = p.context
-    }
     let prevFlash = 0, prevContext = 100, prevMsg = '', timing: 'off' | 'on' | 'done' = 'off'
     let switchedWithEvals = false
     const t0 = Date.now()
@@ -699,7 +703,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
         losses.length = 0
         note(`route: context exceeded in ${roomOf(g.level, s.p.x, s.p.y)}; retrying (${resets}); context losses in ${rel(file)}`)
         await recoverFromExceeded()
-        lossContext = 100
+        lossContext = (await snap()).p.context
         continue
       }
       sync(s)

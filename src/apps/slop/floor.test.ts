@@ -14,6 +14,7 @@ import {
   playSeconds,
   reachable,
   restartFloor,
+  startLoadout,
   stepTic,
   WALK_FORWARD,
 } from './rules.ts'
@@ -25,7 +26,7 @@ const ROOM = ['#####E#####', '#.........#', '#.>g......#', '#........s#', '#####
 
 describe('context window exceeded', () => {
   it('ends the floor at 0% and restartFloor puts it back with the floor-start score', () => {
-    const g = gameOf(ROOM, { loadout: { score: 1000 } })
+    const g = gameOf(ROOM, { loadout: { ...startLoadout(), score: 1000 } })
     g.actors[0].reaction = 1e9
     run(g, 12, { forward: 1 }) // take the GPU
     assert.equal(g.score, 1100)
@@ -59,7 +60,7 @@ describe('carrying a loadout to the next floor', () => {
     g.phase = 'complete'
   }
   const played = () => {
-    const g = gameOf(ROOM, { loadout: { score: 300 } })
+    const g = gameOf(ROOM, { loadout: { ...startLoadout(), score: 300 } })
     Object.assign(g.player, { context: 64, tokens: 41, chosenTool: 'evals', tool: 'evals', skillTics: 500, sandboxTics: 500 })
     g.player.tools.evals = true
     g.player.keys.approval = true

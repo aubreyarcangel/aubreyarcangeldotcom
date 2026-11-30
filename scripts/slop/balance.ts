@@ -19,8 +19,6 @@ import { join } from 'node:path'
 import { isLive } from '../../src/apps/slop/actors.ts'
 import { DEG, TIC_RATE } from '../../src/apps/slop/common.ts'
 import { FLOORS } from '../../src/apps/slop/floors.ts'
-import { LEVEL1_ROWS } from '../../src/apps/slop/level1.ts'
-import { LEVEL2_ROWS } from '../../src/apps/slop/level2.ts'
 import { idleInput, newGame, parseLevel, playSeconds, stepTic, RUN_TURN_DEG } from '../../src/apps/slop/rules.ts'
 import type { Actor, Tally, TicInput } from '../../src/apps/slop/rules.ts'
 import { toolSlot } from '../../src/apps/slop/tools.ts'
@@ -37,10 +35,9 @@ try {
 } catch (e) {
   usageError(e)
 }
-const ROWS = [LEVEL1_ROWS, LEVEL2_ROWS]
 let level = FLOORS[floor - 1].level
 if (process.env.VARIANT) {
-  const rows = ROWS[floor - 1].map((r) => r.split(''))
+  const rows = FLOORS[floor - 1].rows.map((r) => r.split(''))
   for (const part of process.env.VARIANT.split(';')) {
     const [x, y, c] = part.split(',')
     rows[Number(y)][Number(x)] = c

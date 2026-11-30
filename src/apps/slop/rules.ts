@@ -552,8 +552,8 @@ export function carryOver(game: Game): Loadout {
 export interface NewGameOptions {
   /** Seed for the generator (default 1). */
   seed?: number
-  /** What the floor starts with; anything left out is as at the start of the game. */
-  loadout?: Partial<Loadout>
+  /** What the floor starts with (default: `startLoadout()`). */
+  loadout?: Loadout
 }
 
 export function newGame(source: Level, opts: NewGameOptions = {}): Game {
@@ -562,7 +562,7 @@ export function newGame(source: Level, opts: NewGameOptions = {}): Game {
   const start = level.start
   const startArea = areas.of[Math.floor(start.y) * level.size + Math.floor(start.x)]
   const actors = spawnProblems(level, areas)
-  const floorStart = { ...startLoadout(), ...opts.loadout }
+  const floorStart = { ...(opts.loadout ?? startLoadout()) }
   floorStart.tools = { ...floorStart.tools }
   const { score, context, tokens, tool } = floorStart
   return {
