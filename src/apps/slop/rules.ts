@@ -760,11 +760,23 @@ function secretAt(level: Level, pushed: Uint8Array, x: number, y: number): numbe
   return level.secrets.findIndex((s, k) => s.x === x && s.y === y && !pushed[k])
 }
 
-/** Tiles a wall at (x, y) slides along (dx, dy): up to PUSH_DIST, while `free` says the next tile is open. */
-function slideDistance(x: number, y: number, dx: number, dy: number, free: (x: number, y: number) => boolean): number {
+type TileTest = (x: number, y: number) => boolean
+
+/**
+ * Tiles a wall at (x, y) slides along (dx, dy): up to PUSH_DIST while `free`
+ * says the next tile is open, but never to rest on a tile where `holdsItem`
+ * (a pickup or key lying there): it may pass over one, not stop on it.
+ */
+function slideDistance(x: number, y: number, dx: number, dy: number, free: TileTest, holdsItem: TileTest): number {
   let dist = 0
   while (dist < PUSH_DIST && free(x + dx * (dist + 1), y + dy * (dist + 1))) dist++
+  while (dist > 0 && holdsItem(x + dx * dist, y + dy * dist)) dist--
   return dist
+}
+
+/** Is a pickup or key lying in tile (x, y)? */
+function itemAt(game: Game, x: number, y: number): boolean {
+  return game.entities.some((e) => e.active && Math.floor(e.x) === x && Math.floor(e.y) === y)
 }
 
 /** Can a sliding wall move into tile (x, y): open floor, no door, nothing standing there? */
@@ -785,7 +797,14 @@ function pushSecret(game: Game, x: number, y: number): void {
   const k = secretAt(game.level, game.secretsPushed, x, y)
   if (k < 0) return
   const [dx, dy] = DIRS[facingDir(game.player.angle)]
-  const dist = slideDistance(x, y, dx, dy, (tx, ty) => slideFree(game, tx, ty))
+  const dist = slideDistance(
+    x,
+    y,
+    dx,
+    dy,
+    (tx, ty) => slideFree(game, tx, ty),
+    (tx, ty) => itemAt(game, tx, ty),
+  )
   if (!dist) return
   const lv = game.level
   const wall = lv.walls[y * lv.size + x]
@@ -802,22 +821,31 @@ function pushSecret(game: Game, x: number, y: number): void {
 function updatePushwall(game: Game): void {
   const w = game.pushwall
   if (!w) return
+  const lv = game.level
+  const n = lv.size
+  /** Index of the tile after tile `k` of its path (k = 0 is where it started). */
+  const ahead = (k: number) => (w.y + w.dy * (k + 1)) * n + w.x + w.dx * (k + 1)
+  /** Start into the tile after tile `k` if it is free: it blocks from then on. */
+  const enter = (k: number) => {
+    const i = ahead(k)
+    if (!slideFree(game, i % n, (i / n) | 0)) return false
+    lv.walls[i] = w.wall
+    return true
+  }
+  // Waiting at the end of a tile (see below): the tile ahead is not solid yet.
+  const at = w.tics / PUSH_TICS
+  if (at > 0 && Number.isInteger(at) && !lv.walls[ahead(at)] && !enter(at)) return
   w.tics++
   w.offset = w.tics / PUSH_TICS
   if (w.tics % PUSH_TICS) return
-  const lv = game.level
-  const n = lv.size
   const k = w.tics / PUSH_TICS
   // Fully into tile k: the tile behind it is open floor now.
   lv.walls[(w.y + w.dy * (k - 1)) * n + w.x + w.dx * (k - 1)] = 0
   if (k < w.dist) {
-    const nx = w.x + w.dx * (k + 1)
-    const ny = w.y + w.dy * (k + 1)
-    if (slideFree(game, nx, ny)) {
-      lv.walls[ny * n + nx] = w.wall
-      return
-    }
-    // Something stepped into its path: it stops here.
+    if (enter(k)) return
+    // Something stepped into its path. It never comes to rest on a pickup:
+    // there it waits for the way on to clear. Anywhere else it stops here.
+    if (itemAt(game, w.x + w.dx * k, w.y + w.dy * k)) return
     w.dist = k
   }
   game.pushwall = null
@@ -996,12 +1024,14 @@ export function reachable(
   const walls = level.walls.slice()
   const pushed = new Uint8Array(level.secrets.length)
   const open = (x: number, y: number) => inside(level, x, y) && !walls[y * n + x] && level.doorAt[y * n + x] < 0
+  const holdsItem = (x: number, y: number) =>
+    [...level.pickups, ...level.keys].some((p) => Math.floor(p.x) === x && Math.floor(p.y) === y)
   /** Push the secret at (x, y) along (dx, dy) if it is one and has room; true if it moved. */
   const push = (x: number, y: number, dx: number, dy: number) => {
     if (opts.pushWalls === false) return false
     const k = secretAt(level, pushed, x, y)
     if (k < 0) return false
-    const dist = slideDistance(x, y, dx, dy, open)
+    const dist = slideDistance(x, y, dx, dy, open, holdsItem)
     if (!dist) return false
     pushed[k] = 1
     walls[(y + dy * dist) * n + x + dx * dist] = walls[y * n + x]

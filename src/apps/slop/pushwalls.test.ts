@@ -144,6 +144,49 @@ describe('push walls', () => {
     assert.equal(wallAt(g, 6, 3), 0)
   })
 
+  it('never comes to rest on a pickup: it stops short of one, or passes over it', () => {
+    // A GPU on the second tile: the wall stops after one, and the GPU stays in reach around it.
+    const g = gameOf(['#######E#', '#>.*.g..#', '#.......#', '#########'])
+    at(g, 2.5, 1.5, 0)
+    use(g)
+    assert.equal(g.pushwall?.dist, 1)
+    settle(g)
+    assert.deepEqual([wallAt(g, 3, 1), wallAt(g, 4, 1) > 0, wallAt(g, 5, 1)], [0, true, 0])
+    assert.equal(reachable(g.level, g.player, {}, { pushWalls: false })[1 * 64 + 5], 1)
+    // A GPU on the first tile and room past it: it slides over the GPU and leaves it free.
+    const h = gameOf(['#######E#', '#>.*g..##', '#.......#', '#########'])
+    at(h, 2.5, 1.5, 0)
+    use(h)
+    assert.equal(h.pushwall?.dist, 2)
+    settle(h)
+    assert.deepEqual([wallAt(h, 4, 1), wallAt(h, 5, 1) > 0], [0, true])
+    // With only the GPU's tile free it does not move at all.
+    const k = gameOf(['#######E#', '#>.*g#..#', '#.......#', '#########'])
+    at(k, 2.5, 1.5, 0)
+    use(k)
+    assert.equal(k.pushwall, null)
+    assert.equal(k.secretsFound, 0)
+  })
+
+  it('waits on a pickup tile while something blocks its way on, then carries on', () => {
+    const g = gameOf(['#######E#', '#>.*g..##', '#.......#', '#########'])
+    at(g, 2.5, 1.5, 0)
+    use(g)
+    assert.equal(g.pushwall?.dist, 2)
+    at(g, 5.5, 1.5, 0) // stand where it is going next
+    run(g, PUSH_TICS + 30)
+    assert.ok(g.pushwall, 'still moving')
+    assert.equal(g.pushwall.tics, PUSH_TICS, 'held at the end of the GPU tile')
+    assert.deepEqual([wallAt(g, 3, 1), wallAt(g, 4, 1) > 0, wallAt(g, 5, 1)], [0, true, 0])
+    at(g, 5.5, 2.5, 0) // step aside
+    settle(g)
+    assert.deepEqual([wallAt(g, 4, 1), wallAt(g, 5, 1) > 0], [0, true])
+    const gpu = g.entities.find((e) => e.kind === 'pickup' && e.item === 'gpu')!
+    at(g, gpu.x, gpu.y, 0)
+    run(g, 1)
+    assert.equal(gpu.active, false)
+  })
+
   it('problems never push walls', () => {
     const g = gameOf(['#######E#', '#>......#', '#.....s.#', '###*#####', '#.......#', '#########'])
     at(g, 3.5, 4.5, 0) // in the room past the wall
