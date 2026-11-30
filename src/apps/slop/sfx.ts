@@ -365,7 +365,7 @@ export function createSfx(Ctor?: AudioCtor): SfxPlayer {
   let ctx: AudioContext | null = null
   let input: GainNode | null = null
   let noise: AudioBuffer | null = null
-  /** A resume() started in a gesture has not settled yet. */
+  /** A resume() started in a gesture has not settled yet (so unlock() does not start another). */
   let resuming = false
   const voices: Voice[] = []
 
@@ -395,7 +395,11 @@ export function createSfx(Ctor?: AudioCtor): SfxPlayer {
       // Outside a gesture the browser would refuse (and warn); wait for the next one.
       const nav = typeof navigator === 'undefined' ? undefined : (navigator as { userActivation?: { isActive: boolean } })
       if (!Ctor && nav?.userActivation && !nav.userActivation.isActive) return
-      if (!ctx) {
+      // A context the browser closed (or never had) is replaced with a new one.
+      if (!ctx || ctx.state === 'closed') {
+        while (voices.length) stopVoice(voices[0])
+        ctx = input = noise = null
+        resuming = false
         const C = find()
         if (!C) return
         try {
@@ -408,7 +412,7 @@ export function createSfx(Ctor?: AudioCtor): SfxPlayer {
         }
       }
       // 'interrupted' is Safari's word for a context paused by the system.
-      if (ctx.state !== 'running' && ctx.state !== 'closed') {
+      if (ctx.state !== 'running' && !resuming) {
         resuming = true
         ctx.resume().then(
           () => (resuming = false),
@@ -419,8 +423,9 @@ export function createSfx(Ctor?: AudioCtor): SfxPlayer {
     play(name, opts) {
       const c = ctx
       if (!c || !input || !noise || !RECIPES[name]) return
-      // A suspended context would save sounds up and play them all at once later.
-      if (c.state !== 'running' && !resuming) return
+      // Until the clock runs (even with a resume() on the way) sounds would
+      // pile up and all play at once when it starts: skip them instead.
+      if (c.state !== 'running') return
       while (voices.length >= MAX_VOICES) stopVoice(voices[0])
       const v = scheduleSfx(c, input, noise, name, c.currentTime + 0.005 + Math.max(0, opts?.delay ?? 0), opts)
       voices.push(v)
