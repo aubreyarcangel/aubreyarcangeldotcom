@@ -50,6 +50,11 @@ describe('help text', () => {
     const titles = (touch: boolean) => helpSectionsFor(touch).find((s) => s.id === 'controls')!.groups.map((g) => g.title)
     assert.deepEqual(titles(false), ['Keyboard and mouse', 'Phone'])
     assert.deepEqual(titles(true), ['Phone', 'Keyboard and mouse'])
+    const phone = helpSectionsFor(true).find((s) => s.id === 'controls')!.groups[0]
+    assert.deepEqual(
+      phone.entries.map((e) => e.name),
+      ['Left pad', 'CHECK', 'USE', 'TOOL', 'SOUND', '?'],
+    )
     assert.equal(helpSectionsFor(false), HELP_SECTIONS)
     assert.deepEqual(
       helpSectionsFor(true).map((s) => s.id),
