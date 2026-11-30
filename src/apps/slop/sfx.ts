@@ -8,7 +8,7 @@ import type { PlayOpts, SfxName, SfxPlayer } from './sound.ts'
 
 /**
  * One layer of an effect. An oscillator by default; with `n` set it is
- * noise through a filter of that type. f0 to f1 is an exponential sweep of
+ * noise through a filter of that type. hz to toHz is an exponential sweep of
  * the pitch (or of the filter cutoff for noise).
  */
 export interface Part {
@@ -16,124 +16,125 @@ export interface Part {
   at?: number
   dur: number
   /** Oscillator wave, default square. */
-  w?: OscillatorType
+  wave?: OscillatorType
   /** Noise through this filter instead of an oscillator. */
-  n?: BiquadFilterType
-  f0: number
-  f1?: number
+  noise?: BiquadFilterType
+  /** Pitch (or the noise filter's cutoff) in Hz at the start, and at the end if it sweeps. */
+  hz: number
+  toHz?: number
   /** Filter Q, for noise. */
   q?: number
   /** Peak gain, default 0.4. */
-  g?: number
+  gain?: number
   /** Attack, seconds, default 0.004. */
-  a?: number
+  attack?: number
   /** Vibrato: rate in Hz, depth in Hz. */
-  wob?: [number, number]
+  vibrato?: [number, number]
 }
 
 /** Notes in a row, one Part each. */
-function seq(freqs: number[], step: number, dur: number, w: OscillatorType, g: number, at = 0): Part[] {
-  return freqs.map((f, i) => ({ at: at + i * step, dur, w, f0: f, g }))
+function seq(freqs: number[], step: number, dur: number, wave: OscillatorType, gain: number, at = 0): Part[] {
+  return freqs.map((f, i) => ({ at: at + i * step, dur, wave, hz: f, gain }))
 }
 /** A soft low knock (latches, stamps, switches). */
-const knock = (at: number, g: number): Part[] => [
-  { at, dur: 0.12, w: 'triangle', f0: 170, f1: 55, g },
-  { at, dur: 0.05, n: 'lowpass', f0: 1400, f1: 250, g: g * 0.5 },
+const knock = (at: number, gain: number): Part[] => [
+  { at, dur: 0.12, wave: 'triangle', hz: 170, toHz: 55, gain },
+  { at, dur: 0.05, noise: 'lowpass', hz: 1400, toHz: 250, gain: gain * 0.5 },
 ]
 /** Little noise ticks, like a drive head seeking. */
-const ticks = (count: number, step: number, f: number, g: number, at = 0): Part[] =>
-  Array.from({ length: count }, (_, i) => ({ at: at + i * step, dur: 0.018, n: 'bandpass' as const, f0: f, q: 4, g }))
+const ticks = (count: number, step: number, f: number, gain: number, at = 0): Part[] =>
+  Array.from({ length: count }, (_, i) => ({ at: at + i * step, dur: 0.018, noise: 'bandpass' as const, hz: f, q: 4, gain }))
 
 export const RECIPES: Record<SfxName, Part[]> = {
   // Tools
   useLinter: [
-    { dur: 0.14, n: 'bandpass', f0: 900, f1: 5200, q: 1.6, g: 0.55, a: 0.03 },
-    { at: 0.03, dur: 0.08, w: 'triangle', f0: 1400, f1: 2400, g: 0.08 },
+    { dur: 0.14, noise: 'bandpass', hz: 900, toHz: 5200, q: 1.6, gain: 0.55, attack: 0.03 },
+    { at: 0.03, dur: 0.08, wave: 'triangle', hz: 1400, toHz: 2400, gain: 0.08 },
   ],
   useUnitTest: [
-    { dur: 0.012, w: 'square', f0: 2200, g: 0.25 },
-    { at: 0.025, dur: 0.06, w: 'square', f0: 1320, g: 0.2 },
+    { dur: 0.012, wave: 'square', hz: 2200, gain: 0.25 },
+    { at: 0.025, dur: 0.06, wave: 'square', hz: 1320, gain: 0.2 },
   ],
   useEvals: [
     ...seq([988, 1175, 988], 0.045, 0.03, 'square', 0.18),
     ...ticks(3, 0.045, 3000, 0.35),
   ],
   useVerifier: [
-    { dur: 0.22, w: 'triangle', f0: 180, f1: 45, g: 0.75 },
-    { dur: 0.08, w: 'square', f0: 90, f1: 60, g: 0.15 },
-    { dur: 0.09, n: 'lowpass', f0: 1800, f1: 160, g: 0.55 },
-    { at: 0.1, dur: 0.05, n: 'bandpass', f0: 2500, q: 3, g: 0.15 },
+    { dur: 0.22, wave: 'triangle', hz: 180, toHz: 45, gain: 0.75 },
+    { dur: 0.08, wave: 'square', hz: 90, toHz: 60, gain: 0.15 },
+    { dur: 0.09, noise: 'lowpass', hz: 1800, toHz: 160, gain: 0.55 },
+    { at: 0.1, dur: 0.05, noise: 'bandpass', hz: 2500, q: 3, gain: 0.15 },
   ],
   toolHit: [
-    { dur: 0.06, w: 'triangle', f0: 760, f1: 380, g: 0.5 },
-    { dur: 0.03, n: 'bandpass', f0: 2600, q: 2, g: 0.3 },
+    { dur: 0.06, wave: 'triangle', hz: 760, toHz: 380, gain: 0.5 },
+    { dur: 0.03, noise: 'bandpass', hz: 2600, q: 2, gain: 0.3 },
   ],
-  toolMiss: [{ dur: 0.07, n: 'lowpass', f0: 700, f1: 220, g: 0.6 }],
+  toolMiss: [{ dur: 0.07, noise: 'lowpass', hz: 700, toHz: 220, gain: 0.6 }],
   outOfTokens: [
-    { dur: 0.02, w: 'square', f0: 240, g: 0.22 },
-    { at: 0.09, dur: 0.02, w: 'square', f0: 200, g: 0.22 },
+    { dur: 0.02, wave: 'square', hz: 240, gain: 0.22 },
+    { at: 0.09, dur: 0.02, wave: 'square', hz: 200, gain: 0.22 },
   ],
   toolSwitch: [
-    { dur: 0.025, w: 'square', f0: 620, g: 0.16 },
-    { at: 0.04, dur: 0.035, w: 'square', f0: 930, g: 0.16 },
+    { dur: 0.025, wave: 'square', hz: 620, gain: 0.16 },
+    { at: 0.04, dur: 0.035, wave: 'square', hz: 930, gain: 0.16 },
   ],
 
   // Problems
   slopAlert: [
-    { dur: 0.32, w: 'triangle', f0: 210, f1: 120, g: 0.5, a: 0.02, wob: [12, 30] },
-    { dur: 0.32, w: 'sine', f0: 105, f1: 62, g: 0.35, a: 0.02 },
+    { dur: 0.32, wave: 'triangle', hz: 210, toHz: 120, gain: 0.5, attack: 0.02, vibrato: [12, 30] },
+    { dur: 0.32, wave: 'sine', hz: 105, toHz: 62, gain: 0.35, attack: 0.02 },
   ],
   loopAlert: seq([660, 880, 660, 880], 0.06, 0.045, 'square', 0.16),
   slopAttack: [
-    { dur: 0.13, w: 'triangle', f0: 260, f1: 820, g: 0.45 },
-    { dur: 0.08, n: 'lowpass', f0: 900, f1: 300, g: 0.3 },
+    { dur: 0.13, wave: 'triangle', hz: 260, toHz: 820, gain: 0.45 },
+    { dur: 0.08, noise: 'lowpass', hz: 900, toHz: 300, gain: 0.3 },
   ],
   hallucinationAttack: [
-    { dur: 0.26, w: 'sine', f0: 1250, f1: 620, g: 0.25, a: 0.02, wob: [9, 25] },
-    { dur: 0.26, w: 'sine', f0: 1265, f1: 600, g: 0.2, a: 0.02, wob: [7, 30] },
+    { dur: 0.26, wave: 'sine', hz: 1250, toHz: 620, gain: 0.25, attack: 0.02, vibrato: [9, 25] },
+    { dur: 0.26, wave: 'sine', hz: 1265, toHz: 600, gain: 0.2, attack: 0.02, vibrato: [7, 30] },
   ],
   loopAttack: [
-    { dur: 0.07, w: 'square', f0: 1300, f1: 420, g: 0.16 },
-    { at: 0.08, dur: 0.07, w: 'square', f0: 1300, f1: 420, g: 0.16 },
+    { dur: 0.07, wave: 'square', hz: 1300, toHz: 420, gain: 0.16 },
+    { at: 0.08, dur: 0.07, wave: 'square', hz: 1300, toHz: 420, gain: 0.16 },
   ],
   problemPain: [
-    { dur: 0.07, w: 'square', f0: 330, f1: 220, g: 0.25 },
-    { dur: 0.04, n: 'bandpass', f0: 1500, q: 2, g: 0.4 },
+    { dur: 0.07, wave: 'square', hz: 330, toHz: 220, gain: 0.25 },
+    { dur: 0.04, noise: 'bandpass', hz: 1500, q: 2, gain: 0.4 },
   ],
   problemResolved: [
-    { dur: 0.05, n: 'highpass', f0: 3500, f1: 2000, g: 0.18 },
-    { at: 0.04, dur: 0.12, w: 'triangle', f0: 1047, g: 0.4 },
-    { at: 0.1, dur: 0.28, w: 'triangle', f0: 1568, g: 0.4 },
-    { at: 0.1, dur: 0.2, w: 'square', f0: 1568, g: 0.04 },
+    { dur: 0.05, noise: 'highpass', hz: 3500, toHz: 2000, gain: 0.18 },
+    { at: 0.04, dur: 0.12, wave: 'triangle', hz: 1047, gain: 0.4 },
+    { at: 0.1, dur: 0.28, wave: 'triangle', hz: 1568, gain: 0.4 },
+    { at: 0.1, dur: 0.2, wave: 'square', hz: 1568, gain: 0.04 },
   ],
 
   // Player
   hurt: [
-    { dur: 0.2, w: 'sine', f0: 150, f1: 55, g: 0.75 },
-    { dur: 0.09, n: 'lowpass', f0: 700, f1: 150, g: 0.35 },
+    { dur: 0.2, wave: 'sine', hz: 150, toHz: 55, gain: 0.75 },
+    { dur: 0.09, noise: 'lowpass', hz: 700, toHz: 150, gain: 0.35 },
   ],
   lowContext: seq([880, 880], 0.18, 0.1, 'triangle', 0.35),
-  powerupEnd: [{ dur: 0.16, w: 'triangle', f0: 784, f1: 523, g: 0.3 }],
+  powerupEnd: [{ dur: 0.16, wave: 'triangle', hz: 784, toHz: 523, gain: 0.3 }],
   contextExceeded: [
-    { dur: 1.2, w: 'triangle', f0: 660, f1: 55, g: 0.45, a: 0.02 },
-    { dur: 1.1, w: 'square', f0: 330, f1: 28, g: 0.06, a: 0.02 },
+    { dur: 1.2, wave: 'triangle', hz: 660, toHz: 55, gain: 0.45, attack: 0.02 },
+    { dur: 1.1, wave: 'square', hz: 330, toHz: 28, gain: 0.06, attack: 0.02 },
   ],
 
   // Pickups
   pickupTokens: seq([988, 1319], 0.05, 0.07, 'square', 0.16),
   pickupContext: seq([523, 659, 784], 0.05, 0.08, 'triangle', 0.4),
   pickupCompaction: [
-    { dur: 0.25, w: 'triangle', f0: 300, f1: 1200, g: 0.35 },
+    { dur: 0.25, wave: 'triangle', hz: 300, toHz: 1200, gain: 0.35 },
     ...seq([1047, 1319, 1568], 0.06, 0.09, 'triangle', 0.35, 0.24),
   ],
   pickupSkill: [
     ...seq([523, 659, 784, 1047, 1319], 0.055, 0.08, 'square', 0.14),
-    { at: 0.28, dur: 0.3, w: 'triangle', f0: 1568, g: 0.35, wob: [12, 10] },
+    { at: 0.28, dur: 0.3, wave: 'triangle', hz: 1568, gain: 0.35, vibrato: [12, 10] },
   ],
   pickupSandbox: [
-    { dur: 0.25, w: 'triangle', f0: 220, f1: 440, g: 0.4 },
-    { at: 0.2, dur: 0.22, w: 'triangle', f0: 440, g: 0.3, wob: [10, 8] },
-    { at: 0.2, dur: 0.18, w: 'square', f0: 880, g: 0.05 },
+    { dur: 0.25, wave: 'triangle', hz: 220, toHz: 440, gain: 0.4 },
+    { at: 0.2, dur: 0.22, wave: 'triangle', hz: 440, gain: 0.3, vibrato: [10, 8] },
+    { at: 0.2, dur: 0.18, wave: 'square', hz: 880, gain: 0.05 },
   ],
   pickupGpu: [
     ...seq([1319, 1760, 2093, 2637], 0.04, 0.06, 'square', 0.1),
@@ -145,37 +146,37 @@ export const RECIPES: Record<SfxName, Part[]> = {
   ],
   pickupTool: [
     ...seq([392, 523, 659, 784], 0.07, 0.1, 'square', 0.14),
-    { at: 0.28, dur: 0.32, w: 'triangle', f0: 1047, g: 0.4 },
+    { at: 0.28, dur: 0.32, wave: 'triangle', hz: 1047, gain: 0.4 },
   ],
   pickupKey: [
-    { dur: 0.1, w: 'triangle', f0: 1200, g: 0.4 },
-    { at: 0.09, dur: 0.24, w: 'triangle', f0: 1600, g: 0.4 },
-    { at: 0.09, dur: 0.2, w: 'square', f0: 3200, g: 0.03 },
+    { dur: 0.1, wave: 'triangle', hz: 1200, gain: 0.4 },
+    { at: 0.09, dur: 0.24, wave: 'triangle', hz: 1600, gain: 0.4 },
+    { at: 0.09, dur: 0.2, wave: 'square', hz: 3200, gain: 0.03 },
   ],
 
   // World
   doorOpen: [
-    { dur: 0.45, n: 'bandpass', f0: 300, f1: 2000, q: 2, g: 0.5, a: 0.05 },
-    { dur: 0.45, w: 'triangle', f0: 70, f1: 85, g: 0.2, a: 0.05 },
+    { dur: 0.45, noise: 'bandpass', hz: 300, toHz: 2000, q: 2, gain: 0.5, attack: 0.05 },
+    { dur: 0.45, wave: 'triangle', hz: 70, toHz: 85, gain: 0.2, attack: 0.05 },
   ],
   doorClose: [
-    { dur: 0.34, n: 'bandpass', f0: 2000, f1: 300, q: 2, g: 0.5, a: 0.03 },
+    { dur: 0.34, noise: 'bandpass', hz: 2000, toHz: 300, q: 2, gain: 0.5, attack: 0.03 },
     ...knock(0.32, 0.6),
   ],
   doorLocked: [
-    { dur: 0.12, w: 'square', f0: 98, g: 0.25 },
-    { dur: 0.12, w: 'triangle', f0: 196, g: 0.25 },
-    { at: 0.17, dur: 0.14, w: 'square', f0: 87, g: 0.25 },
-    { at: 0.17, dur: 0.14, w: 'triangle', f0: 175, g: 0.25 },
+    { dur: 0.12, wave: 'square', hz: 98, gain: 0.25 },
+    { dur: 0.12, wave: 'triangle', hz: 196, gain: 0.25 },
+    { at: 0.17, dur: 0.14, wave: 'square', hz: 87, gain: 0.25 },
+    { at: 0.17, dur: 0.14, wave: 'triangle', hz: 175, gain: 0.25 },
   ],
   secretFound: [
     ...seq([392, 494, 587, 740], 0.09, 0.14, 'triangle', 0.35),
-    { at: 0.36, dur: 0.5, w: 'sine', f0: 1480, g: 0.25, wob: [6, 12] },
+    { at: 0.36, dur: 0.5, wave: 'sine', hz: 1480, gain: 0.25, vibrato: [6, 12] },
   ],
   wallSlide: [
-    { dur: 1.1, n: 'lowpass', f0: 160, f1: 260, q: 2, g: 0.8, a: 0.12 },
-    { dur: 1.1, w: 'triangle', f0: 48, f1: 52, g: 0.3, a: 0.12, wob: [7, 3] },
-    { at: 1.0, dur: 0.14, n: 'lowpass', f0: 900, f1: 200, g: 0.35 },
+    { dur: 1.1, noise: 'lowpass', hz: 160, toHz: 260, q: 2, gain: 0.8, attack: 0.12 },
+    { dur: 1.1, wave: 'triangle', hz: 48, toHz: 52, gain: 0.3, attack: 0.12, vibrato: [7, 3] },
+    { at: 1.0, dur: 0.14, noise: 'lowpass', hz: 900, toHz: 200, gain: 0.35 },
   ],
   deploy: [
     ...knock(0, 0.7),
@@ -184,17 +185,17 @@ export const RECIPES: Record<SfxName, Part[]> = {
 
   // Screens
   menuStart: [
-    { dur: 0.14, w: 'square', f0: 220, f1: 880, g: 0.14 },
-    { at: 0.15, dur: 0.1, w: 'triangle', f0: 1320, g: 0.35 },
+    { dur: 0.14, wave: 'square', hz: 220, toHz: 880, gain: 0.14 },
+    { at: 0.15, dur: 0.1, wave: 'triangle', hz: 1320, gain: 0.35 },
   ],
   floorComplete: [
     // lead
     ...seq([659, 784, 880, 784], 0.13, 0.11, 'square', 0.13),
-    { at: 0.56, dur: 0.6, w: 'square', f0: 1047, g: 0.13, wob: [6, 6] },
+    { at: 0.56, dur: 0.6, wave: 'square', hz: 1047, gain: 0.13, vibrato: [6, 6] },
     // bass
-    { dur: 0.36, w: 'triangle', f0: 262, g: 0.4 },
-    { at: 0.39, dur: 0.15, w: 'triangle', f0: 196, g: 0.4 },
-    { at: 0.56, dur: 0.7, w: 'triangle', f0: 262, g: 0.4 },
+    { dur: 0.36, wave: 'triangle', hz: 262, gain: 0.4 },
+    { at: 0.39, dur: 0.15, wave: 'triangle', hz: 196, gain: 0.4 },
+    { at: 0.56, dur: 0.7, wave: 'triangle', hz: 262, gain: 0.4 },
     // a sparkle on top
     ...seq([2093, 2637, 3136], 0.05, 0.06, 'triangle', 0.08, 0.6),
   ],
@@ -304,20 +305,20 @@ export function scheduleSfx(
     const t = t0 + (p.at ?? 0)
     const end = t + p.dur
     const env = c.createGain()
-    const atk = Math.min(p.a ?? 0.004, p.dur * 0.5)
+    const atk = Math.min(p.attack ?? 0.004, p.dur * 0.5)
     env.gain.setValueAtTime(TINY, t)
-    env.gain.linearRampToValueAtTime(p.g ?? 0.4, t + atk)
+    env.gain.linearRampToValueAtTime(p.gain ?? 0.4, t + atk)
     env.gain.exponentialRampToValueAtTime(TINY, end)
     env.connect(bus)
     v.nodes.push(env)
     let src: AudioScheduledSourceNode
     let sweep: AudioParam
-    if (p.n) {
+    if (p.noise) {
       const bs = c.createBufferSource()
       bs.buffer = noise
       bs.loop = true
       const f = c.createBiquadFilter()
-      f.type = p.n
+      f.type = p.noise
       f.Q.value = p.q ?? 0.7
       bs.connect(f)
       f.connect(env)
@@ -326,16 +327,16 @@ export function scheduleSfx(
       sweep = f.frequency
     } else {
       const o = c.createOscillator()
-      o.type = p.w ?? 'square'
+      o.type = p.wave ?? 'square'
       o.connect(env)
       v.nodes.push(o)
       src = o
       sweep = o.frequency
-      if (p.wob) {
+      if (p.vibrato) {
         const lfo = c.createOscillator()
         const depth = c.createGain()
-        lfo.frequency.value = p.wob[0]
-        depth.gain.value = p.wob[1]
+        lfo.frequency.value = p.vibrato[0]
+        depth.gain.value = p.vibrato[1]
         lfo.connect(depth)
         depth.connect(o.frequency)
         lfo.start(t)
@@ -344,8 +345,8 @@ export function scheduleSfx(
         v.sources.push(lfo)
       }
     }
-    sweep.setValueAtTime(p.f0, t)
-    if (p.f1 !== undefined && p.f1 !== p.f0) sweep.exponentialRampToValueAtTime(p.f1, end)
+    sweep.setValueAtTime(p.hz, t)
+    if (p.toHz !== undefined && p.toHz !== p.hz) sweep.exponentialRampToValueAtTime(p.toHz, end)
     src.start(t)
     src.stop(end + 0.02)
     v.sources.push(src)
