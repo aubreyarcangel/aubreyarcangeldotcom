@@ -7,7 +7,6 @@ import { getSprites } from './sprites.ts'
 import {
   GLANCE_HURT_TICS,
   HURT_FACE_TICS,
-  MODEL_LINE,
   PICKUP_FLASH_MS,
   buildExtras,
   chooseFace,
@@ -133,7 +132,6 @@ describe('buildExtras', () => {
     assert.equal(h.powerups.sandbox, 0)
     assert.equal(h.message, 'GPU ACQUIRED')
     assert.equal(h.partnerLine, 'READY WHEN YOU ARE')
-    assert.equal(h.modelLine, MODEL_LINE)
     game.message = ''
     assert.equal(buildExtras(game, ui).hud.message, null)
   })

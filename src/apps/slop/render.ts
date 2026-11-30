@@ -1,7 +1,7 @@
 /**
  * Draws a Slop 3D frame into a 320x200 pixel buffer: raycast walls and doors,
  * z-buffered world sprites, the held tool, full-view tint flashes, the HUD
- * (status bar, message, partner line, power-up timers) and in-canvas panels.
+ * (status bar, message, partner line, power-up timers).
  *
  * The core (`createPainter`) paints into any 320x200 `Surface`, so it runs
  * headless; `createRenderer` is the thin canvas wrapper. The world geometry
@@ -29,7 +29,6 @@ const MIN_WALL_DIST = 1e-3
 
 const CEILING = pack('#1c2028')
 const FLOOR = pack('#3e444e')
-const DIM = pack('#000018')
 
 /** Multiply a packed pixel's RGB by s/256. */
 const shadePx = (c: number, s: number) =>
@@ -107,8 +106,6 @@ export interface Hud {
   ownedTools: readonly boolean[]
   /** 0-based active slot. */
   activeTool: number
-  /** Shown on the floor-complete panel, e.g. 'MODEL: NUMBER ONE THIS WEEK'. */
-  modelLine: string
   /** Transient status line, capitals, at most 28 characters; drawn at the top of the view. */
   message: string | null
   /** Pair-partner one-liner, at most 28 characters; drawn as a caption above the face. */
@@ -131,10 +128,8 @@ export interface ViewExtras {
   hud: Hud
 }
 
-export type Overlay =
-  | { kind: 'none' }
-  | { kind: 'paused'; touch: boolean }
-  | { kind: 'complete'; touch: boolean; seconds: number }
+/** Panels drawn over the view. None are left: pause and the tally are drawn elsewhere (screens.ts, React). */
+export type Overlay = { kind: 'none' }
 
 /** Paints frames into a caller-owned 320x200 surface; keeps its own scratch buffers. */
 export interface Painter {
@@ -142,7 +137,7 @@ export interface Painter {
 }
 
 export interface Renderer {
-  draw(world: RenderWorld, overlay: Overlay, extras?: ViewExtras): void
+  draw(world: RenderWorld, overlay: Overlay, extras: ViewExtras): void
   /**
    * Paint straight into the 320x200 frame and show it. The frame still holds
    * the last picture, so `paint` can draw over it (a pause panel) or cover it
@@ -168,7 +163,6 @@ export function blankHud(): Hud {
     toolName: 'TOOL',
     ownedTools: [true, false, false, false],
     activeTool: 0,
-    modelLine: '',
     message: null,
     partnerLine: null,
     powerups: { skill: 0, sandbox: 0 },
@@ -187,7 +181,7 @@ export function createPainter(): Painter {
   let statusFace: Surface | null = null
   let statusIcon: Surface | null = null
 
-  const paint = (frame: Surface, world: RenderWorld, extras: ViewExtras, overlay: Overlay) => {
+  const paint = (frame: Surface, world: RenderWorld, extras: ViewExtras, _overlay: Overlay) => {
     castWalls(frame, world, art, zbuf)
     const n = extras.sprites.length
     if (n > order.length) {
@@ -218,8 +212,6 @@ export function createPainter(): Painter {
       drawStatus(status, hud, art)
     }
     frame.px.set(status.px, VIEW_H * SCREEN_W)
-    if (overlay.kind === 'paused') drawPaused(frame, overlay.touch)
-    else if (overlay.kind === 'complete') drawComplete(frame, hud, overlay.seconds, overlay.touch)
   }
   return { paint }
 }
@@ -237,9 +229,7 @@ export function createRenderer(ctx: Context2D): Renderer {
   const painter = createPainter()
   const image = ctx.createImageData(SCREEN_W, SCREEN_H)
   const frame: Surface = { w: SCREEN_W, h: SCREEN_H, px: new Uint32Array(image.data.buffer) }
-  let fallback: ViewExtras | null = null
-  const draw = (world: RenderWorld, overlay: Overlay, extras?: ViewExtras) => {
-    if (!extras) extras = fallback ??= { sprites: [], toolView: null, hurtFlash: 0, pickupFlash: 0, hud: blankHud() }
+  const draw = (world: RenderWorld, overlay: Overlay, extras: ViewExtras) => {
     painter.paint(frame, world, extras, overlay)
     ctx.putImageData(image, 0, 0)
   }
@@ -801,50 +791,4 @@ function drawStatus(s: Surface, hud: Hud, art: Art): void {
     if (active) fillRect(s, x, 27, 5, 7, pack(owned ? '#ffd24a' : '#5a5040'))
     glyphs(s, String(i + 1), x + 1, 28, pack(active ? '#14171c' : owned ? '#c8d0da' : '#3e4450'), F3)
   }
-}
-
-// ---------------------------------------------------------------- panels
-
-/** Darken every other pixel of the 3D view (a dithered scrim). */
-function scrim(frame: Surface): void {
-  const px = frame.px
-  for (let y = 0; y < VIEW_H; y++) for (let x = y & 1; x < SCREEN_W; x += 2) px[y * SCREEN_W + x] = DIM
-}
-
-function dialog(frame: Surface, x: number, y: number, w: number, h: number, title: string): void {
-  fillRect(frame, x - 1, y - 1, w + 2, h + 2, pack('#000000'))
-  raised(frame, x, y, w, h)
-  fillRect(frame, x + 3, y + 3, w - 6, 11, pack('#14209a'))
-  glyphs(frame, title, x + 6, y + 5, pack('#ffffff'), F5)
-}
-
-const centered = (frame: Surface, str: string, cx: number, y: number, color: string, font: Font, sc = 1, gap = sc) =>
-  glyphs(frame, str, Math.round(cx - measure(str, font, sc, gap) / 2), y, pack(color), font, sc, sc, gap)
-
-function drawPaused(frame: Surface, touch: boolean): void {
-  scrim(frame)
-  const w = 150
-  const h = 52
-  const x = (SCREEN_W - w) / 2
-  const y = (VIEW_H - h) / 2
-  dialog(frame, x, y, w, h, 'SLOP 3D')
-  centered(frame, 'PAUSED', SCREEN_W / 2, y + 20, '#000000', F5, 2, 2)
-  centered(frame, touch ? 'TAP TO RESUME' : 'CLICK TO RESUME', SCREEN_W / 2, y + 40, '#404040', F3)
-}
-
-function drawComplete(frame: Surface, hud: Hud, seconds: number, touch: boolean): void {
-  scrim(frame)
-  const w = 200
-  const h = 94
-  const x = (SCREEN_W - w) / 2
-  const y = (VIEW_H - h) / 2
-  dialog(frame, x, y, w, h, `FLOOR ${hud.floor} COMPLETE`)
-  centered(frame, 'DEPLOYED.', SCREEN_W / 2, y + 22, '#1a6a2a', F5, 2, 2)
-  const secs = Math.max(0, Math.floor(seconds))
-  const time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
-  glyphs(frame, 'TIME', x + 30, y + 44, pack('#000000'), F5)
-  glyphs(frame, time, x + w - 30 - measure(time), y + 44, pack('#000000'), F5)
-  for (let dx = x + 30; dx < x + w - 30; dx += 2) frame.px[(y + 54) * SCREEN_W + dx] = pack('#a8a8a8')
-  if (hud.modelLine) centered(frame, hud.modelLine, SCREEN_W / 2, y + 60, '#14209a', F5)
-  centered(frame, touch ? 'TAP TO PLAY AGAIN' : 'PRESS SPACE TO PLAY AGAIN', SCREEN_W / 2, y + 78, '#404040', F3)
 }

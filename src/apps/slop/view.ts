@@ -25,7 +25,6 @@ export const TOOL_NAMES: Record<ToolId, string> = {
   evals: 'EVALS',
   verifier: 'VERIFIER',
 }
-export const MODEL_LINE = 'MODEL: NUMBER ONE THIS WEEK'
 /** Tics the face winces after losing context. */
 export const HURT_FACE_TICS = 35
 /** Tics the face keeps glancing toward where the context went. */
@@ -87,7 +86,6 @@ export function createViewUi(floor = 1): ViewUi {
     toolName: TOOL_NAMES.unittest,
     ownedTools: [true, true, false, false],
     activeTool: 1,
-    modelLine: MODEL_LINE,
     message: null,
     partnerLine: null,
     powerups: { skill: 0, sandbox: 0 },
@@ -219,7 +217,6 @@ export function buildExtras(game: Game, ui: ViewUi): ViewExtras {
   const owned = hud.ownedTools as boolean[]
   for (let i = 0; i < TOOL_SLOTS.length; i++) owned[i] = p.tools[TOOL_SLOTS[i]]
   hud.activeTool = TOOL_SLOTS.indexOf(p.tool)
-  hud.modelLine = MODEL_LINE
   hud.message = game.message || null
   hud.partnerLine = ui.partnerLine
   hud.powerups.skill = p.skillTics / POWERUP_TICS
