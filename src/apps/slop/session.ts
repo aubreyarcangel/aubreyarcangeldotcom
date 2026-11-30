@@ -8,19 +8,19 @@ import { ModalEvents } from '@react95/core'
 import type { useModal } from '@react95/core'
 import { crossedLowContext } from './actors.ts'
 import { trackFloorComplete } from './analytics.ts'
+import type { Surface } from './art.ts'
 import { TIC_RATE } from './common.ts'
+import type { Screen } from './keys.ts'
 import { LEVEL1 } from './level1.ts'
 import { createPartner } from './partner.ts'
 import type { Partner, PartnerCue } from './partner.ts'
 import { createRenderer } from './render.ts'
 import type { Overlay } from './render.ts'
-import type { Surface } from './art.ts'
 import { idleInput, newGame, restartFloor, stepTic, takeTics } from './rules.ts'
 import type { Clock, Game, TicInput } from './rules.ts'
 import { drawExceeded, drawPaused, drawTitle } from './screens.ts'
-import { createStill } from './still.ts'
-import type { Screen } from './keys.ts'
 import type { Sound } from './sound.ts'
+import { createStill } from './still.ts'
 import { saveRecords } from './storage.ts'
 import type { TallyView } from './TallyDialog.tsx'
 import { buildExtras, createViewUi, decayFlash, noteEvents, resetViewUi } from './view.ts'
@@ -42,7 +42,6 @@ const BLINK_MS = 530
 const clamp1 = (v: number) => (v > 1 ? 1 : v < -1 ? -1 : v)
 /** The partner's clock: real time in 70 Hz tics, so it keeps going across restarts. */
 const partnerNow = () => Math.floor((performance.now() * TIC_RATE) / 1000)
-
 
 export type Mode = 'title' | 'game'
 
@@ -94,7 +93,6 @@ export const screenOf = (s: Session): Screen =>
         : s.userPaused
           ? 'paused'
           : 'playing'
-
 
 /** A dialog (the floor tally or help) is up and owns input: the game ignores it. */
 export const dialogUp = (s: Session) => s.tallyOpen || s.helpOpen
@@ -332,9 +330,13 @@ export function startSession(env: SessionEnv): (() => void) | null {
     s.lastInputAt = performance.now()
     clearInput()
     resetViewUi(s.ui)
-    // The first tap or key may be the one that starts audio.
-    sound.playWhenReady('menuStart')
   }
+  /**
+   * The start sound, after the kick: a window that takes focus a moment after
+   * this tap kicks once while still paused, and that stops all sound. The tap
+   * may also be the one that starts audio, so it waits for the clock.
+   */
+  const startSound = () => sound.playWhenReady('menuStart')
   s.advance = () => {
     if (s.tallyOpen) return
     if (s.mode === 'title') {
@@ -347,6 +349,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
       cue('restart')
     } else return
     s.kick()
+    startSound()
   }
   s.retry = () => {
     s.game = fresh()
@@ -354,6 +357,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
     begin()
     cue('floorStart')
     s.kick()
+    startSound()
   }
   const playing = () => s.mode === 'game' && s.game.phase === 'playing'
   s.pause = () => {
@@ -443,5 +447,5 @@ export function startSession(env: SessionEnv): (() => void) | null {
     unsubs.forEach((u) => u())
     releaseLock()
     sound.stopAll()
-   }
+  }
 }
