@@ -1,7 +1,9 @@
 /* Floor-complete dialog. The parent positions it (absolute, centered) over the game view. */
 .tally {
   box-sizing: border-box;
-  width: min(300px, calc(100% - 16px));
+  display: flex;
+  flex-direction: column;
+  width: min(340px, calc(100% - 16px));
   max-height: calc(100% - 16px);
   overflow: hidden;
   background: #c0c0c0;
@@ -18,6 +20,7 @@
 }
 
 .tally-title {
+  flex: none;
   padding: 2px 4px;
   background: #000080;
   color: #fff;
@@ -28,12 +31,26 @@
 }
 
 .tally-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   padding: 6px 8px 8px;
+}
+
+/* When space runs out the rows scroll; the heading, rating and buttons always show. */
+.tally-body > * {
+  flex: none;
 }
 
 .tally-heading {
   margin: 0 0 4px;
   font-weight: bold;
+}
+
+.tally-body > .tally-rows {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .tally-rows {
@@ -65,6 +82,13 @@
 .tally-row dd {
   font-variant-numeric: tabular-nums;
   text-align: right;
+  white-space: pre;
+}
+
+/* The 100% bonus beside a ratio. */
+.tally-plus {
+  margin-left: 4px;
+  color: #006000;
 }
 
 .tally-row--bonus {
@@ -145,6 +169,12 @@
   }
   .tally-rows {
     padding: 2px 5px;
+    line-height: 1.2;
+  }
+  .tally-row--score,
+  .tally-row--score + .tally-row {
+    margin-top: 1px;
+    padding-top: 1px;
   }
   .tally-rating {
     margin: 3px 0;
