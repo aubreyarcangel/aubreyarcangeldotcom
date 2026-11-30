@@ -697,8 +697,12 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
         // tally) must not move focus to the game root.
         if (openDialog() && !(e.target instanceof Element && e.target.closest(DIALOGS))) e.preventDefault()
       }}
-      // A tap only counts as a gesture for audio when it lifts.
+      // A tap only counts as a gesture for audio when it lifts. iOS Safari
+      // counts touchend and click, and may not count pointerup, so all three
+      // ask (unlock() is cheap once audio runs).
       onPointerUp={() => sound.unlock()}
+      onTouchEnd={() => sound.unlock()}
+      onClick={() => sound.unlock()}
       role='application'
       aria-label='Slop 3D. Arrow keys or W A S D move, Shift runs, F or click uses the tool in hand, 1 to 4 pick a tool, Space or E opens doors and flips switches, M turns sound on or off, H or F1 opens help, Esc pauses.'
     >
