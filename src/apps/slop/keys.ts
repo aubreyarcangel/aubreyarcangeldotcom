@@ -65,12 +65,16 @@ export const GAME_CODES: ReadonlySet<string> = new Set([
 ])
 
 /**
- * Keys that leave the title, retry, or resume from a pause: the game keys
- * and Enter. Shift alone is a modifier, so it does not count; Tab, function,
- * lock and other keys stay with the browser.
+ * Keys that leave the title, retry, or resume from a pause: any letter,
+ * digit (top row or keypad), Space, Enter or arrow. Tab, Esc, modifiers
+ * alone, function and lock keys stay with the browser. H and M are routed
+ * to help and sound before this is asked.
  */
 const isStartKey = (code: string) =>
-  code === 'Enter' || code === 'NumpadEnter' || (GAME_CODES.has(code) && !code.startsWith('Shift'))
+  /^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|Arrow(Up|Down|Left|Right))$/.test(code) ||
+  code === 'Space' ||
+  code === 'Enter' ||
+  code === 'NumpadEnter'
 
 const PASS: KeyAction = { kind: 'pass' }
 const SWALLOW: KeyAction = { kind: 'swallow' }

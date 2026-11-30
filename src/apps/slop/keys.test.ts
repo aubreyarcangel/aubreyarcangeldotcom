@@ -14,23 +14,49 @@ const at = (screen: Screen, patch: Partial<KeyState> = {}): KeyState => ({
 const kind = (state: KeyState, code: string, mods: Partial<KeyMods> = {}) => routeKey(state, code, { ...NO_MODS, ...mods }).kind
 
 const BROWSER_KEYS = ['Tab', 'F5', 'F12', 'CapsLock', 'NumLock', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'AltLeft', 'MetaLeft', 'ContextMenu']
-const START_KEYS = ['Enter', 'NumpadEnter', 'Space', 'KeyE', 'KeyF', 'KeyW', 'ArrowUp', 'ArrowLeft', 'Digit1', 'Digit4']
+const START_KEYS = [
+  'Enter',
+  'NumpadEnter',
+  'Space',
+  'KeyA',
+  'KeyE',
+  'KeyF',
+  'KeyQ',
+  'KeyW',
+  'KeyZ',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'Digit0',
+  'Digit1',
+  'Digit4',
+  'Digit9',
+  'Numpad0',
+  'Numpad7',
+]
+const NOT_START_KEYS = ['NumpadAdd', 'NumpadDecimal', 'Minus', 'Backquote', 'Backspace', 'Home', 'PageDown', 'Insert', 'Delete']
 
 describe('routeKey: title and context exceeded', () => {
   for (const screen of ['title', 'exceeded'] as const) {
-    it(`${screen}: game keys and Enter advance`, () => {
+    it(`${screen}: any letter, digit, Space, Enter or arrow advances`, () => {
       for (const code of START_KEYS) assert.equal(kind(at(screen), code), 'advance', code)
     })
     it(`${screen}: browser keys pass through untouched`, () => {
       for (const code of BROWSER_KEYS) assert.equal(kind(at(screen), code), 'pass', code)
       // Shift+Tab is Tab with Shift held: e.code is still Tab.
       assert.equal(kind(at(screen), 'Tab'), 'pass')
-      assert.equal(kind(at(screen), 'KeyQ'), 'pass')
+      assert.equal(kind(at(screen), 'Tab', { repeat: true }), 'pass')
+    })
+    it(`${screen}: punctuation and editing keys do not advance`, () => {
+      for (const code of NOT_START_KEYS) assert.equal(kind(at(screen), code), 'pass', code)
     })
     it(`${screen}: Ctrl, Alt or Cmd shortcuts pass`, () => {
       assert.equal(kind(at(screen), 'KeyW', { meta: true }), 'pass')
       assert.equal(kind(at(screen), 'Enter', { ctrl: true }), 'pass')
       assert.equal(kind(at(screen), 'KeyM', { alt: true }), 'pass')
+      assert.equal(kind(at(screen), 'KeyQ', { ctrl: true }), 'pass')
+      assert.equal(kind(at(screen), 'Digit1', { meta: true }), 'pass')
     })
     it(`${screen}: a held key does not advance twice`, () => {
       assert.equal(kind(at(screen), 'Space', { repeat: true }), 'swallow')
@@ -39,10 +65,17 @@ describe('routeKey: title and context exceeded', () => {
       assert.equal(kind(at(screen), 'Escape'), 'pass')
     })
   }
-  it('M and H work on the title', () => {
+  it('M and H work on the title instead of starting', () => {
     assert.equal(kind(at('title'), 'KeyM'), 'sound')
     assert.equal(kind(at('title'), 'KeyH'), 'help')
     assert.equal(kind(at('title'), 'F1'), 'help')
+    assert.equal(kind(at('title'), 'KeyH', { repeat: true }), 'swallow')
+  })
+  it('M and H keep sound and help on the context-exceeded screen and the pause', () => {
+    for (const screen of ['exceeded', 'paused'] as const) {
+      assert.equal(kind(at(screen), 'KeyM'), 'sound', screen)
+      assert.equal(kind(at(screen), 'KeyH'), 'help', screen)
+    }
   })
 })
 
@@ -74,11 +107,12 @@ describe('routeKey: playing', () => {
 
 describe('routeKey: paused by Esc', () => {
   const s = at('paused')
-  it('a game key or Enter resumes', () => {
+  it('any letter, digit, Space, Enter or arrow resumes', () => {
     for (const code of START_KEYS) assert.equal(kind(s, code), 'resume', code)
   })
   it('browser keys and Shift alone pass', () => {
-    for (const code of BROWSER_KEYS) assert.equal(kind(s, code), 'pass', code)
+    for (const code of [...BROWSER_KEYS, ...NOT_START_KEYS]) assert.equal(kind(s, code), 'pass', code)
+    assert.equal(kind(s, 'KeyQ', { ctrl: true }), 'pass')
   })
   it('a second Esc may close the window, but not the press that released mouse look', () => {
     assert.equal(kind(s, 'Escape'), 'pass')
