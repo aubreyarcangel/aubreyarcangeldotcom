@@ -575,7 +575,17 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     /** The last moment each check could not judge, for the report if none ever could. */
     const skipped: Record<string, string> = {}
     const MAX_LOOKS = 3
-    const exhausted = (check: string) => (rejected[check]?.length ?? 0) >= MAX_LOOKS
+    /**
+     * Looks that could not judge, per check, and the time spent looking. A look
+     * stands still (controls released) beside problems, so a check that keeps
+     * missing its moment is let go after MAX_SKIPS, and tries again only after
+     * SKIP_WAIT_MS: on main a check took one quick screenshot.
+     */
+    const skips: Record<string, number> = {}
+    const MAX_SKIPS = 6
+    const SKIP_WAIT_MS = 2000
+    let lookMs = 0
+    const exhausted = (check: string) => (rejected[check]?.length ?? 0) >= MAX_LOOKS || (skips[check] ?? 0) >= MAX_SKIPS
     /**
      * A route moment worth a screenshot, with the pixel check that says the
      * game drew it. `freeze` lets go of the controls first (for what stands
@@ -584,13 +594,16 @@ async function runChecks(c: Page, size: Size): Promise<void> {
      */
     const capture = async (check: string, detail: string, verify: () => Promise<Verdict>, freeze: boolean): Promise<boolean> => {
       if (seen[check] || !wanted.has(check) || exhausted(check) || Date.now() < (retryAt[check] ?? 0)) return false
+      const lookStart = Date.now()
       let v: Verdict | null = null
       if (!freeze) v = await verify()
       await releaseAll()
       v ??= await verify()
+      lookMs += Date.now() - lookStart
       if (v.inconclusive) {
         skipped[check] = v.detail
-        retryAt[check] = Date.now() + 500
+        skips[check] = (skips[check] ?? 0) + 1
+        retryAt[check] = Date.now() + SKIP_WAIT_MS
         return true
       }
       await screen(`1-${check}`)
@@ -603,7 +616,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       }
       return true
     }
-    const verifyActor = (i: number, resolved: boolean) => lookUntil(1500, (s, page) => {
+    const verifyActor = (i: number, resolved: boolean) => lookUntil(600, (s, page) => {
       const a = g.actors[i]
       const set = getSprites().problems[a.kind]
       const frames: SpriteCandidate[] = resolved
@@ -660,7 +673,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       if (step % 40 === 0) await syncWalls()
       const p = g.player
       /**
-       * A capture takes up to 1.5 s with the controls released, so what came
+       * A capture takes up to 0.6 s with the controls released, so what came
        * before it is stale: read the game again, and judge the checks after it
        * (and steer) from that. The hurt bookkeeping (prevFlash, prevContext,
        * prevMsg) stays at the last iteration's values until then, so a hit or
@@ -713,7 +726,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     }
     await releaseAll()
     s = await snap()
-    note(`route ended: phase ${s.phase}, tally ${s.tallyOpen ? 'open' : 'closed'}, ${(s.tic / TIC_RATE).toFixed(0)} s game time, ${resets} exceeded, ${s.resolved} resolved, context ${s.p.context}, tokens ${s.p.tokens}`)
+    note(`route ended: phase ${s.phase}, tally ${s.tallyOpen ? 'open' : 'closed'}, ${(s.tic / TIC_RATE).toFixed(0)} s game time, ${resets} exceeded, ${s.resolved} resolved, context ${s.p.context}, tokens ${s.p.tokens}, ${(lookMs / 1000).toFixed(1)} s looking, looks that could not judge ${JSON.stringify(skips)}`)
     for (const k of routeWanted) {
       if (k === 'tally') continue
       const bad = rejected[k]
