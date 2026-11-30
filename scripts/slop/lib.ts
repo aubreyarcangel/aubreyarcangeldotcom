@@ -134,3 +134,18 @@ export function draw(dst: Surface, src: Surface, x: number, y: number, k = 1): v
 /** A small caption in the game's 3x5 font. */
 export const label = (dst: Surface, str: string, x: number, y: number, color = '#ffffff') =>
   text(dst, str, x, y, color, { font: F3 })
+
+/** The `--seed` of the browser checks: a whole number for a fixed seed, or `null` for `random` (the page keeps its own Math.random). */
+export function parseSeed(value: string): number | null {
+  if (value === 'random') return null
+  if (!/^\d{1,10}$/.test(value) || Number(value) > 0xffffffff) throw new Error(`--seed must be a whole number up to 4294967295, or "random", not "${value}"`)
+  return Number(value)
+}
+
+/**
+ * A script that replaces the page's Math.random with a seeded generator
+ * (mulberry32), run before the page's own scripts. The game picks its seed and
+ * the partner's from Math.random (session.ts), so a fixed one makes runs repeat.
+ */
+export const seededRandomScript = (seed: number): string =>
+  `(() => { let a = ${seed} >>> 0; Math.random = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } })()`

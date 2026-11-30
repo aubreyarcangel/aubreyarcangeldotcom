@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { inflateSync, crc32 } from 'node:zlib'
 import { surface } from '../../src/apps/slop/art.ts'
-import { parseArgs, positiveInt, PREVIEW_PORT, ROOT, writePng } from './lib.ts'
+import { runInNewContext } from 'node:vm'
+import { parseArgs, parseSeed, positiveInt, PREVIEW_PORT, ROOT, seededRandomScript, writePng } from './lib.ts'
 
 describe('parseArgs', () => {
   it('reads --name=value, bare --name and positional arguments', () => {
@@ -112,5 +113,28 @@ describe('preview port', () => {
     const ports = [...check.matchAll(/(?:--port |localhost:)(\d+)/g)].map((m) => Number(m[1]))
     assert.ok(ports.length >= 2, 'check.yml serves and polls a port')
     for (const p of ports) assert.equal(p, PREVIEW_PORT)
+  })
+})
+
+describe('parseSeed', () => {
+  it('takes a whole number, or "random" for none', () => {
+    assert.equal(parseSeed('1'), 1)
+    assert.equal(parseSeed('0'), 0)
+    assert.equal(parseSeed('4294967295'), 4294967295)
+    assert.equal(parseSeed('random'), null)
+  })
+  it('rejects anything else', () => {
+    for (const bad of ['', '-1', '1.5', 'abc', '4294967296', '99999999999']) assert.throws(() => parseSeed(bad), /--seed must be/, bad)
+  })
+})
+
+describe('seededRandomScript', () => {
+  const draw = (seed: number, n: number) => [...(runInNewContext(`${seededRandomScript(seed)}; Array.from({ length: ${n} }, () => Math.random())`) as number[])]
+  it('makes Math.random repeat for a seed, in [0, 1), and differ between seeds', () => {
+    const a = draw(1, 50)
+    assert.deepEqual(a, draw(1, 50))
+    assert.ok(a.every((v) => v >= 0 && v < 1))
+    assert.notDeepEqual(a, draw(2, 50))
+    assert.equal(new Set(a).size, 50)
   })
 })
