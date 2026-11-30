@@ -9,7 +9,7 @@
  * (`noteEvents`), decays the pickup flash (`decayFlash`), sets the partner
  * line, and calls `buildExtras`.
  */
-import { LOW_CONTEXT } from './actors.ts'
+import { LOW_CONTEXT, PONDER_FRAME } from './actors.ts'
 import { getArt } from './art.ts'
 import type { Hud, ViewExtras, WorldSprite } from './render.ts'
 import { POWERUP_TICS, RUN_FORWARD } from './rules.ts'
@@ -131,7 +131,8 @@ function actorFrame(set: ProblemSprites, a: Actor): Surface {
     case 'stand':
       return set.stand
     case 'walk':
-      return set.walk[f & 3]
+      // Frames from PONDER_FRAME up are the Overthinker standing still, thinking.
+      return f >= PONDER_FRAME && set.ponder ? set.ponder[Math.min(set.ponder.length - 1, f - PONDER_FRAME)] : set.walk[f & 3]
     case 'attack':
       return set.attack[Math.min(set.attack.length - 1, Math.max(0, f))]
     case 'pain':

@@ -11,6 +11,7 @@ The owner-approved spec for Slop 3D (`src/apps/slop/`). Every section above "App
 - Problems are "resolved" into a tidy file with a green tick:
   - Slop, Hallucination, Runaway Loop.
   - Green PR (map character `w`): 40 HP, 300 points, drops tokens. It stands disguised as a resolved file whose tick is drawn backwards (mirrored), the one tell, the same on every Green PR. Disguised, it does not move, attack, see or hear, and the player walks over it, but it counts toward Resolved like any problem. It shows itself when the player comes within 2 tiles with a clear line, or when the Eval Suite or Formal Verifier lands on it (double effect while disguised, as for any problem that has not noticed the player); from then on it chases at a moderate speed (between Slop and Hallucination), opens plain doors and attacks from range like Slop. The Linter and the Unit Test do nothing to it, disguised or not, though the use still costs its token; the first time either lands on a given Green PR, the message `CHECKS PASS. STILL WRONG`.
+  - Overthinker (map character `o`): a big hunched mainframe. 150 HP, 500 points, drops tokens (+4). Moves at half Slop's pace. Every four walk cycles (168 tics, 2.4 s) it stops for 72 tics (about 1 s) while a thought bubble above it fills with one, two, three dots (drawn in the sprite; no text), then walks on. Its attack is a 100-tic wind-up (about 1.4 s) with a stack of printout raised overhead and its lights all red, then one hit of 25 context (12 in a Sandbox) as it slams the printout down. The hit lands at any range if it has a clear line to the player at that moment and misses otherwise, so stepping out of its sight during the wind-up avoids it. Tools never interrupt it (no pain stagger), and a fresh wind-up can follow straight after the 40-tic follow-through. Sounds: the Slop alert and attack sounds.
 - Pickups:
   - Tokens +8; tokens dropped by some resolved problems +4; never past 99.
   - Context +20%, up to 100. Compaction restores context to 100. Both stay on the floor at full context.
@@ -145,6 +146,7 @@ Mixed case (`helpText.ts`). Opened by H, F1 or the `?` button.
 | Hallucination | Appears from nowhere without a sound. Entirely confident, entirely wrong. Needs a source. |
 | Runaway Loop | Fast, low to the ground, and keeps coming back for another turn. |
 | Green PR | Looks fine. Passes the checks it was shown. Is not fine. Needs better evals. |
+| Overthinker | Slow, and takes a lot of tool calls to resolve. Considering its options. |
 
 Note: Resolved problems turn into a tidy file with a green tick.
 
@@ -198,10 +200,9 @@ In `README.md`:
 Owner-approved content for later work. Its absence from the game is expected, not a bug.
 
 - Floor 3, with the model line `MODEL: STILL NUMBER ONE`.
-- Three more problems, for the help panel when they exist:
+- Two more problems, for the help panel when they exist:
 
   | Name | Description |
   |---|---|
   | Sub-agent | Never works alone. Arrives in packs, each one sure it was delegated. |
-  | Overthinker | Slow, and takes a lot of tool calls to resolve. Considering its options. |
   | Trash Mountain | The boss. A backlog of unreviewed generated files, folded into one very large pile. |

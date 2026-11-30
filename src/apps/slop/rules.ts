@@ -93,7 +93,7 @@ export type WallId = (typeof WALL)[keyof typeof WALL]
 
 export type KeyId = 'approval' | 'api'
 export type Lock = KeyId | null
-export type SpawnType = 'slop' | 'hallucination' | 'loop' | 'greenpr'
+export type SpawnType = 'slop' | 'hallucination' | 'loop' | 'greenpr' | 'overthinker'
 /** The kinds of problem; same as the spawn types. */
 export type ProblemKind = SpawnType
 export type ToolId = 'linter' | 'unittest' | 'evals' | 'verifier'
@@ -122,6 +122,7 @@ export type DoorState = 'closed' | 'opening' | 'open' | 'closing'
  *   'a'  Approval key  'k' API key
  *   's' / 'h' / 'l'  slop / hallucination / loop problem, standing on floor
  *   'w'  Green PR problem, disguised as a resolved file until the player is near
+ *   'o'  overthinker problem, standing on floor
  *   't' +8 tokens     'c' context +20%   'z' compaction (context to 100%)
  *   'm' SKILL.md (faster for 30 s)       'b' sandbox (half damage for 30 s)
  *   'g' GPU (treasure) 'f' floppy backup (+500 points)
@@ -143,7 +144,7 @@ const WALL_CHARS: Record<string, WallId> = {
 }
 const DOOR_CHARS: Record<string, Lock> = { D: null, Y: 'approval', I: 'api' }
 const KEY_CHARS: Record<string, KeyId> = { a: 'approval', k: 'api' }
-const SPAWN_CHARS: Record<string, SpawnType> = { s: 'slop', h: 'hallucination', l: 'loop', w: 'greenpr' }
+const SPAWN_CHARS: Record<string, SpawnType> = { s: 'slop', h: 'hallucination', l: 'loop', w: 'greenpr', o: 'overthinker' }
 const PICKUP_CHARS: Record<string, PickupKind> = {
   t: 'tokens',
   c: 'context',
@@ -296,7 +297,8 @@ export type Entity = KeyEntity | PickupEntity
 
 /**
  * What a problem is doing. The renderer maps (state, frame) to sprites:
- * stand, walk[0..3], attack[0..1], pain, resolving[0..2], resolved.
+ * stand, walk[0..3], attack[0..1], pain, resolving[0..2], resolved. The
+ * Overthinker's walk also has frames 4..6: standing still, thinking (ponder[0..2]).
  */
 export type ActorState = 'stand' | 'walk' | 'attack' | 'pain' | 'resolving' | 'resolved'
 

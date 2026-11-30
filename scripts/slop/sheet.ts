@@ -30,7 +30,7 @@ function shrink(src: Surface, h: number): Surface {
 type Item = [string, Surface]
 const rows: [string, Item[], number][] = []
 for (const [k, p] of Object.entries(sp.problems)) {
-  rows.push([k, [['stand', p.stand], ...p.walk.map((s, i): Item => [`walk${i}`, s]), ...p.attack.map((s, i): Item => [`atk${i}`, s]), ['pain', p.pain]], 4])
+  rows.push([k, [['stand', p.stand], ...p.walk.map((s, i): Item => [`walk${i}`, s]), ...(p.ponder ?? []).map((s, i): Item => [`think${i}`, s]), ...p.attack.map((s, i): Item => [`atk${i}`, s]), ['pain', p.pain]], 4])
   rows.push([`${k} res`, [...p.resolving.map((s, i): Item => [`res${i}`, s]), ['resolved', p.resolved]], 4])
 }
 const pickups = Object.entries(sp.pickups)

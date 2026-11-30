@@ -104,6 +104,11 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
             description: 'Looks fine. Passes the checks it was shown. Is not fine. Needs better evals.',
             sprite: 'problem:greenpr',
           },
+          {
+            name: 'Overthinker',
+            description: 'Slow, and takes a lot of tool calls to resolve. Considering its options.',
+            sprite: 'problem:overthinker',
+          },
         ],
       },
     ],

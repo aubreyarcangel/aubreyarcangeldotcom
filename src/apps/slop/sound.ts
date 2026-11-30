@@ -115,12 +115,14 @@ const ALERT: Record<ProblemKind, SfxName | null> = {
   loop: 'loopAlert',
   // A Green PR dropping its disguise borrows the slop's groan.
   greenpr: 'slopAlert',
+  overthinker: 'slopAlert',
 }
 const ATTACK: Record<ProblemKind, SfxName> = {
   slop: 'slopAttack',
   hallucination: 'hallucinationAttack',
   loop: 'loopAttack',
   greenpr: 'slopAttack',
+  overthinker: 'slopAttack',
 }
 /** The floor-complete jingle starts this long after the DEPLOY switch. */
 const JINGLE_DELAY = 0.45
