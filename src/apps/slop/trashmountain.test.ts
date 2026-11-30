@@ -181,6 +181,14 @@ describe('Trash Mountain at work', () => {
     damageProblem(g, b, 20)
     assert.equal(eventsOf(g, 'bossHalf').length, 1)
   })
+
+  it('dropping below half brings its next spawn within 4 s', () => {
+    const g = gameOf(HALL)
+    const b = awake(g)
+    b.spawnTics = BOSS_SPAWN_TICS
+    damageProblem(g, b, 310)
+    assert.equal(b.spawnTics, BOSS_SPAWN_TICS_HALF)
+  })
 })
 
 describe('resolving Trash Mountain and its slop', () => {

@@ -5,7 +5,7 @@
  * loop back while fire is held. The eval suite works on every problem in
  * the aiming cone at once; the others on the nearest.
  */
-import { damageProblem, effectOn, IGNORES, isLive, lineClear } from './actors.ts'
+import { damageProblem, effectOn, IGNORES, isDisguised, isLive, lineClear } from './actors.ts'
 import { MSG, rnd, say, tileGap } from './common.ts'
 import type { Actor, Game, ToolId } from './rules.ts'
 
@@ -72,6 +72,16 @@ export function aimTargets(game: Game): Aim[] {
 /** The nearest live problem in the aiming cone with a clear line, and its distance ahead. */
 export const aimTarget = (game: Game): Aim | null => aimTargets(game)[0] ?? null
 
+/**
+ * What a single-target tool lands on. To a tool that ignores it, a disguised
+ * Green PR is a resolved file: the use goes past it to a problem behind, and
+ * lands on it only with nothing else in the cone.
+ */
+function singleTarget(aimed: Aim[], tool: ToolId): Aim | null {
+  const passes = (t: Aim) => isDisguised(t.actor) && !!IGNORES[t.actor.kind]?.includes(tool)
+  return aimed.find((t) => !passes(t)) ?? aimed[0] ?? null
+}
+
 function report(game: Game, target: Actor | null, amount: number, lost = target ? effectOn(target, amount) : 0): void {
   const tool = game.player.tool
   if (!target) {
@@ -93,7 +103,7 @@ function report(game: Game, target: Actor | null, amount: number, lost = target 
 
 function lint(game: Game): void {
   game.events.push({ type: 'toolUsed', tool: 'linter' })
-  const t = aimTarget(game)
+  const t = singleTarget(aimTargets(game), 'linter')
   if (!t || t.ahead > LINTER_RANGE) report(game, null, 0)
   else report(game, t.actor, rnd(game) >> 4)
 }
@@ -109,7 +119,8 @@ function runTool(game: Game): void {
   // Each target rolls its own effect, nearest first, and is judged as it
   // stood before any of them landed (one noticing alerts its pack).
   const hits: { actor: Actor; amount: number; lost: number }[] = []
-  for (const { actor: a } of tool === 'evals' ? aimed : aimed.slice(0, 1)) {
+  const single = singleTarget(aimed, tool)
+  for (const { actor: a } of tool === 'evals' ? aimed : single ? [single] : []) {
     const gap = tileGap(a.tx, a.ty, Math.floor(p.x), Math.floor(p.y))
     let amount: number
     if (gap < 2) amount = rnd(game) >> 2
@@ -119,7 +130,8 @@ function runTool(game: Game): void {
     hits.push({ actor: a, amount, lost: effectOn(a, amount) })
   }
   if (!hits.length) report(game, null, 0)
-  for (const h of hits) report(game, h.actor, h.amount, h.lost)
+  // A hit that resolves Trash Mountain resolves its slop too: skip those later in the list.
+  for (const h of hits) if (isLive(h.actor)) report(game, h.actor, h.amount, h.lost)
   if (p.tokens === 0) {
     say(game, MSG.outOfTokens)
     game.events.push({ type: 'outOfTokens' })

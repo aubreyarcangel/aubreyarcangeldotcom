@@ -469,8 +469,11 @@ export function damageProblem(game: Game, a: Actor, amount: number, lost = effec
     }
     return true
   }
-  if (a.kind === 'trashmountain' && before * 2 >= spec.hp && a.hp * 2 < spec.hp)
+  if (a.kind === 'trashmountain' && before * 2 >= spec.hp && a.hp * 2 < spec.hp) {
     game.events.push({ type: 'bossHalf', kind: a.kind, actor })
+    // Below half it spawns faster from now, not from after the next spawn.
+    a.spawnTics = Math.min(a.spawnTics, BOSS_SPAWN_TICS_HALF)
+  }
   notice(game, a)
   if (PROBLEM_SPECS[a.kind].feelsPain) {
     enter(a, 'pain')
@@ -743,6 +746,8 @@ function spawnSlop(game: Game, a: Actor): boolean {
     const x = a.tx + DX[d]
     const y = a.ty + DY[d]
     if (!floor(x, y) || claimed(game, a, x, y)) continue
+    // Nor where a problem still stands while walking out of the tile.
+    if (game.actors.some((o) => isLive(o) && Math.floor(o.x) === x && Math.floor(o.y) === y)) continue
     // No squeezing out between two walls on a diagonal.
     if (d & 1 && (!floor(x, a.ty) || !floor(a.tx, y))) continue
     if (Math.abs(x + 0.5 - p.x) < MIN_ACTOR_DIST && Math.abs(y + 0.5 - p.y) < MIN_ACTOR_DIST) continue

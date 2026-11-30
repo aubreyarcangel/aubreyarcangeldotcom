@@ -95,6 +95,17 @@ describe('Green PR', () => {
     assert.equal(eventsOf(g, 'pain').length, 0)
   })
 
+  it('a Unit Test or Linter use goes past a disguised one to a problem behind it', () => {
+    const g = gameOf(['############E#', '#............#', '#.>....w.s...#', '#............#', '##############'], { seed: 4 })
+    const [prA, slop] = g.actors
+    slop.reaction = 1e9
+    at(g, 5.5, 2.5, 0)
+    useTool(g, 2)
+    assert.deepEqual(eventsOf(g, 'toolHit').map((e) => e.kind), ['slop'])
+    assert.equal(prA.checksPassed, false)
+    assert.equal(g.message, '')
+  })
+
   it('a second Green PR says so again the first time it is checked', () => {
     const g = gameOf(['############E#', '#.........w..#', '#.>.......w..#', '#............#', '##############'])
     at(g, 7.5, 2.5, 0)
