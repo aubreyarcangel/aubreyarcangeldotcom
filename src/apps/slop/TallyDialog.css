@@ -43,8 +43,14 @@
 }
 
 .tally-heading {
-  margin: 0 0 4px;
+  margin: 0;
   font-weight: bold;
+}
+
+/* The muted line under the heading, like the note under the buttons. */
+.tally-model {
+  margin: 1px 0 4px;
+  color: #404040;
 }
 
 .tally-body > .tally-rows {
@@ -164,8 +170,8 @@
   .tally-body {
     padding: 3px 6px 5px;
   }
-  .tally-heading {
-    margin-bottom: 2px;
+  .tally-model {
+    margin: 0 0 2px;
   }
   .tally-rows {
     padding: 2px 5px;
