@@ -154,7 +154,22 @@ describe('determinism', () => {
   })
 
   it('a different seed plays out differently', () => {
-    assert.notDeepEqual(play(42).rng, play(43).rng)
+    // A hall with problems in plain view, so chance decides their reactions,
+    // their attacks and the tool rolls. The scripted floor run above meets none.
+    const duel = (seed: number) => {
+      const g = gameOf(['############E#', '#.......h....#', '#.>.......s..#', '#.........l..#', '##############'], { seed })
+      g.player.context = 1e9
+      for (let i = 0; i < 600; i++) stepTic(g, input({ fire: i % 30 < 15, turn: i % 120 < 10 ? 0.3 : 0 }))
+      // What happened in play, leaving out the generator state itself.
+      return {
+        player: { context: g.player.context, tokens: g.player.tokens, angle: g.player.angle },
+        actors: g.actors.map((a) => ({ x: a.x, y: a.y, hp: a.hp, state: a.state })),
+        events: g.events,
+      }
+    }
+    const a = duel(42)
+    assert.deepEqual(a, duel(42))
+    assert.notDeepEqual(a, duel(43))
   })
 })
 
