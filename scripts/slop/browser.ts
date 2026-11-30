@@ -26,7 +26,8 @@ import type { Actor, Door, Entity, Player } from '../../src/apps/slop/rules.ts'
 import { aimTarget, toolSlot } from '../../src/apps/slop/tools.ts'
 import { launchChrome, sleep } from './cdp.ts'
 import type { Box, Chrome, Page } from './cdp.ts'
-import { bearing, bfs, DEG, detourPath, roomOf, routeGoal } from './floor.ts'
+import { bearing, bestToolSlot, DEG, navigate, nearestProblem, newNav, roomOf } from './floor.ts'
+import type { RouteGoal } from './floor.ts'
 import { cliArgs, outDir, PREVIEW_URL, rel, SERVE_HINT, usageError } from './lib.ts'
 
 const CHECKS: Record<string, string> = {
@@ -264,10 +265,11 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   }
 
   // ---- the route bot: one control step from a snapshot
-  let path: number[] | null = null, goalKey = '', pathAge = 0, last = { x: 0, y: 0 }, still = 0, unstick = 0, step = 0
+  const nav = newNav()
+  let last = { x: 0, y: 0 }, still = 0, unstick = 0, step = 0
   let passive = false
   /** A goal that replaces the route's (the secret check), or null. */
-  let goalOverride: ReturnType<typeof routeGoal> | null = null
+  let goalOverride: RouteGoal | null = null
   let fireToggle = false
   const control = async (s: Snap) => {
     sync(s)
@@ -277,19 +279,12 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     let use = false
     let slot = 0
     if (p.toolFrame < 0 && p.tokens > 0) {
-      const best = p.tools.verifier ? 4 : p.tools.evals ? 3 : 2
+      const best = bestToolSlot(p)
       if (toolSlot(p.tool) !== best) slot = best
     }
-    let target: Actor | null = null, bd = 1e9
-    if (!passive) {
-      for (const a of g.actors) {
-        const d = dist(a)
-        if (!isLive(a) || d > 12 || d >= bd) continue
-        if (!(playerSees(g, a) || (d < 1.8 && lineClear(g, p.x, p.y, a.x, a.y)))) continue
-        target = a
-        bd = d
-      }
-    }
+    const found = passive ? null : nearestProblem(g, 12, 1.8)
+    const target = found?.actor ?? null
+    const bd = found?.dist ?? 1e9
     let fire = false
     if (target) {
       // Turn to the target (fast when far off), then hold still and use the tool
@@ -307,25 +302,9 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       } else if (bd < 1.6 || (p.context < 35 && bd < 3)) want.add('KeyS')
     } else {
       fireToggle = false
-      const near = passive || goalOverride ? null : detourPath(g)
-      let { key, goal } = goalOverride ?? routeGoal(g)
-      if (near) {
-        const end = near[near.length - 1]
-        key = `item${end}`
-        goal = (x, y) => y * n + x === end
-      }
-      if (key !== goalKey || !path || pathAge++ > 10) {
-        path = bfs(g, p.x, p.y, goal)
-        goalKey = key
-        pathAge = 0
-      }
-      const here = Math.floor(p.y) * n + Math.floor(p.x)
-      if (path) {
-        const k = path.indexOf(here)
-        if (k >= 0) path = path.slice(k + 1)
-      }
+      const { path, atExit } = navigate(g, nav, { refresh: 10, detours: !passive, override: goalOverride })
       const ex = g.level.exit
-      if (key === 'exit' && (!path || path.length === 0) && goal(Math.floor(p.x), Math.floor(p.y))) {
+      if (atExit) {
         const diff = bearing(g, ex.x + 0.5, ex.y + 0.5)
         if (Math.abs(diff) > 4 * DEG) want.add(diff > 0 ? 'ArrowRight' : 'ArrowLeft')
         else use = step % 4 === 0
@@ -366,6 +345,15 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       else await c.press('KeyE')
     }
     if (slot) await c.press(`Digit${slot}`)
+  }
+
+  /** After the exceeded screen: let go, wait out the retry guard, start again and re-read the walls. */
+  const recoverFromExceeded = async () => {
+    await releaseAll()
+    await sleep(800)
+    await startInput()
+    await sleep(300)
+    await syncWalls()
   }
 
   // ---- tools: every owned tool is reachable by keys 1-4 or the TOOL button
@@ -433,17 +421,13 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   if (wanted.has('secret')) {
     const goTo = async (tx: number, ty: number, done: (s: Snap) => boolean, ms: number) => {
       goalOverride = { key: `go${tx},${ty}`, goal: (x, y) => x === tx && y === ty }
-      path = null
+      nav.path = null
       const t0 = Date.now()
       while (Date.now() - t0 < ms) {
         s = await snap()
         if (done(s)) break
         if (s.phase === 'exceeded') {
-          await releaseAll()
-          await sleep(800)
-          await startInput()
-          await sleep(300)
-          await syncWalls()
+          await recoverFromExceeded()
           continue
         }
         await control(s)
@@ -517,11 +501,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       if (s.phase === 'exceeded') {
         resets++
         note(`route: context exceeded in ${roomOf(s.p.x, s.p.y)}; retrying (${resets})`)
-        await releaseAll()
-        await sleep(800)
-        await startInput()
-        await sleep(300)
-        await syncWalls()
+        await recoverFromExceeded()
         continue
       }
       sync(s)
@@ -590,8 +570,8 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   if (wanted.has('exceeded')) {
     if ((await snap()).tallyOpen) await restartAfterTally()
     passive = true
-    path = null
-    goalKey = ''
+    nav.path = null
+    nav.goalKey = ''
     let hurtAt = 0
     const context0 = (await snap()).p.context
     const t1 = Date.now()

@@ -1,9 +1,12 @@
 /**
  * Floor 1 knowledge shared by the bots in balance.ts and browser.ts: angles,
- * breadth-first paths over tiles, the route's goals and named rooms.
+ * breadth-first paths over tiles, the route's goals and named rooms, and the
+ * route bot's decisions (which tool, which problem, where to walk). The two
+ * scripts differ only in how they turn a decision into input.
  */
+import { isLive, lineClear, playerSees } from '../../src/apps/slop/actors.ts'
 import { DIRS } from '../../src/apps/slop/rules.ts'
-import type { Entity, Game, KeyId } from '../../src/apps/slop/rules.ts'
+import type { Actor, Entity, Game, KeyId, Player } from '../../src/apps/slop/rules.ts'
 
 export const DEG = Math.PI / 180
 const TAU = Math.PI * 2
@@ -84,7 +87,7 @@ export function detourPath(g: Game): number[] | null {
 }
 
 /** The next route goal once detours are done: the approval key, the API key, then a tile beside the DEPLOY switch. */
-export function routeGoal(g: Game): { key: string; goal: (x: number, y: number) => boolean } {
+export function routeGoal(g: Game): RouteGoal {
   const lv = g.level
   const keyAt = (id: KeyId) => {
     const k = g.entities.find((e) => e.kind === 'key' && e.key === id)
@@ -97,6 +100,65 @@ export function routeGoal(g: Game): { key: string; goal: (x: number, y: number) 
     key: 'exit',
     goal: (x, y) => Math.abs(x - lv.exit.x) + Math.abs(y - lv.exit.y) === 1 && !lv.walls[y * lv.size + x],
   }
+}
+
+export interface RouteGoal { key: string; goal: (x: number, y: number) => boolean }
+
+/** Tool slot (1-4) the bot wants in hand: the best owned tool while it has tokens, else the linter. */
+export const bestToolSlot = (p: Player): 1 | 2 | 3 | 4 => (p.tokens > 0 ? (p.tools.verifier ? 4 : p.tools.evals ? 3 : 2) : 1)
+
+/**
+ * The nearest live problem the bot reacts to: one in view within `range`
+ * tiles, or one within `touch` tiles with a clear line (behind or beside it).
+ * Returns the actor and its distance, or null.
+ */
+export function nearestProblem(g: Game, range: number, touch: number): { actor: Actor; dist: number } | null {
+  const p = g.player
+  let best: Actor | null = null
+  let bd = 1e9
+  for (const a of g.actors) {
+    if (!isLive(a)) continue
+    const d = Math.hypot(a.x - p.x, a.y - p.y)
+    if (d > range || d >= bd) continue
+    if (!(playerSees(g, a) || (d < touch && lineClear(g, p.x, p.y, a.x, a.y)))) continue
+    best = a
+    bd = d
+  }
+  return best ? { actor: best, dist: bd } : null
+}
+
+/** A bot's walking state: the path it follows, the goal that path is for and how stale it is. */
+export interface Nav { path: number[] | null; goalKey: string; pathAge: number }
+export const newNav = (): Nav => ({ path: null, goalKey: '', pathAge: 0 })
+
+/**
+ * One navigation step: pick the goal (the override, else a worthwhile pickup
+ * unless `detours` is off, else the route's), re-plan when the goal changed or
+ * the path is older than `refresh` steps, and drop the tiles already walked.
+ * `atExit` is true once the bot stands beside the DEPLOY switch.
+ */
+export function navigate(g: Game, nav: Nav, opts: { refresh: number; detours: boolean; override?: RouteGoal | null }): { key: string; path: number[] | null; atExit: boolean } {
+  const p = g.player
+  const n = g.level.size
+  const near = opts.detours && !opts.override ? detourPath(g) : null
+  let { key, goal } = opts.override ?? routeGoal(g)
+  if (near) {
+    const end = near[near.length - 1]
+    key = `item${end}`
+    goal = (x, y) => y * n + x === end
+  }
+  if (key !== nav.goalKey || !nav.path || nav.pathAge++ > opts.refresh) {
+    nav.path = bfs(g, p.x, p.y, goal)
+    nav.goalKey = key
+    nav.pathAge = 0
+  }
+  const here = Math.floor(p.y) * n + Math.floor(p.x)
+  if (nav.path) {
+    const k = nav.path.indexOf(here)
+    if (k >= 0) nav.path = nav.path.slice(k + 1)
+  }
+  const atExit = key === 'exit' && (!nav.path || nav.path.length === 0) && goal(Math.floor(p.x), Math.floor(p.y))
+  return { key, path: nav.path, atExit }
 }
 
 /** Named rooms of floor 1 (inclusive tile rectangles, first match wins). */
