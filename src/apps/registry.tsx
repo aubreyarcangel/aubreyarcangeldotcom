@@ -227,7 +227,8 @@ export const registry: { [K in AppId]: AppDef<K> } = {
     minSize: { width: 360, height: 340 },
     singleton: true,
   },
-  // Reached only by typing `slop3d` (or `slop`) at the MS-DOS Prompt (for now).
+  // Opened from its desktop icon, the Start menu, C:\SLOP3D.EXE, or by typing
+  // `slop3d` (or `slop`) at the MS-DOS Prompt.
   slop: {
     id: 'slop',
     title: () => 'Slop 3D',

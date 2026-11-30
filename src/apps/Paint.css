@@ -384,7 +384,7 @@ html[data-scheme='high-contrast'] .paint-work {
     padding: 3px;
   }
 
-  /* Scaled down to fit, so let the browser smooth it: nearest-neighbour
+  /* Scaled down to fit, so let the browser smooth it: nearest-neighbor
      would drop whole rows of one-pixel lines. Never scaled up. */
   .paint-canvas {
     width: 100%;

@@ -1,0 +1,159 @@
+/* Floor-complete dialog. The parent positions it (absolute, centered) over the game view. */
+.tally {
+  box-sizing: border-box;
+  width: min(300px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  overflow: hidden;
+  background: #c0c0c0;
+  color: #000;
+  font: 11px/1.25 'MS Sans Serif', Tahoma, sans-serif;
+  box-shadow:
+    inset -1px -1px #000,
+    inset 1px 1px #dfdfdf,
+    inset -2px -2px #808080,
+    inset 2px 2px #fff;
+  padding: 2px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.tally-title {
+  padding: 2px 4px;
+  background: #000080;
+  color: #fff;
+  font-weight: bold;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tally-body {
+  padding: 6px 8px 8px;
+}
+
+.tally-heading {
+  margin: 0 0 4px;
+  font-weight: bold;
+}
+
+.tally-rows {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 14px;
+  margin: 0;
+  padding: 4px 6px;
+  background: #fff;
+  box-shadow:
+    inset -1px -1px #fff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #000;
+}
+
+.tally-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0;
+}
+
+.tally-row dt,
+.tally-row dd {
+  margin: 0;
+}
+
+.tally-row dd {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.tally-row--bonus {
+  grid-column: 1 / -1;
+}
+
+.tally-row--score {
+  font-weight: bold;
+}
+
+.tally-rating {
+  margin: 5px 0;
+}
+
+.tally-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.tally-buttons button {
+  flex: 1;
+  min-height: 26px;
+  padding: 3px 6px;
+  border: 0;
+  background: #c0c0c0;
+  color: #000;
+  font: inherit;
+  box-shadow:
+    inset -1px -1px #000,
+    inset 1px 1px #fff,
+    inset -2px -2px #808080,
+    inset 2px 2px #dfdfdf;
+  touch-action: manipulation;
+}
+
+.tally-buttons button:active:not(:disabled) {
+  box-shadow:
+    inset -1px -1px #fff,
+    inset 1px 1px #000,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #808080;
+  padding: 4px 5px 2px 7px;
+}
+
+.tally-buttons button:focus-visible {
+  outline: 1px dotted #000;
+  outline-offset: -5px;
+}
+
+.tally-buttons button:disabled {
+  color: #808080;
+  text-shadow: 1px 1px #fff;
+}
+
+.tally-note {
+  margin: 4px 0 0;
+  color: #404040;
+}
+
+.tally-row--score,
+.tally-row--score + .tally-row {
+  margin-top: 3px;
+  padding-top: 2px;
+  border-top: 1px solid #808080;
+}
+
+/* Short views (phones): tighten the vertical spacing so the dialog fits above the status bar. */
+@container tallyview (max-height: 200px) {
+  .tally {
+    max-height: calc(100% - 8px);
+    line-height: 1.1;
+  }
+  .tally-body {
+    padding: 3px 6px 5px;
+  }
+  .tally-heading {
+    margin-bottom: 2px;
+  }
+  .tally-rows {
+    padding: 2px 5px;
+  }
+  .tally-rating {
+    margin: 3px 0;
+  }
+  .tally-buttons button {
+    min-height: 22px;
+    padding-block: 1px;
+  }
+  .tally-note {
+    margin-top: 2px;
+  }
+}

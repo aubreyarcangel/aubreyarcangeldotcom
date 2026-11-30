@@ -175,7 +175,7 @@ export function move(s: State, src: Source, to: Target): State | null {
 
 /**
  * A card may go home automatically when nothing could still need it: Aces and
- * Twos always, otherwise once both opposite-colour cards one rank lower are
+ * Twos always, otherwise once both opposite-color cards one rank lower are
  * home.
  */
 export function isSafeHome(s: State, c: Card): boolean {

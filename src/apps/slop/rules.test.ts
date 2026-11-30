@@ -94,9 +94,11 @@ describe('level 1', () => {
     assert.ok(exitApproach().some((i) => r[i]))
   })
 
-  it('spawns and secrets do not block or open anything yet', () => {
+  it('puts a standing problem on every spawn (they block); secrets are still walls', () => {
     const g = newGame(lv)
-    for (const s of lv.spawns) assert.equal(blockedAt(g, s.x, s.y), false, `spawn at ${s.x},${s.y}`)
+    assert.equal(g.actors.length, lv.spawns.length)
+    for (const s of lv.spawns) assert.equal(blockedAt(g, s.x, s.y), true, `spawn at ${s.x},${s.y}`)
+    for (const a of g.actors) assert.equal(a.state, 'stand')
     for (const s of lv.secrets) assert.ok(lv.walls[s.y * lv.size + s.x] > 0)
   })
 })
@@ -247,10 +249,11 @@ describe('keys, use and exit', () => {
     run(g, 12, { forward: 1 })
     assert.equal(g.player.keys.approval, true)
     assert.equal(g.entities[0].active, false)
-    assert.equal(g.message, 'GOT APPROVAL')
+    assert.equal(g.message, 'APPROVAL OBTAINED')
+    assert.deepEqual(g.events.at(-1), { type: 'key', key: 'approval' })
   })
 
-  it('quantises facing to the nearest cardinal direction', () => {
+  it('quantizes facing to the nearest cardinal direction', () => {
     assert.equal(facingDir(0), 0)
     assert.equal(facingDir(44 * DEG), 0)
     assert.equal(facingDir(46 * DEG), 1)

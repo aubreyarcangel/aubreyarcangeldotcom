@@ -1,7 +1,7 @@
 import type { IconComponent } from './types.ts'
 
 /**
- * Turns a 32x32 character grid into an icon: one filled path per colour,
+ * Turns a 32x32 character grid into an icon: one filled path per color,
  * one rect-run per row. '.' is transparent; every other character must be a
  * key of `palette`. Built once per icon, at module load.
  */
@@ -40,7 +40,7 @@ export function pixelIcon(
   return Icon
 }
 
-/** Colours from the Windows 95 16-colour palette, plus brown and a skin tone. */
+/** Colors from the Windows 95 16-color palette, plus brown and a skin tone. */
 export const WIN95_PALETTE = {
   K: '#000000',
   W: '#ffffff',

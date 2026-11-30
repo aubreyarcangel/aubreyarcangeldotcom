@@ -13,7 +13,7 @@ export interface Surface {
 
 export const surface = (w: number, h: number): Surface => ({ w, h, px: new Uint32Array(w * h) })
 
-// ---------------------------------------------------------------- colour
+// ---------------------------------------------------------------- color
 
 const packCache = new Map<string, number>()
 /** '#rrggbb' to a packed opaque pixel. */
@@ -28,13 +28,23 @@ export function pack(hex: string): number {
 }
 
 const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
-const mix = (a: string, b: string, t: number) => {
+/** Blend two '#rrggbb' colors; t = 0 gives a, 1 gives b. */
+export const mix = (a: string, b: string, t: number) => {
   const p = rgb(a)
   const q = rgb(b)
   return '#' + p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, '0')).join('')
 }
-const LT = (c: string) => mix(c, '#fff6d8', 0.38)
-const DK = (c: string) => mix(c, '#1d1538', 0.42)
+const memoPx = (f: (c: string) => number) => {
+  const m = new Map<string, number>()
+  return (c: string) => {
+    let v = m.get(c)
+    if (v === undefined) m.set(c, (v = f(c)))
+    return v
+  }
+}
+const LT_PX = memoPx((c) => pack(mix(c, '#fff6d8', 0.38)))
+const DK_PX = memoPx((c) => pack(mix(c, '#1d1538', 0.42)))
+const FLAT_PX = memoPx((c) => pack(c.slice(1)))
 const OUTLINE = '#16111e'
 
 // ---------------------------------------------------------------- fonts
@@ -188,16 +198,16 @@ export function sunken(s: Surface, x: number, y: number, w: number, h: number, f
 
 // ---------------------------------------------------------------- pixel-art canvas
 
-const hash = (a: number, b: number) => {
+export const hash = (a: number, b: number) => {
   let h = (a * 374761393 + b * 668265263) | 0
   h = Math.imul(h ^ (h >>> 13), 1274126177)
   return (h ^ (h >>> 16)) >>> 0
 }
 
 interface BakeOpts {
-  /** Outline colour around shapes, or null for none. */
+  /** Outline color around shapes, or null for none. */
   outline?: string | null
-  /** Flat colours, no light/dark edges. */
+  /** Flat colors, no light/dark edges. */
   shade?: boolean
   /** Two-pixel dark edge on the bottom-right. */
   deep?: boolean
@@ -205,10 +215,10 @@ interface BakeOpts {
 
 /**
  * A small paint buffer of '#rrggbb' cells. `bake` lights the top-left edge of
- * each colour region and darkens the bottom-right, then outlines the shape.
- * A colour written as '!#rrggbb' stays flat.
+ * each color region and darkens the bottom-right, then outlines the shape.
+ * A color written as '!#rrggbb' stays flat.
  */
-class Pix {
+export class Pix {
   w: number
   h: number
   c: (string | null)[]
@@ -248,6 +258,27 @@ class Pix {
     }
     return this
   }
+  /** Fill a polygon (even-odd rule, sampled at pixel centers). */
+  poly(pts: [number, number][], col: string): this {
+    const ys = pts.map((q) => q[1])
+    const y1 = Math.max(...ys)
+    const cross: number[] = []
+    for (let j = Math.floor(Math.min(...ys)); j <= y1; j++) {
+      const py = j + 0.5
+      cross.length = 0
+      for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) {
+        const xa = pts[a][0]
+        const ya = pts[a][1]
+        const xb = pts[b][0]
+        const yb = pts[b][1]
+        if (ya > py !== yb > py) cross.push(((xb - xa) * (py - ya)) / (yb - ya) + xa)
+      }
+      cross.sort((p, q) => p - q)
+      for (let k = 0; k + 1 < cross.length; k += 2)
+        for (let i = Math.ceil(cross[k] - 0.5); i < Math.ceil(cross[k + 1] - 0.5); i++) this.set(i, j, col)
+    }
+    return this
+  }
   txt(s: string, x: number, y: number, col: string, font: Font = F5, gap = 1): this {
     textPixels(s, font, gap, (i, j) => this.set(x + i, y + j, col))
     return this
@@ -255,40 +286,32 @@ class Pix {
   bake(o: BakeOpts = {}): Surface {
     const { w, h } = this
     const src = this.c
-    const out: (string | null)[] = new Array<string | null>(w * h).fill(null)
+    const s = surface(w, h)
+    const out = s.px
     const outline = o.outline === undefined ? OUTLINE : o.outline
+    const g = (a: number, b: number) => (a < 0 || b < 0 || a >= w || b >= h ? null : src[b * w + a])
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
         const c = src[y * w + x]
         if (!c) continue
-        if (c[0] === '!') {
-          out[y * w + x] = c.slice(1)
-          continue
-        }
-        if (o.shade === false) {
-          out[y * w + x] = c
-          continue
-        }
-        const g = (a: number, b: number) => this.get(a, b)
-        if (g(x, y - 1) !== c || g(x - 1, y) !== c) out[y * w + x] = LT(c)
+        if (c[0] === '!') out[y * w + x] = FLAT_PX(c)
+        else if (o.shade === false) out[y * w + x] = pack(c)
+        else if (g(x, y - 1) !== c || g(x - 1, y) !== c) out[y * w + x] = LT_PX(c)
         else if (
           g(x, y + 1) !== c ||
           g(x + 1, y) !== c ||
           (o.deep !== false && (g(x + 1, y + 2) !== c || g(x + 2, y + 1) !== c))
         )
-          out[y * w + x] = DK(c)
-        else out[y * w + x] = c
+          out[y * w + x] = DK_PX(c)
+        else out[y * w + x] = pack(c)
       }
-    if (outline)
+    if (outline) {
+      const ol = pack(outline)
       for (let y = 0; y < h; y++)
         for (let x = 0; x < w; x++) {
           if (src[y * w + x]) continue
-          if (this.get(x - 1, y) || this.get(x + 1, y) || this.get(x, y - 1) || this.get(x, y + 1)) out[y * w + x] = outline
+          if (g(x - 1, y) || g(x + 1, y) || g(x, y - 1) || g(x, y + 1)) out[y * w + x] = ol
         }
-    const s = surface(w, h)
-    for (let i = 0; i < w * h; i++) {
-      const c = out[i]
-      if (c) s.px[i] = pack(c)
     }
     return s
   }
@@ -479,7 +502,7 @@ function pkKey(col: string, kind: 'approval' | 'api'): Surface {
 }
 
 /** A 32x32 pickup placed on the floor of a 64x64 sprite cell. */
-function onFloor(icon: Surface): Surface {
+export function onFloor(icon: Surface): Surface {
   const s = surface(64, 64)
   blit(s, icon, 16, 32)
   return s
