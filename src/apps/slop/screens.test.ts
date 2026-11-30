@@ -10,6 +10,7 @@ import {
   EXCEEDED_RETRY_KEY,
   EXCEEDED_RETRY_TOUCH,
   FOOTER,
+  FOOTER_ON,
   START_KEY,
   START_TOUCH,
   SUBTITLE,
@@ -35,7 +36,7 @@ describe('screen strings', () => {
     for (const [, a] of CONTROLS_DESKTOP.concat(CONTROLS_TOUCH)) assert.ok(measure(a) <= 90, a)
     for (const s of [EXCEEDED_HEADLINE, ...EXCEEDED_BODY]) assert.ok(measure(s) <= 240 - 58 - 8, s)
     for (const s of [EXCEEDED_RETRY_KEY, EXCEEDED_RETRY_TOUCH]) assert.ok(measure(s) + 24 <= 240 - 16, s)
-    for (const s of [SUBTITLE, START_KEY, START_TOUCH, FOOTER]) assert.ok(measure(s) <= 300, s)
+    for (const s of [SUBTITLE, START_KEY, START_TOUCH, FOOTER, FOOTER_ON]) assert.ok(measure(s) <= 300, s)
   })
 })
 
@@ -87,5 +88,17 @@ describe('title without sound', () => {
     drawTitle(blank, { touch: true, blink: false, sound: false })
     assert.ok(row(on, 188).some((v, i) => v !== row(off, 188)[i]))
     assert.deepEqual([...row(off, 188)], [...row(blank, 188)])
+  })
+})
+
+describe('title sound footer', () => {
+  it('says whether sound is on', () => {
+    const off = surface(320, 200)
+    const on = surface(320, 200)
+    drawTitle(off, { touch: false, blink: true, sound: true })
+    drawTitle(on, { touch: false, blink: true, sound: true, soundOn: true })
+    const row = (s: typeof on) => [...s.px.subarray(188 * 320, 195 * 320)]
+    assert.notDeepEqual(row(on), row(off))
+    assert.ok(FOOTER_ON.length <= 28 && FOOTER.length <= 28)
   })
 })

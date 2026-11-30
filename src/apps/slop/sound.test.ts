@@ -1,0 +1,271 @@
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import { F5 } from './art.ts'
+import type { GameEvent } from './rules.ts'
+import {
+  MAX_CUES_PER_FRAME,
+  SFX_NAMES,
+  SOUND_KEY,
+  SOUND_MSG,
+  createSound,
+  createSoundMapper,
+  cuesFor,
+  loadSoundOn,
+  placeSound,
+  saveSoundOn,
+} from './sound.ts'
+import type { PlayOpts, Scene, SfxName, SfxPlayer } from './sound.ts'
+
+/** Player at (10, 10) facing east (angle 0); actor 0 next to it, actor 1 far east, actor 2 south. */
+const scene = (): Scene => ({
+  player: { x: 10, y: 10, angle: 0, context: 80 },
+  actors: [
+    { x: 11, y: 10 },
+    { x: 40, y: 10 },
+    { x: 10, y: 14 },
+  ],
+  doors: [{ x: 12, y: 10 }],
+})
+const names = (events: GameEvent[], s = scene()) => events.flatMap((e) => cuesFor(e, s).map((c) => c.name))
+
+describe('event to effect', () => {
+  it('gives each tool its own sound', () => {
+    assert.deepEqual(
+      names([
+        { type: 'toolUsed', tool: 'linter' },
+        { type: 'toolUsed', tool: 'unittest' },
+        { type: 'toolUsed', tool: 'evals' },
+        { type: 'toolUsed', tool: 'verifier' },
+        { type: 'toolMissed', tool: 'linter' },
+        { type: 'toolChanged', tool: 'evals' },
+        { type: 'outOfTokens' },
+      ]),
+      ['useLinter', 'useUnitTest', 'useEvals', 'useVerifier', 'toolMiss', 'toolSwitch', 'outOfTokens'],
+    )
+  })
+
+  it('keeps the hallucination silent when it notices the player', () => {
+    assert.deepEqual(
+      names([
+        { type: 'alerted', kind: 'slop', actor: 0 },
+        { type: 'alerted', kind: 'hallucination', actor: 0 },
+        { type: 'alerted', kind: 'loop', actor: 0 },
+      ]),
+      ['slopAlert', 'loopAlert'],
+    )
+  })
+
+  it('maps problem attacks, pain and resolution', () => {
+    assert.deepEqual(
+      names([
+        { type: 'attack', kind: 'slop', actor: 0, hit: true },
+        { type: 'attack', kind: 'hallucination', actor: 0, hit: false },
+        { type: 'attack', kind: 'loop', actor: 0, hit: true },
+        { type: 'pain', kind: 'slop', actor: 0 },
+        { type: 'resolved', kind: 'loop', actor: 0 },
+        { type: 'toolHit', tool: 'linter', kind: 'slop', actor: 0, amount: 5 },
+      ]),
+      ['slopAttack', 'hallucinationAttack', 'loopAttack', 'problemPain', 'problemResolved', 'toolHit'],
+    )
+  })
+
+  it('maps every pickup class', () => {
+    const items = ['tokens', 'tokens_drop', 'context', 'compaction', 'skill', 'sandbox', 'gpu', 'floppy', 'tool_evals', 'tool_verifier'] as const
+    assert.deepEqual(names([...items.map((item) => ({ type: 'pickup', item }) as const), { type: 'key', key: 'api' }]), [
+      'pickupTokens', 'pickupTokens', 'pickupContext', 'pickupCompaction', 'pickupSkill', 'pickupSandbox',
+      'pickupGpu', 'pickupFloppy', 'pickupTool', 'pickupTool', 'pickupKey',
+    ])
+  })
+
+  it('maps doors, the player and the floor ending', () => {
+    assert.deepEqual(
+      names([
+        { type: 'door', door: 0, opening: true },
+        { type: 'door', door: 0, opening: false },
+        { type: 'locked', door: 0, key: 'approval' },
+        { type: 'hurt', amount: 10, from: 0 },
+        { type: 'powerupEnded', item: 'skill' },
+        { type: 'exceeded' },
+        { type: 'exit' },
+      ]),
+      ['doorOpen', 'doorClose', 'doorLocked', 'hurt', 'powerupEnd', 'contextExceeded', 'deploy', 'floorComplete'],
+    )
+  })
+
+  it('plays the jingle after the DEPLOY switch', () => {
+    const [sw, jingle] = cuesFor({ type: 'exit' }, scene())
+    assert.equal(sw.delay ?? 0, 0)
+    assert.ok((jingle.delay ?? 0) > 0.3)
+  })
+
+  it('handles secret and push-wall events by type, and ignores unknown ones', () => {
+    const s = scene()
+    assert.deepEqual(cuesFor({ type: 'secret' }, s).map((c) => c.name), ['secretFound'])
+    assert.deepEqual(cuesFor({ type: 'pushwall' }, s).map((c) => c.name), ['wallSlide'])
+    const placed = cuesFor({ type: 'pushwall', x: 30, y: 10 }, s)[0]
+    assert.ok(placed.gain! < 1 && placed.gain! >= 0.4)
+    assert.deepEqual(cuesFor({ type: 'somethingNew', x: 1 }, s), [])
+  })
+
+  it('only names effects that exist', () => {
+    const all: GameEvent[] = [
+      { type: 'toolUsed', tool: 'linter' },
+      { type: 'pickup', item: 'gpu' },
+      { type: 'exit' },
+      { type: 'alerted', kind: 'loop', actor: 2 },
+    ]
+    for (const n of names(all)) assert.ok(SFX_NAMES.includes(n), n)
+  })
+})
+
+describe('placement', () => {
+  it('is full gain up close and fades with distance', () => {
+    const s = scene()
+    assert.equal(placeSound(s, 11, 10).gain, 1)
+    const mid = placeSound(s, 20, 10).gain
+    const far = placeSound(s, 40, 10).gain
+    assert.ok(mid < 1 && far < mid && far > 0)
+  })
+
+  it('pans to the side the sound is on', () => {
+    const s = scene() // facing east; +y is to the right (as actors.ts hurtSide)
+    assert.ok(placeSound(s, 10, 14).pan > 0.5)
+    assert.ok(placeSound(s, 10, 6).pan < -0.5)
+    assert.ok(Math.abs(placeSound(s, 15, 10).pan) < 0.01)
+  })
+
+  it('places problem sounds at the problem', () => {
+    const near = cuesFor({ type: 'attack', kind: 'slop', actor: 0, hit: true }, scene())[0]
+    const far = cuesFor({ type: 'attack', kind: 'slop', actor: 1, hit: true }, scene())[0]
+    assert.equal(near.gain, 1)
+    assert.ok(far.gain! < 0.3)
+    const right = cuesFor({ type: 'attack', kind: 'slop', actor: 2, hit: true }, scene())[0]
+    assert.ok(right.pan! > 0.5)
+  })
+
+  it('keeps the player own feedback audible', () => {
+    const hit = cuesFor({ type: 'toolHit', tool: 'linter', kind: 'slop', actor: 1, amount: 1 }, scene())[0]
+    assert.ok(hit.gain! >= 0.5)
+    const done = cuesFor({ type: 'resolved', kind: 'slop', actor: 1 }, scene())[0]
+    assert.ok(done.gain! >= 0.6)
+  })
+})
+
+describe('mapper rate limits', () => {
+  it('turns six problems noticing at once into one sound', () => {
+    const m = createSoundMapper()
+    const s = scene()
+    const ev: GameEvent[] = Array.from({ length: 6 }, (_, i) => ({ type: 'alerted', kind: 'slop', actor: i % 3 }))
+    const out = m.frame(ev, s, 80, 1000)
+    assert.deepEqual(out.map((c) => c.name), ['slopAlert'])
+    assert.equal(out[0].gain, 1) // the nearest one
+    assert.deepEqual(m.frame(ev, s, 80, 1100), [])
+    assert.equal(m.frame(ev, s, 80, 1500).length, 1)
+  })
+
+  it('caps effects per frame, loudest first', () => {
+    const m = createSoundMapper()
+    const ev: GameEvent[] = [
+      { type: 'attack', kind: 'slop', actor: 1, hit: true },
+      { type: 'toolUsed', tool: 'linter' },
+      { type: 'pickup', item: 'gpu' },
+      { type: 'pickup', item: 'context' },
+      { type: 'door', door: 0, opening: true },
+      { type: 'key', key: 'api' },
+    ]
+    const out = m.frame(ev, scene(), 80, 0)
+    assert.equal(out.length, MAX_CUES_PER_FRAME)
+    assert.ok(!out.some((c) => c.name === 'slopAttack'))
+  })
+
+  it('skips sounds too far away to hear', () => {
+    const m = createSoundMapper()
+    const s = scene()
+    s.actors = [{ x: 500, y: 10 }]
+    assert.deepEqual(m.frame([{ type: 'alerted', kind: 'slop', actor: 0 }], s, 80, 0), [])
+  })
+
+  it('warns once when context drops below the low mark', () => {
+    const m = createSoundMapper()
+    const s = scene()
+    s.player.context = 20
+    assert.deepEqual(m.frame([], s, 30, 0).map((c) => c.name), ['lowContext'])
+    assert.deepEqual(m.frame([], s, 20, 5000), [])
+    s.player.context = 0
+    assert.deepEqual(m.frame([], s, 30, 9000), [])
+  })
+})
+
+class FakePlayer implements SfxPlayer {
+  played: [SfxName, PlayOpts | undefined][] = []
+  unlocks = 0
+  stops = 0
+  disposed = 0
+  play(name: SfxName, opts?: PlayOpts) {
+    this.played.push([name, opts])
+  }
+  unlock() {
+    this.unlocks++
+  }
+  stopAll() {
+    this.stops++
+  }
+  dispose() {
+    this.disposed++
+  }
+}
+const memStore = (init: Record<string, string> = {}) => {
+  const m = new Map(Object.entries(init))
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m }
+}
+
+describe('sound switch', () => {
+  it('is off by default and touches no audio while off', () => {
+    const p = new FakePlayer()
+    const snd = createSound(p, memStore())
+    assert.equal(snd.enabled(), false)
+    snd.unlock()
+    snd.play('menuStart')
+    snd.frame([{ type: 'exit' }], scene(), 80, 0)
+    assert.equal(p.unlocks, 0)
+    assert.deepEqual(p.played, [])
+  })
+
+  it('toggles, saves the choice and plays mapped events', () => {
+    const p = new FakePlayer()
+    const store = memStore()
+    const snd = createSound(p, store)
+    assert.equal(snd.toggle(), true)
+    assert.equal(store.m.get(SOUND_KEY), 'on')
+    assert.equal(p.unlocks, 1)
+    snd.frame([{ type: 'toolUsed', tool: 'verifier' }], scene(), 80, 0)
+    assert.deepEqual(p.played.map(([n]) => n), ['toolSwitch', 'useVerifier'])
+    assert.equal(snd.toggle(), false)
+    assert.equal(store.m.get(SOUND_KEY), 'off')
+    assert.equal(p.stops, 1)
+    assert.equal(createSound(new FakePlayer(), store).enabled(), false)
+  })
+
+  it('remembers on, and survives broken storage', () => {
+    assert.equal(loadSoundOn(memStore({ [SOUND_KEY]: 'on' })), true)
+    const broken = {
+      getItem: () => {
+        throw new Error('blocked')
+      },
+      setItem: () => {
+        throw new Error('blocked')
+      },
+    }
+    assert.equal(loadSoundOn(broken), false)
+    assert.doesNotThrow(() => saveSoundOn(true, broken))
+    assert.equal(loadSoundOn(undefined), false)
+  })
+
+  it('has short capital status messages', () => {
+    for (const s of Object.values(SOUND_MSG)) {
+      assert.equal(s, s.toUpperCase())
+      assert.ok(s.length <= 28)
+      for (const ch of s) assert.ok(F5.g[ch], `${s}: no glyph for ${ch}`)
+    }
+  })
+})
