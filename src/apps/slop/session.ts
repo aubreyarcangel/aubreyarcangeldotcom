@@ -398,7 +398,16 @@ export function startSession(env: SessionEnv): (() => void) | null {
     focused = false
     s.kick()
   }
-  const onVisibility = () => s.kick()
+  /**
+   * Forget what the canvas shows, so the next paint draws in full: a browser
+   * may drop a hidden tab's canvas, and a still picture is otherwise kept.
+   */
+  const repaint = () => {
+    still.reset()
+    shownScreen = -1
+    s.kick()
+  }
+  const onVisibility = () => repaint()
   const onMouseMove = (e: MouseEvent) => {
     if (document.pointerLockElement === canvas) {
       s.mouseTurn += e.movementX * MOUSE_TURN
@@ -414,6 +423,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
   root.addEventListener('focusin', onFocusIn)
   root.addEventListener('focusout', onFocusOut)
   document.addEventListener('visibilitychange', onVisibility)
+  canvas.addEventListener('contextrestored', repaint)
   document.addEventListener('mousemove', onMouseMove)
   document.addEventListener('pointerlockchange', onLockChange)
   document.addEventListener('pointerdown', onUserInput, true)
@@ -446,6 +456,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
     root.removeEventListener('focusin', onFocusIn)
     root.removeEventListener('focusout', onFocusOut)
     document.removeEventListener('visibilitychange', onVisibility)
+    canvas.removeEventListener('contextrestored', repaint)
     document.removeEventListener('mousemove', onMouseMove)
     document.removeEventListener('pointerlockchange', onLockChange)
     document.removeEventListener('pointerdown', onUserInput, true)
