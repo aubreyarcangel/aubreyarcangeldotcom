@@ -56,7 +56,8 @@
 
 .slop--overlay .slop-controls {
   position: absolute;
-  inset: auto 0 0;
+  inset: auto 0 var(--slop-hud, 0px);
+  align-items: flex-end;
   padding: 8px;
   background: none;
   box-shadow: none;
@@ -123,19 +124,33 @@
   pointer-events: none;
 }
 
+.slop-pad[data-run] {
+  background: #b8b0a0;
+}
+
 .slop-buttons {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
+  width: 128px;
+}
+
+.slop-row {
+  display: flex;
+  gap: 8px;
+}
+
+.slop-row .slop-btn {
+  flex: 1;
+  min-width: 0;
 }
 
 .slop-btn {
-  min-width: 104px;
-  min-height: 56px;
-  padding: 0 12px;
+  min-height: 52px;
+  padding: 0 4px;
   border: 0;
   border-radius: 0;
-  font: bold 18px/1 'MS Sans Serif', Tahoma, sans-serif;
+  font: bold 16px/1 'MS Sans Serif', Tahoma, sans-serif;
   letter-spacing: 0.08em;
   color: #000;
   background: #c0c0c0;
@@ -146,8 +161,12 @@
 
 .slop-btn--fire {
   min-height: 72px;
-  color: #a01818;
-  font-size: 22px;
+  color: #1a5a2a;
+  font-size: 20px;
+}
+
+.slop-btn--tool {
+  font-size: 14px;
 }
 
 .slop-btn[data-down] {
@@ -155,6 +174,30 @@
   padding-top: 2px;
 }
 
+.slop--overlay .slop-buttons {
+  width: 112px;
+}
+
 .slop--overlay .slop-btn {
-  min-width: 84px;
+  min-height: 40px;
+}
+
+.slop--overlay .slop-btn--fire {
+  min-height: 52px;
+}
+
+/* ---- floor-complete dialog, centered over the 3D view (the top 160 of 200 canvas lines; the status bar stays visible) ---- */
+
+.slop-tally {
+  position: absolute;
+  inset: 0 0 20%;
+  container: tallyview / size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.slop-tally > * {
+  pointer-events: auto;
 }

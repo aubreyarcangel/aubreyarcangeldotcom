@@ -153,7 +153,7 @@ export function DosPrompt({ close, fullscreen, onExit }: Props) {
     }
     const node = nodeAt(drive, segs)
     if (!node) return 'Invalid directory'
-    // Normalise folder names to their real casing.
+    // Normalize folder names to their real casing.
     const real: string[] = []
     let cur = driveNode(drive)!
     for (const s of segs) {

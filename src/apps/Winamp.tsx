@@ -34,13 +34,13 @@ export function Winamp({ id, close }: AppComponentProps<AppPropsMap['winamp']>) 
   const { subscribe, minimize, focus } = useModal()
 
   useEffect(() => {
-    let cancelled = false
+    let canceled = false
     let unsubs: (() => void)[] = []
     liveMounts++
 
     loadWinamp().then((webamp) => {
       if (!webamp) {
-        if (!cancelled) {
+        if (!canceled) {
           open('error-dialog', {
             message: 'Winamp cannot run on this computer.',
           })
@@ -48,7 +48,7 @@ export function Winamp({ id, close }: AppComponentProps<AppPropsMap['winamp']>) 
         }
         return
       }
-      if (cancelled) {
+      if (canceled) {
         // Closed again before it finished loading.
         if (liveMounts === 0 && attached === 0) {
           webamp.close()
@@ -95,7 +95,7 @@ export function Winamp({ id, close }: AppComponentProps<AppPropsMap['winamp']>) 
     })
 
     return () => {
-      cancelled = true
+      canceled = true
       liveMounts--
       const wasAttached = unsubs.length > 0
       unsubs.forEach((u) => u())

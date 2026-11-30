@@ -22,9 +22,9 @@ export function HardwareWizard({
   const { setGeom } = useWindows()
   const ref = useRef<HTMLDivElement>(null)
 
-  // Dialogs open at a guessed height; centre this one on its real height.
+  // Dialogs open at a guessed height; center this one on its real height.
   useLayoutEffect(() => {
-    const centre = () => {
+    const center = () => {
       const win = ref.current?.closest<HTMLElement>('.win')
       if (!win) return
       const r = win.getBoundingClientRect()
@@ -35,9 +35,9 @@ export function HardwareWizard({
         w: r.width,
       })
     }
-    centre()
+    center()
     let live = true
-    document.fonts?.ready.then(() => live && centre())
+    document.fonts?.ready.then(() => live && center())
     return () => {
       live = false
     }

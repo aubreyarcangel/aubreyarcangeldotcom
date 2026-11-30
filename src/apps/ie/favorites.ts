@@ -69,7 +69,7 @@ export const FAVORITES: Favorite[] = [
     group: 'Games',
     embed: {
       address: 'http://archive.org/details/msdos_Wolfenstein_3D_1992',
-      note: "Runs in archive.org's DOS emulator. Needs a keyboard: click the game first.",
+      note: "Runs in archive.org's DOS emulator. Needs a keyboard: click the game first. On a phone, try Slop 3D on the desktop instead.",
     },
   },
 ]

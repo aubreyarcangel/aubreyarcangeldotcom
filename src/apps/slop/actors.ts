@@ -1,0 +1,624 @@
+/**
+ * Problems: the failure modes that wander the floor until a tool resolves
+ * them. Pure and deterministic: every bit of chance comes from `rnd(game)`.
+ *
+ * Each problem stands still until it notices the player (sight within its
+ * field of view, or hearing a token-using tool in a connected area), then
+ * works toward the player tile by tile, opening plain doors on the way, and
+ * attacks the player's context. All timings are in 70 Hz tics and distances
+ * in tiles.
+ */
+import { rnd, say, tileGap, wrapAngle } from './common.ts'
+import type { Actor, ActorState, Game, Level, ProblemKind } from './rules.ts'
+
+// ---------------------------------------------------------------- constants
+
+/** Problems keep their centers at least this far (per axis) from the player's. */
+export const MIN_ACTOR_DIST = 1
+/** Closer than this on both axes, a problem notices the player whatever it faces. */
+export const MIN_SIGHT = 1.5
+/** Half the player's horizontal field of view (atan of the renderer's 0.66 camera plane). */
+export const VIEW_HALF_ANGLE = Math.atan(0.66)
+/** Below this intended speed (tiles per tic) the player counts as walking, not running. */
+export const RUN_THRESHOLD = 6000 / 65536
+/** Context at or above this never shows the LOW CONTEXT warning. */
+export const LOW_CONTEXT = 25
+/** Cap on the damage-flash counter (tics). */
+export const DAMAGE_FLASH_MAX = 60
+
+const SPEED = 1 / 65536
+/** Static numbers per kind of problem. Speeds are tiles per tic. */
+export const PROBLEM_SPECS: Record<
+  ProblemKind,
+  { hp: number; chaseSpeed: number; points: number; dropsTokens: boolean; opensDoors: boolean; feelsPain: boolean }
+> = {
+  slop: { hp: 25, chaseSpeed: 1536 * SPEED, points: 100, dropsTokens: true, opensDoors: true, feelsPain: true },
+  hallucination: { hp: 50, chaseSpeed: 2560 * SPEED, points: 400, dropsTokens: true, opensDoors: true, feelsPain: true },
+  loop: { hp: 1, chaseSpeed: 3000 * SPEED, points: 200, dropsTokens: false, opensDoors: false, feelsPain: false },
+}
+
+/** One frame of a problem's animation. `act` fires as the step ends. */
+interface Step {
+  frame: number
+  tics: number
+  think: boolean
+  act?: 'ranged' | 'close'
+}
+const st = (frame: number, tics: number, think = false, act?: Step['act']): Step => ({ frame, tics, think, act })
+
+/** The walk cycle: four frames with a short pause after the first and third. */
+const WALK: readonly Step[] = [st(0, 10, true), st(0, 3), st(1, 8, true), st(2, 10, true), st(2, 3), st(3, 8, true)]
+const PAIN: readonly Step[] = [st(0, 10)]
+const ATTACK: Record<ProblemKind, readonly Step[]> = {
+  slop: [st(0, 20), st(1, 20, false, 'ranged'), st(0, 20)],
+  hallucination: [st(0, 6), st(1, 20, false, 'ranged'), st(0, 10)],
+  loop: [st(0, 10), st(1, 10, false, 'close'), st(1, 10), st(0, 10), st(0, 10)],
+}
+const RESOLVING: Record<ProblemKind, readonly Step[]> = {
+  slop: [st(0, 15), st(1, 15), st(2, 15)],
+  hallucination: [st(0, 11), st(1, 11), st(2, 11)],
+  loop: [st(0, 15), st(1, 15), st(2, 15)],
+}
+
+function stepsFor(a: Actor): readonly Step[] | null {
+  switch (a.state) {
+    case 'walk':
+      return WALK
+    case 'attack':
+      return ATTACK[a.kind]
+    case 'pain':
+      return PAIN
+    case 'resolving':
+      return RESOLVING[a.kind]
+    default:
+      return null
+  }
+}
+
+// Eight directions in angle order (angle = dir * 45 degrees, clockwise from east).
+const NONE = -1
+const E = 0
+const S = 2
+const W = 4
+const N = 6
+const DX = [1, 1, 0, -1, -1, -1, 0, 1]
+const DY = [0, 1, 1, 1, 0, -1, -1, -1]
+const opposite = (d: number) => (d < 0 ? NONE : (d + 4) & 7)
+/** The diagonal between two perpendicular cardinals. */
+function between(a: number, b: number): number {
+  const dx = DX[a] + DX[b]
+  const dy = DY[a] + DY[b]
+  for (let d = 1; d < 8; d += 2) if (DX[d] === dx && DY[d] === dy) return d
+  return NONE
+}
+
+/** Is this problem still in play (blocking, targetable, thinking)? */
+export const isLive = (a: Actor) => a.state !== 'resolving' && a.state !== 'resolved'
+
+// ---------------------------------------------------------------- areas
+
+/**
+ * Floor split into areas by flood fill, with doors as the boundaries. Doors
+ * that are not fully closed link the areas on their two sides.
+ */
+export interface Areas {
+  /** Area per tile, or -1 for walls and doors. */
+  of: Int16Array
+  count: number
+  /** Areas on either side of each door: [door * 2] and [door * 2 + 1] (-1 if none). */
+  doorSides: Int16Array
+}
+
+export function buildAreas(level: Level): Areas {
+  const n = level.size
+  const of = new Int16Array(n * n).fill(-1)
+  const open = (i: number) => level.walls[i] === 0 && level.doorAt[i] < 0
+  let count = 0
+  const queue: number[] = []
+  for (let start = 0; start < n * n; start++) {
+    if (of[start] >= 0 || !open(start)) continue
+    of[start] = count
+    queue.push(start)
+    while (queue.length) {
+      const i = queue.pop()!
+      const x = i % n
+      const y = (i / n) | 0
+      for (const j of [i + 1, i - 1, i + n, i - n]) {
+        const jx = j % n
+        const jy = (j / n) | 0
+        if (j < 0 || j >= n * n || Math.abs(jx - x) + Math.abs(jy - y) !== 1) continue
+        if (of[j] < 0 && open(j)) {
+          of[j] = count
+          queue.push(j)
+        }
+      }
+    }
+    count++
+  }
+  const doorSides = new Int16Array(level.doors.length * 2).fill(-1)
+  level.doors.forEach((d, k) => {
+    // A vertical door is passed east-west; a horizontal one north-south.
+    const [ax, ay, bx, by] = d.vertical ? [d.x - 1, d.y, d.x + 1, d.y] : [d.x, d.y - 1, d.x, d.y + 1]
+    doorSides[k * 2] = of[ay * n + ax]
+    doorSides[k * 2 + 1] = of[by * n + bx]
+  })
+  return { of, count, doorSides }
+}
+
+/** Area of tile (x, y), or `fallback` for doors and walls. */
+export function areaAt(game: Game, x: number, y: number, fallback: number): number {
+  const a = game.areas.of[Math.floor(y) * game.level.size + Math.floor(x)]
+  return a >= 0 ? a : fallback
+}
+
+/** Mark every area joined to the player's through doors that are not closed. */
+export function linkAreas(game: Game): void {
+  const linked = game.areaLinked
+  linked.fill(0)
+  const start = game.player.area
+  if (start < 0) return
+  linked[start] = 1
+  const sides = game.areas.doorSides
+  let changed = true
+  while (changed) {
+    changed = false
+    for (let k = 0; k < game.doors.length; k++) {
+      if (game.doors[k].state === 'closed') continue
+      const a = sides[k * 2]
+      const b = sides[k * 2 + 1]
+      if (a < 0 || b < 0) continue
+      if (linked[a] !== linked[b]) {
+        linked[a] = linked[b] = 1
+        changed = true
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- sight
+
+/** Does tile (x, y) block a line of sight? Walls do, and doors that are not fully open. */
+function sightBlocks(game: Game, x: number, y: number): boolean {
+  const lv = game.level
+  if (x < 0 || y < 0 || x >= lv.size || y >= lv.size) return true
+  const i = y * lv.size + x
+  if (lv.walls[i]) return true
+  const d = lv.doorAt[i]
+  return d >= 0 && game.doors[d].state !== 'open'
+}
+
+/** Is the straight line between two points clear of walls and unopened doors? */
+export function lineClear(game: Game, x0: number, y0: number, x1: number, y1: number): boolean {
+  let tx = Math.floor(x0)
+  let ty = Math.floor(y0)
+  const ex = Math.floor(x1)
+  const ey = Math.floor(y1)
+  const dx = x1 - x0
+  const dy = y1 - y0
+  const sx = dx > 0 ? 1 : -1
+  const sy = dy > 0 ? 1 : -1
+  const ddx = dx !== 0 ? 1 / Math.abs(dx) : Infinity
+  const ddy = dy !== 0 ? 1 / Math.abs(dy) : Infinity
+  let nextX = dx !== 0 ? (sx > 0 ? tx + 1 - x0 : x0 - tx) * ddx : Infinity
+  let nextY = dy !== 0 ? (sy > 0 ? ty + 1 - y0 : y0 - ty) * ddy : Infinity
+  for (let n = 0; n < 256 && (tx !== ex || ty !== ey); n++) {
+    if (nextX < nextY) {
+      tx += sx
+      nextX += ddx
+    } else {
+      ty += sy
+      nextY += ddy
+    }
+    if ((tx !== ex || ty !== ey) && sightBlocks(game, tx, ty)) return false
+  }
+  return true
+}
+
+/** Can a problem that has not noticed the player yet see them? */
+export function problemSees(game: Game, a: Actor): boolean {
+  if (!game.areaLinked[a.area]) return false
+  const p = game.player
+  const dx = p.x - a.x
+  const dy = p.y - a.y
+  if (Math.abs(dx) < MIN_SIGHT && Math.abs(dy) < MIN_SIGHT) return true
+  // Only what lies on the side it faces (cardinal facings; diagonals see all round).
+  if ((a.dir === E && dx < 0) || (a.dir === W && dx > 0) || (a.dir === S && dy < 0) || (a.dir === N && dy > 0))
+    return false
+  return lineClear(game, a.x, a.y, p.x, p.y)
+}
+
+/** Is the problem on the player's screen (so the player can step aside)? */
+export function playerSees(game: Game, a: Actor): boolean {
+  const p = game.player
+  const off = wrapAngle(Math.atan2(a.y - p.y, a.x - p.x) - p.angle)
+  return Math.abs(off) < VIEW_HALF_ANGLE && lineClear(game, p.x, p.y, a.x, a.y)
+}
+
+// ---------------------------------------------------------------- spawn
+
+/** A problem standing at each spawn, facing down its longest open line of floor. */
+export function spawnProblems(level: Level, areas: Areas): Actor[] {
+  const n = level.size
+  const floor = (x: number, y: number) => level.walls[y * n + x] === 0 && level.doorAt[y * n + x] < 0
+  return level.spawns.map((s): Actor => {
+    const tx = Math.floor(s.x)
+    const ty = Math.floor(s.y)
+    let dir = E
+    let best = -1
+    for (const d of [E, S, W, N]) {
+      let run = 0
+      while (run < n && floor(tx + DX[d] * (run + 1), ty + DY[d] * (run + 1))) run++
+      if (run > best) [dir, best] = [d, run]
+    }
+    return {
+      kind: s.type,
+      x: tx + 0.5,
+      y: ty + 0.5,
+      facing: (dir * Math.PI) / 4,
+      state: 'stand',
+      frame: 0,
+      hp: PROBLEM_SPECS[s.type].hp,
+      alerted: false,
+      firstMove: false,
+      reaction: 0,
+      step: 0,
+      tics: 0,
+      speed: 0,
+      dir,
+      tx,
+      ty,
+      dist: 0,
+      door: -1,
+      area: areas.of[ty * n + tx],
+    }
+  })
+}
+
+// ---------------------------------------------------------------- state changes
+
+/** Put a problem into `state` at its first step. */
+export function enter(a: Actor, state: ActorState): void {
+  a.state = state
+  a.step = 0
+  const steps = stepsFor(a)
+  a.tics = steps ? steps[0].tics : 0
+  a.frame = steps ? steps[0].frame : 0
+}
+
+const indexOf = (game: Game, a: Actor) => game.actors.indexOf(a)
+
+/** The problem has noticed the player: start working toward them. */
+export function notice(game: Game, a: Actor): void {
+  if (a.alerted) return
+  a.alerted = true
+  a.firstMove = true
+  a.reaction = 0
+  a.speed = PROBLEM_SPECS[a.kind].chaseSpeed
+  if (a.door >= 0) {
+    a.door = -1
+    a.dist = 0
+  }
+  enter(a, 'walk')
+  // Hallucinations are confident and quiet about it.
+  if (a.kind !== 'hallucination') game.events.push({ type: 'alerted', kind: a.kind, actor: indexOf(game, a) })
+}
+
+/** Apply a tool's effect. Unalerted problems take double. Returns true if resolved. */
+export function damageProblem(game: Game, a: Actor, amount: number): boolean {
+  if (!isLive(a)) return false
+  game.noise = true
+  if (!a.alerted) amount *= 2
+  a.hp -= amount
+  const actor = indexOf(game, a)
+  if (a.hp <= 0) {
+    const spec = PROBLEM_SPECS[a.kind]
+    enter(a, 'resolving')
+    a.door = -1
+    game.score += spec.points
+    game.resolved++
+    if (spec.dropsTokens) {
+      game.entities.push({
+        kind: 'pickup',
+        item: 'tokens_drop',
+        x: Math.floor(a.x) + 0.5,
+        y: Math.floor(a.y) + 0.5,
+        active: true,
+        blocks: false,
+      })
+    }
+    game.events.push({ type: 'resolved', kind: a.kind, actor })
+    return true
+  }
+  notice(game, a)
+  if (PROBLEM_SPECS[a.kind].feelsPain) {
+    enter(a, 'pain')
+    game.events.push({ type: 'pain', kind: a.kind, actor })
+  }
+  return false
+}
+
+/** Take context from the player. `from` is the problem responsible. */
+export function hurtPlayer(game: Game, amount: number, from: Actor): void {
+  if (game.phase !== 'playing') return
+  const p = game.player
+  if (p.sandboxTics > 0) amount >>= 1
+  if (amount <= 0) return
+  const before = p.context
+  p.context = Math.max(0, p.context - amount)
+  p.damageFlash = Math.min(DAMAGE_FLASH_MAX, p.damageFlash + amount)
+  p.hurtFrom = Math.atan2(from.y - p.y, from.x - p.x)
+  const rel = wrapAngle(p.hurtFrom - p.angle)
+  p.hurtSide = Math.abs(rel) < Math.PI / 6 ? 0 : rel > 0 ? 1 : -1
+  game.events.push({ type: 'hurt', amount, from: p.hurtFrom })
+  if (p.context === 0) {
+    game.phase = 'exceeded'
+    game.finishTic = game.tic
+    game.message = ''
+    game.events.push({ type: 'exceeded' })
+  } else if (before >= LOW_CONTEXT && p.context < LOW_CONTEXT) {
+    say(game, 'LOW CONTEXT')
+  }
+}
+
+/** A problem asks a door to open (or to stay open a while longer). */
+export function openDoorFor(game: Game, index: number): void {
+  const d = game.doors[index]
+  if (d.state === 'closed' || d.state === 'closing') {
+    d.state = 'opening'
+    game.events.push({ type: 'door', door: index, opening: true })
+  } else if (d.state === 'open') {
+    d.held = 0
+  }
+}
+
+// ---------------------------------------------------------------- movement
+
+function claimed(game: Game, self: Actor, x: number, y: number): boolean {
+  for (const o of game.actors) if (o !== self && isLive(o) && o.tx === x && o.ty === y) return true
+  return false
+}
+
+/** May the problem step onto (x, y) without any door business? */
+function plainFree(game: Game, a: Actor, x: number, y: number): boolean {
+  const lv = game.level
+  if (x < 0 || y < 0 || x >= lv.size || y >= lv.size) return false
+  const i = y * lv.size + x
+  if (lv.walls[i]) return false
+  const d = lv.doorAt[i]
+  if (d >= 0 && game.doors[d].state !== 'open') return false
+  return !claimed(game, a, x, y)
+}
+
+/** Try to start a one-tile move in direction `d`. */
+function tryWalk(game: Game, a: Actor, d: number): boolean {
+  if (d < 0) return false
+  const nx = a.tx + DX[d]
+  const ny = a.ty + DY[d]
+  const lv = game.level
+  let door = -1
+  if (d & 1) {
+    if (!plainFree(game, a, nx, ny) || !plainFree(game, a, nx, a.ty) || !plainFree(game, a, a.tx, ny)) return false
+  } else if (!PROBLEM_SPECS[a.kind].opensDoors) {
+    if (!plainFree(game, a, nx, ny)) return false
+  } else {
+    if (nx < 0 || ny < 0 || nx >= lv.size || ny >= lv.size) return false
+    const i = ny * lv.size + nx
+    if (lv.walls[i] || claimed(game, a, nx, ny)) return false
+    const k = lv.doorAt[i]
+    if (k >= 0 && game.doors[k].state !== 'open') {
+      if (game.doors[k].lock) return false
+      door = k
+    }
+  }
+  a.dir = d
+  a.facing = (d * Math.PI) / 4
+  a.tx = nx
+  a.ty = ny
+  if (door >= 0) {
+    openDoorFor(game, door)
+    a.door = door
+    a.dist = 0
+  } else {
+    a.dist = 1
+  }
+  return true
+}
+
+const playerTile = (game: Game) => [Math.floor(game.player.x), Math.floor(game.player.y)]
+
+/** Head straight for the player, trying the most direct moves first. */
+function chooseChaseDir(game: Game, a: Actor): void {
+  const old = a.dir
+  const back = opposite(old)
+  const [px, py] = playerTile(game)
+  const gx = px - a.tx
+  const gy = py - a.ty
+  let first = gx > 0 ? E : gx < 0 ? W : NONE
+  let second = gy > 0 ? S : gy < 0 ? N : NONE
+  if (Math.abs(gy) > Math.abs(gx)) [first, second] = [second, first]
+  if (first === back) first = NONE
+  if (second === back) second = NONE
+  if (tryWalk(game, a, first) || tryWalk(game, a, second) || tryWalk(game, a, old)) return
+  const order = rnd(game) > 128 ? [N, E, S, W] : [W, S, E, N]
+  for (const d of order) if (d !== back && tryWalk(game, a, d)) return
+  if (tryWalk(game, a, back)) return
+  a.dir = NONE
+}
+
+/** Approach the player on a zig-zag, mixing up the axis order. */
+function chooseDodgeDir(game: Game, a: Actor): void {
+  const back = a.firstMove ? NONE : opposite(a.dir)
+  a.firstMove = false
+  const [px, py] = playerTile(game)
+  const gx = px - a.tx
+  const gy = py - a.ty
+  let h = gx > 0 ? E : W
+  let v = gy > 0 ? S : N
+  let h2 = opposite(h)
+  let v2 = opposite(v)
+  // Prefer the axis with less ground to cover, then flip a coin on it.
+  if (Math.abs(gx) > Math.abs(gy)) [h, v, h2, v2] = [v, h, v2, h2]
+  if (rnd(game) < 128) [h, v, h2, v2] = [v, h, v2, h2]
+  for (const d of [between(h, v), h, v, h2, v2]) if (d !== NONE && d !== back && tryWalk(game, a, d)) return
+  if (back !== NONE && tryWalk(game, a, back)) return
+  a.dir = NONE
+}
+
+/** Advance `move` tiles along the current direction, unless the player is in the way. */
+function nudge(game: Game, a: Actor, move: number): void {
+  const nx = a.x + DX[a.dir] * move
+  const ny = a.y + DY[a.dir] * move
+  const p = game.player
+  if (Math.abs(nx - p.x) < MIN_ACTOR_DIST && Math.abs(ny - p.y) < MIN_ACTOR_DIST) return
+  a.x = nx
+  a.y = ny
+  a.dist -= move
+  a.area = areaAt(game, a.x, a.y, a.area)
+}
+
+/** Arrived at a tile center: settle exactly on it. */
+function settle(game: Game, a: Actor): void {
+  a.x = a.tx + 0.5
+  a.y = a.ty + 0.5
+  a.area = areaAt(game, a.x, a.y, a.area)
+}
+
+/** Slop and hallucinations: attack when there is a clear line, otherwise close in. */
+function thinkChase(game: Game, a: Actor): void {
+  const p = game.player
+  let dodge = false
+  if (lineClear(game, a.x, a.y, p.x, p.y)) {
+    const [px, py] = playerTile(game)
+    const gap = tileGap(a.tx, a.ty, px, py)
+    const chance = gap === 0 || (gap === 1 && a.dist < 0.25) ? 300 : 16 / gap
+    if (rnd(game) < chance) {
+      enter(a, 'attack')
+      return
+    }
+    dodge = true
+  }
+  const choose = dodge ? chooseDodgeDir : chooseChaseDir
+  if (a.dir === NONE) {
+    choose(game, a)
+    if (a.dir === NONE) return
+  }
+  let move = a.speed
+  while (move > 0) {
+    if (a.door >= 0) {
+      openDoorFor(game, a.door)
+      if (game.doors[a.door].state !== 'open') return
+      a.door = -1
+      a.dist = 1
+    }
+    if (move < a.dist) {
+      nudge(game, a, move)
+      return
+    }
+    settle(game, a)
+    move -= a.dist
+    a.dist = 0
+    choose(game, a)
+    if (a.dir === NONE) return
+  }
+}
+
+/** Loops: always zig-zag in, and lunge once within reach. */
+function thinkLoop(game: Game, a: Actor): void {
+  if (a.dir === NONE) {
+    chooseDodgeDir(game, a)
+    if (a.dir === NONE) return
+  }
+  const p = game.player
+  let move = a.speed
+  while (move > 0) {
+    if (Math.abs(p.x - a.x) - move <= 1 && Math.abs(p.y - a.y) - move <= 1) {
+      enter(a, 'attack')
+      return
+    }
+    if (move < a.dist) {
+      nudge(game, a, move)
+      return
+    }
+    settle(game, a)
+    move -= a.dist
+    a.dist = 0
+    chooseDodgeDir(game, a)
+    if (a.dir === NONE) return
+  }
+}
+
+/** A standing problem watches and listens, then reacts after a short delay. */
+function thinkStand(game: Game, a: Actor): void {
+  if (a.reaction > 0) {
+    if (--a.reaction > 0) return
+    notice(game, a)
+    return
+  }
+  if (!game.areaLinked[a.area]) return
+  if (!game.noise && !problemSees(game, a)) return
+  a.reaction = a.kind === 'slop' ? 1 + (rnd(game) >> 2) : a.kind === 'hallucination' ? 2 : 1 + (rnd(game) >> 3)
+}
+
+// ---------------------------------------------------------------- attacks
+
+function rangedAttack(game: Game, a: Actor): void {
+  if (!game.areaLinked[a.area]) return
+  const p = game.player
+  if (!lineClear(game, a.x, a.y, p.x, p.y)) return
+  const [px, py] = playerTile(game)
+  const gap = tileGap(a.tx, a.ty, px, py)
+  const running = p.thrust >= RUN_THRESHOLD
+  const chance = (running ? 160 : 256) - gap * (playerSees(game, a) ? 16 : 8)
+  const hit = rnd(game) < chance
+  game.events.push({ type: 'attack', kind: a.kind, actor: indexOf(game, a), hit })
+  if (hit) hurtPlayer(game, rnd(game) >> (gap < 2 ? 2 : gap < 4 ? 3 : 4), a)
+}
+
+function closeAttack(game: Game, a: Actor): void {
+  const p = game.player
+  const reach = Math.abs(p.x - a.x) - 1 <= MIN_ACTOR_DIST && Math.abs(p.y - a.y) - 1 <= MIN_ACTOR_DIST
+  const hit = reach && rnd(game) < 180
+  game.events.push({ type: 'attack', kind: a.kind, actor: indexOf(game, a), hit })
+  if (hit) hurtPlayer(game, rnd(game) >> 4, a)
+}
+
+// ---------------------------------------------------------------- tic
+
+function updateProblem(game: Game, a: Actor): void {
+  if (a.state === 'stand') {
+    thinkStand(game, a)
+    return
+  }
+  if (a.state === 'resolved') return
+  let steps = stepsFor(a)!
+  a.tics--
+  while (a.tics <= 0) {
+    const act = steps[a.step].act
+    if (act === 'ranged') rangedAttack(game, a)
+    else if (act === 'close') closeAttack(game, a)
+    if (++a.step >= steps.length) {
+      if (a.state === 'resolving') {
+        enter(a, 'resolved')
+        return
+      }
+      // Attacks and pain both go back to working the problem.
+      a.state = 'walk'
+      a.step = 0
+      steps = WALK
+    }
+    a.tics += steps[a.step].tics
+    a.frame = steps[a.step].frame
+  }
+  if (steps[a.step].think) {
+    if (a.kind === 'loop') thinkLoop(game, a)
+    else thinkChase(game, a)
+  }
+}
+
+/** Run every problem for one tic. */
+export function updateProblems(game: Game): void {
+  for (const a of game.actors) {
+    if (game.phase !== 'playing') return
+    updateProblem(game, a)
+  }
+}

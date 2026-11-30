@@ -4,11 +4,21 @@ import type { KeyboardEvent, PointerEvent } from 'react'
 import { useWindows } from '../../wm/context.ts'
 import { NARROW_QUERY } from '../../wm/placement.ts'
 import type { AppComponentProps, AppPropsMap } from '../types.ts'
+import { LOW_CONTEXT } from './actors.ts'
+import { trackFloorComplete } from './analytics.ts'
 import { LEVEL1 } from './level1.ts'
-import { createRenderer, SCREEN_H, SCREEN_W } from './render.ts'
+import { createPartner } from './partner.ts'
+import type { Partner, PartnerCue } from './partner.ts'
+import { createRenderer, SCREEN_H, SCREEN_W, VIEW_H } from './render.ts'
 import type { Overlay } from './render.ts'
-import { idleInput, newGame, stepTic, takeTics } from './rules.ts'
-import type { Clock, Game } from './rules.ts'
+import { idleInput, newGame, restartFloor, stepTic, takeTics } from './rules.ts'
+import type { Clock, Game, TicInput } from './rules.ts'
+import { drawExceeded, drawPaused, drawTitle } from './screens.ts'
+import { saveRecords } from './storage.ts'
+import { TallyDialog } from './TallyDialog.tsx'
+import type { TallyView } from './TallyDialog.tsx'
+import { buildExtras, createViewUi, decayFlash, nextToolSlot, noteEvents, resetViewUi } from './view.ts'
+import type { ViewUi } from './view.ts'
 import './Slop.css'
 
 /** Keys the game owns while focused (by `e.code`, so layouts don't matter). */
@@ -31,13 +41,27 @@ const GAME_CODES = new Set([
   'Digit3',
   'Digit4',
 ])
-/** Phones turn slower than the keyboard. */
-const TOUCH_TURN = 0.6
+/** Keys that never start the game from the title (or retry): the browser's and the window's. */
+const PASS_CODES = new Set(['Tab', 'Escape', 'MetaLeft', 'MetaRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight'])
+const FLOOR = 1
+/** The pad turns at keyboard speed (full deflection = a held arrow key). */
+const TOUCH_TURN = 1.0
 const PAD_DEAD = 0.15
+/** Holding the pad this far out (0..1 of its radius) runs. */
+const PAD_RUN = 0.92
 /** Radians of turn per pixel of locked-mouse movement. */
 const MOUSE_TURN = 0.0035
+/** Extra aiming half-angle on coarse pointers (about 6 degrees). */
+const TOUCH_AIM_ASSIST = (6 * Math.PI) / 180
+/** The partner speaks up after this long without input. */
+const IDLE_MS = 20000
+/** A retry after the context window is exceeded is ignored for this long (a held key or tap in flight). */
+const RETRY_GUARD_MS = 600
+const BLINK_MS = 530
 
 const clamp1 = (v: number) => (v > 1 ? 1 : v < -1 ? -1 : v)
+/** The partner's clock: real time in 70 Hz tics, so it keeps going across restarts. */
+const partnerNow = () => Math.floor((performance.now() * 70) / 1000)
 
 function useMedia(query: string): boolean {
   const [on, setOn] = useState(() => matchMedia(query).matches)
@@ -51,31 +75,36 @@ function useMedia(query: string): boolean {
   return on
 }
 
+type Mode = 'title' | 'game'
+
 /** Mutable game session: lives outside React state so input never re-renders. */
 interface Session {
+  mode: Mode
   game: Game
   clock: Clock
+  ui: ViewUi
+  partner: Partner
   keys: Set<string>
-  pad: { forward: number; turn: number }
+  pad: { forward: number; turn: number; run: boolean }
   useQueued: boolean
+  /** Tool slot (1-4) to pick on the next tic, 0 for none. */
+  toolQueued: TicInput['selectTool']
   mouseFire: boolean
   touchFire: boolean
   mouseTurn: number
-  /** Hook for tool select (1-4) in a later slice. */
-  tool: number
+  /** The completion of the current game has been recorded. */
+  completed: boolean
+  /** performance.now() when the context window was exceeded, and of the last input. */
+  exceededAt: number
+  lastInputAt: number
+  /** The floor-complete dialog is up: game input is ignored. */
+  tallyOpen: boolean
   /** Wake the loop, or redraw once if paused. */
   kick: () => void
-}
-
-/** Start again after the floor is done; otherwise press Use. */
-function pressOrRestart(s: Session) {
-  if (s.game.phase === 'complete') {
-    s.game = newGame(LEVEL1)
-    s.clock.acc = 0
-  } else {
-    s.useQueued = true
-  }
-  s.kick()
+  /** Leave the title, or retry after the context window was exceeded. */
+  advance: () => void
+  /** Start the floor over from a fresh game (the tally's Retry Floor). */
+  retry: () => void
 }
 
 export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
@@ -92,10 +121,15 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
   const narrow = useMedia(NARROW_QUERY)
   const portrait = useMedia('(orientation: portrait)')
   const overlayControls = touch && !portrait
+  const [tally, setTally] = useState<TallyView | null>(null)
 
   useLayoutEffect(() => {
     touchRef.current = touch
-    sessionRef.current?.kick()
+    const s = sessionRef.current
+    if (s) {
+      s.game.aimAssist = touch ? TOUCH_AIM_ASSIST : 0
+      s.kick()
+    }
   }, [touch])
 
   // Game loop, pause tracking, mouse look.
@@ -106,17 +140,31 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     if (!ctx) return
     const renderer = createRenderer(ctx)
     const input = idleInput()
+    const fresh = () => {
+      const g = newGame(LEVEL1, { seed: (Math.random() * 0x7fffffff) | 1 })
+      g.aimAssist = touchRef.current ? TOUCH_AIM_ASSIST : 0
+      return g
+    }
     const s: Session = {
-      game: newGame(LEVEL1),
+      mode: 'title',
+      game: fresh(),
       clock: { acc: 0 },
+      ui: createViewUi(FLOOR),
+      partner: createPartner((Math.random() * 0xffffffff) >>> 0),
       keys: new Set(),
-      pad: { forward: 0, turn: 0 },
+      pad: { forward: 0, turn: 0, run: false },
       useQueued: false,
+      toolQueued: 0,
       mouseFire: false,
       touchFire: false,
       mouseTurn: 0,
-      tool: 0,
+      completed: false,
+      exceededAt: 0,
+      lastInputAt: performance.now(),
+      tallyOpen: false,
       kick: () => {},
+      advance: () => {},
+      retry: () => {},
     }
     sessionRef.current = s
 
@@ -126,55 +174,165 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     let raf = 0
     let last = 0
     const paused = () => !focused || !modalActive || minimized || document.hidden
+    const none: Overlay = { kind: 'none' }
 
-    const overlay = (): Overlay =>
-      s.game.phase === 'complete'
-        ? { kind: 'complete', touch: touchRef.current }
-        : paused()
-          ? { kind: 'paused', touch: touchRef.current }
-          : { kind: 'none' }
+    const cue = (c: PartnerCue) => s.partner.cue(c, partnerNow())
+    const clearInput = () => {
+      s.keys.clear()
+      s.pad.forward = s.pad.turn = 0
+      s.pad.run = false
+      s.mouseFire = s.touchFire = false
+      s.useQueued = false
+      s.toolQueued = 0
+      s.mouseTurn = 0
+    }
+
+    const complete = () => {
+      const g = s.game
+      if (s.completed || !g.tally) return
+      s.completed = true
+      clearInput()
+      if (document.pointerLockElement === canvas) document.exitPointerLock()
+      cue('floorComplete')
+      const t = g.tally
+      const rec = saveRecords(t.score, FLOOR)
+      trackFloorComplete(FLOOR, { timeSeconds: t.seconds, score: t.score })
+      s.tallyOpen = true
+      setTally({
+        floor: FLOOR,
+        floorName: g.level.name,
+        timeSeconds: t.seconds,
+        parSeconds: t.parSeconds,
+        resolved: t.resolved,
+        resolvedTotal: t.problems,
+        gpus: t.gpus,
+        gpusTotal: t.gpusTotal,
+        secrets: t.secrets,
+        secretsTotal: t.secretsTotal,
+        bonus: t.bonus,
+        score: t.score,
+        best: rec.best,
+        isNewBest: rec.isNewBest,
+      })
+    }
+
+    /** React to this frame's events, then drop them. */
+    const handleEvents = (contextBefore: number) => {
+      const g = s.game
+      noteEvents(s.ui, g)
+      for (const e of g.events) {
+        if (e.type === 'resolved') cue('resolved')
+        else if (e.type === 'hurt') cue('hurt')
+        else if (e.type === 'exceeded') {
+          s.exceededAt = performance.now()
+          clearInput()
+          if (document.pointerLockElement === canvas) document.exitPointerLock()
+        }
+      }
+      if (contextBefore >= LOW_CONTEXT && g.player.context < LOW_CONTEXT && g.player.context > 0) cue('lowContext')
+      g.events.length = 0
+      if (g.phase === 'complete') complete()
+    }
+
+    const drawGame = () => {
+      s.ui.partnerLine = s.partner.current(partnerNow())
+      renderer.draw(s.game, none, buildExtras(s.game, s.ui))
+    }
+    const blink = (now: number) => Math.floor(now / BLINK_MS) % 2 === 0
+    /** Paint the current screen once. */
+    const paint = (now: number) => {
+      const isPaused = paused()
+      if (s.mode === 'title') {
+        renderer.present((f) => drawTitle(f, { touch: touchRef.current, blink: isPaused || blink(now), sound: false }))
+      } else if (s.game.phase === 'exceeded') {
+        renderer.present((f) => drawExceeded(f, { touch: touchRef.current, blink: isPaused || blink(now) }))
+      } else {
+        drawGame()
+        if (isPaused && s.game.phase === 'playing') renderer.present(drawPaused)
+      }
+    }
+    /** Keep the loop running: the title and the retry screen blink, play runs. */
+    const animating = () => s.mode === 'title' || s.game.phase !== 'complete'
 
     const frame = (now: number) => {
       raf = 0
       const dt = last ? now - last : 0
       last = now
       const g = s.game
-      const n = g.phase === 'playing' ? takeTics(s.clock, dt) : 0
-      const k = s.keys
-      for (let i = 0; i < n; i++) {
-        input.forward = clamp1(
-          (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + s.pad.forward,
-        )
-        input.strafe = clamp1((k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0))
-        input.turn = clamp1((k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0) + s.pad.turn * TOUCH_TURN)
-        input.run = k.has('ShiftLeft') || k.has('ShiftRight')
-        input.fire = k.has('KeyF') || s.mouseFire || s.touchFire
-        input.turnDelta = i === 0 ? s.mouseTurn : 0
-        input.use = i === 0 && s.useQueued
-        stepTic(g, input)
+      if (s.mode === 'game' && g.phase === 'playing') {
+        const n = takeTics(s.clock, dt)
+        const k = s.keys
+        const contextBefore = g.player.context
+        for (let i = 0; i < n; i++) {
+          input.forward = clamp1(
+            (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + s.pad.forward,
+          )
+          input.strafe = clamp1((k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0))
+          input.turn = clamp1((k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0) + s.pad.turn * TOUCH_TURN)
+          input.run = k.has('ShiftLeft') || k.has('ShiftRight') || s.pad.run
+          input.fire = k.has('KeyF') || s.mouseFire || s.touchFire
+          input.turnDelta = i === 0 ? s.mouseTurn : 0
+          input.use = i === 0 && s.useQueued
+          input.selectTool = i === 0 ? s.toolQueued : 0
+          stepTic(g, input)
+          if (g.phase !== 'playing') break
+        }
+        if (n > 0) {
+          s.mouseTurn = 0
+          s.useQueued = false
+          s.toolQueued = 0
+        }
+        handleEvents(contextBefore)
+        decayFlash(s.ui, dt)
+        if (g.phase === 'playing' && now - s.lastInputAt > IDLE_MS) {
+          s.lastInputAt = now
+          cue('idle')
+        }
       }
-      if (n > 0) {
-        s.mouseTurn = 0
-        s.useQueued = false
-      }
-      // Hook: sounds will consume these in a later slice.
-      g.events.length = 0
-      renderer.draw(g, overlay())
-      if (!paused() && g.phase === 'playing') raf = requestAnimationFrame(frame)
+      paint(now)
+      if (!paused() && animating()) raf = requestAnimationFrame(frame)
     }
 
     s.kick = () => {
       if (raf) return
       if (paused()) {
-        s.keys.clear()
-        s.pad.forward = s.pad.turn = 0
-        s.mouseFire = s.touchFire = false
+        clearInput()
         if (document.pointerLockElement === canvas) document.exitPointerLock()
-        renderer.draw(s.game, overlay())
+        paint(performance.now())
         return
       }
       last = 0
-      raf = requestAnimationFrame(frame)
+      if (animating()) raf = requestAnimationFrame(frame)
+      else paint(performance.now())
+    }
+
+    const begin = () => {
+      s.mode = 'game'
+      s.clock.acc = 0
+      s.completed = false
+      s.lastInputAt = performance.now()
+      clearInput()
+      resetViewUi(s.ui)
+    }
+    s.advance = () => {
+      if (s.tallyOpen) return
+      if (s.mode === 'title') {
+        begin()
+        cue('floorStart')
+      } else if (s.game.phase === 'exceeded') {
+        if (performance.now() - s.exceededAt < RETRY_GUARD_MS) return
+        restartFloor(s.game)
+        begin()
+        cue('restart')
+      } else return
+      s.kick()
+    }
+    s.retry = () => {
+      s.game = fresh()
+      s.tallyOpen = false
+      begin()
+      cue('floorStart')
+      s.kick()
     }
 
     const onFocusIn = () => {
@@ -200,7 +358,10 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     }
     const onVisibility = () => s.kick()
     const onMouseMove = (e: MouseEvent) => {
-      if (document.pointerLockElement === canvas) s.mouseTurn += e.movementX * MOUSE_TURN
+      if (document.pointerLockElement === canvas) {
+        s.mouseTurn += e.movementX * MOUSE_TURN
+        if (e.movementX) s.lastInputAt = performance.now()
+      }
     }
     const onLockChange = () => {
       if (!document.pointerLockElement) unlockedAt.current = performance.now()
@@ -232,6 +393,8 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     return () => {
       cancelAnimationFrame(raf)
       s.kick = () => {}
+      s.advance = () => {}
+      s.retry = () => {}
       sessionRef.current = null
       root.removeEventListener('focusin', onFocusIn)
       root.removeEventListener('focusout', onFocusOut)
@@ -245,24 +408,34 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     }
   }, [subscribe, id])
 
-  // Fit the 320x200 canvas to the stage, keeping its aspect.
+  // Fit the 320x200 canvas to the stage, keeping its aspect. In landscape on
+  // a touch screen the controls float over the view; `--slop-hud` lifts them
+  // clear of the status bar.
   const fill = maximized || narrow || touch
   useEffect(() => {
+    const root = rootRef.current!
     const stage = stageRef.current!
     const canvas = canvasRef.current!
     const fit = () => {
       const r = stage.getBoundingClientRect()
       const s = Math.min(r.width / SCREEN_W, r.height / SCREEN_H)
-      // Whole-number scales stay crisp; maximised and touch views fill instead.
+      // Whole-number scales stay crisp; maximized and touch views fill instead.
       const scale = fill || s < 1 ? s : Math.floor(s)
-      canvas.style.width = `${Math.max(1, Math.floor(SCREEN_W * scale))}px`
-      canvas.style.height = `${Math.max(1, Math.floor(SCREEN_H * scale))}px`
+      const w = Math.max(1, Math.floor(SCREEN_W * scale))
+      const h = Math.max(1, Math.floor(SCREEN_H * scale))
+      canvas.style.width = `${w}px`
+      canvas.style.height = `${h}px`
+      const below = (r.height - h) / 2 + (h * (SCREEN_H - VIEW_H)) / SCREEN_H
+      root.style.setProperty('--slop-hud', `${Math.ceil(below)}px`)
     }
     const ro = new ResizeObserver(fit)
     ro.observe(stage)
     fit()
     return () => ro.disconnect()
   }, [fill])
+
+  /** True if the session is on a screen where any key or tap moves on. */
+  const waiting = (s: Session) => s.mode === 'title' || s.game.phase === 'exceeded'
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const s = sessionRef.current
@@ -271,14 +444,30 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       if (document.pointerLockElement || performance.now() - unlockedAt.current < 300) e.preventDefault()
       return
     }
+    // The tally dialog's buttons need Enter, Space and Tab.
+    if (!s || s.tallyOpen) return
     // Modifier shortcuts (Ctrl+F, Cmd+W, ...) belong to the browser.
-    if (!s || !GAME_CODES.has(e.code) || e.ctrlKey || e.altKey || e.metaKey) return
-    e.preventDefault()
-    if (e.code === 'Space' || e.code === 'KeyE') {
-      if (!e.repeat) pressOrRestart(s)
+    if (e.ctrlKey || e.altKey || e.metaKey) return
+    s.lastInputAt = performance.now()
+    if (waiting(s)) {
+      if (PASS_CODES.has(e.code)) return
+      if (GAME_CODES.has(e.code)) e.preventDefault()
+      if (!e.repeat) s.advance()
       return
     }
-    if (e.code.startsWith('Digit')) s.tool = Number(e.code.slice(5)) - 1
+    if (!GAME_CODES.has(e.code)) return
+    e.preventDefault()
+    if (e.code === 'Space' || e.code === 'KeyE') {
+      if (!e.repeat) {
+        s.useQueued = true
+        s.kick()
+      }
+      return
+    }
+    if (e.code.startsWith('Digit')) {
+      s.toolQueued = Number(e.code.slice(5)) as TicInput['selectTool']
+      return
+    }
     s.keys.add(e.code)
   }
   const onKeyUp = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -289,12 +478,13 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
 
   const onViewPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     const s = sessionRef.current
-    if (!s) return
-    if (e.pointerType !== 'mouse') {
-      if (s.game.phase === 'complete') pressOrRestart(s)
+    if (!s || s.tallyOpen) return
+    s.lastInputAt = performance.now()
+    if (waiting(s)) {
+      if (e.pointerType !== 'mouse' || e.button === 0) s.advance()
       return
     }
-    if (e.button !== 0) return
+    if (e.pointerType !== 'mouse' || e.button !== 0 || s.game.phase !== 'playing') return
     const canvas = e.currentTarget
     // A click always fires; when not yet locked it also asks for mouse look.
     s.mouseFire = true
@@ -303,7 +493,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     } catch {
       // Capture is optional; the release still clears fire when over the view.
     }
-    if (document.pointerLockElement !== canvas && s.game.phase === 'playing') {
+    if (document.pointerLockElement !== canvas) {
       try {
         // Newer browsers return a promise that rejects if the lock is refused.
         void Promise.resolve(canvas.requestPointerLock()).catch(() => {})
@@ -317,23 +507,48 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     if (s) s.mouseFire = false
   }
 
+  /** Touch buttons: on the title or retry screen any of them moves on. */
+  const withSession = (act: (s: Session) => void) => () => {
+    const s = sessionRef.current
+    if (!s || s.tallyOpen) return
+    s.lastInputAt = performance.now()
+    if (waiting(s)) s.advance()
+    else act(s)
+  }
   const controls: ControlHandlers = {
-    pad: (forward, turn) => {
+    pad: (forward, turn, run) => {
       const s = sessionRef.current
       if (!s) return
       s.pad.forward = forward
       s.pad.turn = turn
+      s.pad.run = run
+      if (forward || turn) s.lastInputAt = performance.now()
       s.kick()
     },
     fire: (down) => {
       const s = sessionRef.current
-      if (s) s.touchFire = down
+      if (!s) return
+      if (!down) s.touchFire = false
+      else
+        withSession((x) => {
+          x.touchFire = true
+        })()
     },
-    use: () => {
-      const s = sessionRef.current
-      if (s) pressOrRestart(s)
-    },
+    use: withSession((s) => {
+      s.useQueued = true
+      s.kick()
+    }),
+    tool: withSession((s) => {
+      s.toolQueued = nextToolSlot(s.game)
+    }),
     focus: focusRoot,
+  }
+
+  const onRetry = () => {
+    // Keep the keyboard on the game as the dialog's button goes away.
+    focusRoot()
+    setTally(null)
+    sessionRef.current?.retry()
   }
 
   return (
@@ -345,9 +560,12 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       onKeyDown={onKeyDown}
       onKeyUp={onKeyUp}
       onBlur={() => sessionRef.current?.keys.clear()}
-      onPointerDown={focusRoot}
+      onPointerDown={(e) => {
+        // Clicks inside the tally dialog keep their own focus.
+        if (!(e.target instanceof Element && e.target.closest('.slop-tally'))) focusRoot()
+      }}
       role='application'
-      aria-label='Slop 3D. Arrow keys or W A S D move, Shift runs, F or click fires, Space or E opens doors and flips switches.'
+      aria-label='Slop 3D. Arrow keys or W A S D move, Shift runs, F or click uses the tool in hand, 1 to 4 pick a tool, Space or E opens doors and flips switches.'
     >
       <div ref={stageRef} className='slop-stage'>
         <canvas
@@ -358,6 +576,11 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
           onPointerUp={onViewPointerUp}
           onPointerCancel={onViewPointerUp}
         />
+        {tally && (
+          <div className='slop-tally'>
+            <TallyDialog tally={tally} hasNextFloor={false} onNext={() => {}} onRetry={onRetry} />
+          </div>
+        )}
       </div>
       {touch && <TouchControls on={controls} />}
     </div>
@@ -365,22 +588,28 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
 }
 
 interface ControlHandlers {
-  /** Analogue pad: forward and turn, each -1..1. */
-  pad: (forward: number, turn: number) => void
+  /** Analog pad: forward and turn, each -1..1, and whether it is pushed far enough to run. */
+  pad: (forward: number, turn: number, run: boolean) => void
   fire: (down: boolean) => void
   use: () => void
+  /** Pick the next owned tool. */
+  tool: () => void
   focus: () => void
 }
 
-/** Thumb pad (move / turn) on the left, FIRE and USE on the right. Multi-touch. */
+/** Thumb pad (move / turn, run at the edge) on the left; CHECK, USE and TOOL on the right. Multi-touch. */
 function TouchControls({ on }: { on: ControlHandlers }) {
   const padRef = useRef<HTMLDivElement>(null)
   const nubRef = useRef<HTMLDivElement>(null)
   const padPointer = useRef<number | null>(null)
 
-  const setPad = (forward: number, turn: number, nx: number, ny: number) => {
-    on.pad(forward, turn)
+  const setPad = (forward: number, turn: number, run: boolean, nx: number, ny: number) => {
+    on.pad(forward, turn, run)
     if (nubRef.current) nubRef.current.style.transform = `translate(${nx}px, ${ny}px)`
+    if (padRef.current) {
+      if (run) padRef.current.dataset.run = ''
+      else delete padRef.current.dataset.run
+    }
   }
   const track = (e: PointerEvent<HTMLDivElement>) => {
     const r = padRef.current!.getBoundingClientRect()
@@ -393,12 +622,12 @@ function TouchControls({ on }: { on: ControlHandlers }) {
       dy /= m
     }
     const axis = (v: number) => (Math.abs(v) < PAD_DEAD ? 0 : (v - Math.sign(v) * PAD_DEAD) / (1 - PAD_DEAD))
-    setPad(-axis(dy), axis(dx), dx * radius * 0.55, dy * radius * 0.55)
+    setPad(-axis(dy), axis(dx), m >= PAD_RUN, dx * radius * 0.55, dy * radius * 0.55)
   }
   const releasePad = (e: PointerEvent<HTMLDivElement>) => {
     if (e.pointerId !== padPointer.current) return
     padPointer.current = null
-    setPad(0, 0, 0, 0)
+    setPad(0, 0, false, 0, 0)
   }
   /** Keep the touch on this control and the keyboard focus on the game. */
   const capture = (e: PointerEvent<HTMLElement>) => {
@@ -462,12 +691,15 @@ function TouchControls({ on }: { on: ControlHandlers }) {
       </div>
       <div className='slop-buttons'>
         {button(
-          'FIRE',
+          'CHECK',
           'slop-btn--fire',
           () => on.fire(true),
           () => on.fire(false),
         )}
-        {button('USE', 'slop-btn--use', on.use, () => {})}
+        <div className='slop-row'>
+          {button('USE', 'slop-btn--use', on.use, () => {})}
+          {button('TOOL', 'slop-btn--tool', on.tool, () => {})}
+        </div>
       </div>
     </div>
   )

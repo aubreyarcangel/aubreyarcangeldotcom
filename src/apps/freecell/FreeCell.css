@@ -1,5 +1,5 @@
 /* FreeCell. Card sizes come from the measured table (CSS variables set by
-   FreeCell.tsx); nothing here is sized for a particular screen. Colours are
+   FreeCell.tsx); nothing here is sized for a particular screen. Colors are
    our own in every display scheme, so High Contrast only adjusts the felt
    and the outlines. */
 .fc {
@@ -111,7 +111,7 @@
   gap: var(--fc-gap);
   height: 100%;
   padding: var(--fc-pad);
-  /* Centre the board when the window is wider than the cards need. */
+  /* Center the board when the window is wider than the cards need. */
   max-width: calc(8 * var(--fc-w) + 7 * var(--fc-gap) + 2 * var(--fc-pad) + 120px);
   margin: 0 auto;
 }

@@ -25,6 +25,7 @@ import {
   SystemPromptIcon,
 } from './apps/FileIcons.tsx'
 import { PaintIcon } from './apps/PaintIcon.tsx'
+import { SlopIcon } from './apps/slop/SlopIcon.tsx'
 import { runAction } from './actions.ts'
 import type { Action, IconComponent } from './apps/types.ts'
 import { IconButton, IconLink } from './components/IconButton.tsx'
@@ -92,6 +93,7 @@ const evalsweeperAction: Action = {
 }
 const paintAction: Action = { type: 'app', appId: 'paint', props: {} }
 const freecellAction: Action = { type: 'app', appId: 'freecell', props: {} }
+const slopAction: Action = { type: 'app', appId: 'slop', props: {} }
 const screensaverAction: Action = {
   type: 'app',
   appId: 'screensaver',
@@ -128,6 +130,7 @@ const DESKTOP_ICONS: DesktopIcon[] =
       action: freecellAction,
     },
     { label: 'Evalsweeper', icon: EvalsweeperIcon, action: evalsweeperAction },
+    { label: 'Slop 3D', icon: SlopIcon, action: slopAction },
     { label: 'Paint', icon: PaintIcon, action: paintAction },
     { label: 'About Me.txt', icon: AboutMeIcon, action: aboutMeAction },
     { label: 'AGENTS.md', icon: AgentsMdIcon, action: agentsMdAction },
@@ -319,6 +322,20 @@ function Desktop() {
                   onClick={() => runAction(freecellAction, open)}
                 >
                   FreeCell
+                </List.Item>
+                <List.Item
+                  icon={<FolderOpen variant='32x32_4' />}
+                  onClick={keepMenuOpen}
+                >
+                  Games
+                  <List>
+                    <List.Item
+                      icon={<SlopIcon variant='32x32_4' />}
+                      onClick={() => runAction(slopAction, open)}
+                    >
+                      Slop 3D
+                    </List.Item>
+                  </List>
                 </List.Item>
                 <List.Item
                   icon={<Progman4 variant='32x32_4' />}

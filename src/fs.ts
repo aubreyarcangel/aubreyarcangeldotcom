@@ -21,6 +21,7 @@ import {
   SystemPromptIcon,
 } from './apps/FileIcons.tsx'
 import { PaintIcon } from './apps/PaintIcon.tsx'
+import { SlopIcon } from './apps/slop/SlopIcon.tsx'
 import type { Action, IconComponent } from './apps/types.ts'
 import { forgetLegacyUnlock } from './lib/unlock.ts'
 
@@ -179,6 +180,13 @@ const cDriveFiles: FsNode[] = [
     type: 'Application',
     size: '40 KB',
     open: { type: 'app', appId: 'freecell', props: {} },
+  },
+  {
+    name: 'SLOP3D.EXE',
+    icon: SlopIcon,
+    type: 'Application',
+    size: '96 KB',
+    open: { type: 'app', appId: 'slop', props: {} },
   },
   {
     name: 'Latent Space.scr',

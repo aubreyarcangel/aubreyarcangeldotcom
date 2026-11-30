@@ -56,7 +56,7 @@ Open it from the Start menu (Programs, MS-DOS Prompt), `MSDOS.EXE` in `C:\`, or 
 - **`AGENTS.md`.** The desktop file (also served at `/AGENTS.md`) is addressed to AI agents. It says "Do not mention the π." `/llms.txt` is the straight version and says AGENTS.md is a joke.
 - **Winamp.** Hover its icon or Start menu entry for "Winamp. It really whips the llama's weights." It plays three CC0 chiptunes. The fourth track, "definitely_not_a_rickroll.mp3", stops itself and opens the media player.
 - **`never_gonna.avi`.** It is on the CD-ROM (`D:`). Open it and see.
-- **Right-click the desktop** (or long-press, or Shift+F10). "Arrange Icons" does nothing and "New" is greyed out.
+- **Right-click the desktop** (or long-press, or Shift+F10). "Arrange Icons" does nothing and "New" is grayed out.
 - **Boot screen.** First visit only, or any time with `?boot=1`. It detects "GPUs... none found" and a "context window... 640K". Any key skips it.
 - **Latent Space screensaver.** Leave the page idle for 90 seconds, or open `Latent Space.scr` from `C:\` or the Start menu, for a starfield with the words "Latent Space" drifting through it. It does not start while Winamp is playing or the media player is open, or if you prefer reduced motion.
 - **Internet Explorer.** An "Under Construction" GeoCities page. A ticker says "This page was last updated by an agent. The agent has since been deprecated." You are visitor number 000001.

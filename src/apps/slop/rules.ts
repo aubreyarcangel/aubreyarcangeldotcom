@@ -1,8 +1,15 @@
+import { areaAt, buildAreas, hurtPlayer, isLive, linkAreas, MIN_ACTOR_DIST, spawnProblems, updateProblems } from './actors.ts'
+import type { Areas } from './actors.ts'
+import { MESSAGE_TICS, say } from './common.ts'
+import { giveTokens, giveTool, selectTool, updateTool } from './tools.ts'
+
+export { MESSAGE_TICS }
+
 /**
  * Slop 3D game rules: pure, DOM-free, stepped at a fixed 70 Hz tic.
  *
  * World units are tiles; x grows east, y grows south, and angle 0 faces
- * east with positive angles turning clockwise on the map (towards +y).
+ * east with positive angles turning clockwise on the map (toward +y).
  * Everything here mutates the `Game` it is given so the hot path never
  * allocates; tests drive it tic by tic.
  *
@@ -30,8 +37,25 @@ export const RUN_TURN_DEG = 70 / 20
 export const DOOR_STEPS = 64
 /** Tics a fully open door waits before it tries to close. */
 export const DOOR_HOLD_TICS = 300
-/** How long a status-bar message stays up. */
-export const MESSAGE_TICS = 140
+/** Seconds of par time for the floor tally. */
+export const PAR_SECONDS = 180
+/** Tally bonus per whole second under par. */
+export const PAR_BONUS_PER_SECOND = 500
+/** Tally bonus for each ratio (resolved, GPUs, secrets) at 100%. */
+export const RATIO_BONUS = 10000
+/** Context and token levels at the start of a floor. */
+export const START_CONTEXT = 100
+export const START_TOKENS = 8
+/** Pickup amounts. */
+export const TOKENS_PICKUP = 8
+export const TOKENS_DROP = 4
+export const CONTEXT_PICKUP = 20
+export const GPU_POINTS = 100
+export const FLOPPY_POINTS = 500
+/** Timed power-ups last 30 seconds. */
+export const POWERUP_TICS = 30 * 70
+/** SKILL.md movement multiplier. */
+export const SKILL_SPEED = 1.3
 
 const DEG = Math.PI / 180
 const TAU = Math.PI * 2
@@ -52,6 +76,20 @@ export type WallId = (typeof WALL)[keyof typeof WALL]
 export type KeyId = 'approval' | 'api'
 export type Lock = KeyId | null
 export type SpawnType = 'slop' | 'hallucination' | 'loop'
+/** The kinds of problem; same as the spawn types. */
+export type ProblemKind = SpawnType
+export type ToolId = 'linter' | 'unittest' | 'evals' | 'verifier'
+export type PickupKind =
+  | 'tokens'
+  | 'tokens_drop'
+  | 'context'
+  | 'compaction'
+  | 'skill'
+  | 'sandbox'
+  | 'gpu'
+  | 'floppy'
+  | 'tool_evals'
+  | 'tool_verifier'
 export type DoorState = 'closed' | 'opening' | 'open' | 'closing'
 
 /**
@@ -63,7 +101,11 @@ export type DoorState = 'closed' | 'opening' | 'open' | 'closing'
  *   'D'  door          'Y' Approval door   'I' API-key door
  *        (vertical if the tiles north and south are walls, horizontal if east and west are)
  *   'a'  Approval key  'k' API key
- *   's' / 'h' / 'l'  slop / hallucination / loop spawn point (floor for now)
+ *   's' / 'h' / 'l'  slop / hallucination / loop problem, standing on floor
+ *   't' +8 tokens     'c' context +20%   'z' compaction (context to 100%)
+ *   'm' SKILL.md (faster for 30 s)       'b' sandbox (half damage for 30 s)
+ *   'g' GPU (treasure) 'f' floppy backup (+500 points)
+ *   'e' eval suite (tool 3)              'r' formal verifier (tool 4)
  *   '^' '>' 'v' '<'  player start, facing north / east / south / west
  */
 const WALL_CHARS: Record<string, WallId> = {
@@ -80,6 +122,17 @@ const WALL_CHARS: Record<string, WallId> = {
 const DOOR_CHARS: Record<string, Lock> = { D: null, Y: 'approval', I: 'api' }
 const KEY_CHARS: Record<string, KeyId> = { a: 'approval', k: 'api' }
 const SPAWN_CHARS: Record<string, SpawnType> = { s: 'slop', h: 'hallucination', l: 'loop' }
+const PICKUP_CHARS: Record<string, PickupKind> = {
+  t: 'tokens',
+  c: 'context',
+  z: 'compaction',
+  m: 'skill',
+  b: 'sandbox',
+  g: 'gpu',
+  f: 'floppy',
+  e: 'tool_evals',
+  r: 'tool_verifier',
+}
 const START_CHARS: Record<string, number> = { '>': 0, v: 90, '<': 180, '^': 270 }
 
 export interface Point {
@@ -101,11 +154,11 @@ export interface Level {
   /** Index into `doors` per tile, or -1. */
   doorAt: Int16Array
   doors: DoorSpec[]
-  /** Centre of the start tile and the facing angle in radians. */
+  /** Center of the start tile and the facing angle in radians. */
   start: Point & { angle: number }
   keys: (Point & { key: KeyId })[]
-  /** Not used yet: enemies arrive in a later slice. */
   spawns: (Point & { type: SpawnType })[]
+  pickups: (Point & { item: PickupKind })[]
   /** Not used yet: push walls arrive in a later slice. */
   secrets: Point[]
   exit: Point
@@ -119,6 +172,7 @@ export function parseLevel(name: string, rows: readonly string[]): Level {
   const doors: DoorSpec[] = []
   const keys: Level['keys'] = []
   const spawns: Level['spawns'] = []
+  const pickups: Level['pickups'] = []
   const secrets: Point[] = []
   let start: Level['start'] | null = null
   let exit: Point | null = null
@@ -143,6 +197,8 @@ export function parseLevel(name: string, rows: readonly string[]): Level {
         keys.push({ x: x + 0.5, y: y + 0.5, key: KEY_CHARS[c] })
       } else if (c in SPAWN_CHARS) {
         spawns.push({ x: x + 0.5, y: y + 0.5, type: SPAWN_CHARS[c] })
+      } else if (c in PICKUP_CHARS) {
+        pickups.push({ x: x + 0.5, y: y + 0.5, item: PICKUP_CHARS[c] })
       } else if (c in START_CHARS) {
         if (start) throw new Error(`${name}: two starts`)
         start = { x: x + 0.5, y: y + 0.5, angle: START_CHARS[c] * DEG }
@@ -173,7 +229,7 @@ export function parseLevel(name: string, rows: readonly string[]): Level {
   }
   if (!start) throw new Error(`${name}: no start`)
   if (!exit) throw new Error(`${name}: no exit switch`)
-  return { name, size, walls, doorAt, doors, start, keys, spawns, secrets, exit }
+  return { name, size, walls, doorAt, doors, start, keys, spawns, pickups, secrets, exit }
 }
 
 /** East, south, west, north: the four use directions, in angle order. */
@@ -194,8 +250,8 @@ export interface Door extends DoorSpec {
   held: number
 }
 
-/** Anything placed in the world. Enemies and pickups join this list later. */
-export interface Entity extends Point {
+/** A key lying in the world. */
+export interface KeyEntity extends Point {
   kind: 'key'
   key: KeyId
   active: boolean
@@ -203,35 +259,177 @@ export interface Entity extends Point {
   blocks: boolean
 }
 
+/** A pickup lying in the world; taken by walking onto its tile (when it is any use). */
+export interface PickupEntity extends Point {
+  kind: 'pickup'
+  item: PickupKind
+  active: boolean
+  blocks: boolean
+}
+
+/** Keys and pickups. Problems live in `Game.actors`. */
+export type Entity = KeyEntity | PickupEntity
+
+/**
+ * What a problem is doing. The renderer maps (state, frame) to sprites:
+ * stand, walk[0..3], attack[0..1], pain, resolving[0..2], resolved.
+ */
+export type ActorState = 'stand' | 'walk' | 'attack' | 'pain' | 'resolving' | 'resolved'
+
+/** A problem. Blocks and can be targeted until it starts resolving. */
+export interface Actor extends Point {
+  kind: ProblemKind
+  /** Radians, same convention as the player's angle. */
+  facing: number
+  state: ActorState
+  /** Sprite frame within the state (see ActorState). */
+  frame: number
+  hp: number
+  /** Has noticed the player and is working toward them. */
+  alerted: boolean
+  /** May turn straight around on its next zig-zag choice (just noticed the player). */
+  firstMove: boolean
+  /** Tics left before reacting to having noticed the player; 0 = nothing noticed. */
+  reaction: number
+  /** Index into the current state's steps, and tics left in that step. */
+  step: number
+  tics: number
+  /** Tiles per tic while moving. */
+  speed: number
+  /** Direction of travel: 0..7 (angle = dir x 45 degrees), -1 none. */
+  dir: number
+  /** The tile it occupies or is moving into. */
+  tx: number
+  ty: number
+  /** Tiles left to reach the center of (tx, ty). */
+  dist: number
+  /** Door it is waiting on to open, or -1. */
+  door: number
+  /** Area (see Areas) it was last in. */
+  area: number
+}
+
 export interface Player extends Point {
   angle: number
   keys: Record<KeyId, boolean>
+  /** Context left, 0..100 (%). */
+  context: number
+  /** Tokens left, 0..99. */
+  tokens: number
+  /** Tools installed. */
+  tools: Record<ToolId, boolean>
+  /** Tool in hand. */
+  tool: ToolId
+  /** Tool last chosen; comes back when tokens run out and return. */
+  chosenTool: ToolId
+  /** Tool sprite: -1 idle, otherwise fire[toolFrame] (0..3). */
+  toolFrame: number
+  /** Tics left in the current tool step. */
+  toolTics: number
+  /** Fire was down last tic (fire acts on the press). */
+  fireHeld: boolean
+  /** Tics left of SKILL.md speed and of sandbox protection. */
+  skillTics: number
+  sandboxTics: number
+  /** Damage flash counter: tics left, larger after bigger hits. */
+  damageFlash: number
+  /** World angle from the player toward the last thing that cost context (NaN if none yet). */
+  hurtFrom: number
+  /** Where that was relative to the view: -1 left, 0 ahead, 1 right. */
+  hurtSide: number
+  /** Movement intended this tic, in tiles (used to tell running from walking). */
+  thrust: number
+  /** Area (see Areas) the player was last in. */
+  area: number
 }
 
-/** Things the UI may react to (sounds arrive in a later slice). */
+/** End-of-floor summary, set when the DEPLOY switch is flipped. */
+export interface Tally {
+  seconds: number
+  parSeconds: number
+  timeBonus: number
+  resolved: number
+  problems: number
+  resolvedPct: number
+  resolvedBonus: number
+  gpus: number
+  gpusTotal: number
+  gpuPct: number
+  gpuBonus: number
+  secrets: number
+  secretsTotal: number
+  secretPct: number
+  secretBonus: number
+  /** Sum of the bonuses. */
+  bonus: number
+  /** Score before the bonuses, and after. */
+  baseScore: number
+  score: number
+}
+
+/** Things the UI and the sound layer may react to. `actor` indexes `Game.actors`. */
 export type GameEvent =
   | { type: 'door'; door: number; opening: boolean }
   | { type: 'locked'; door: number; key: KeyId }
-  | { type: 'pickup'; key: KeyId }
+  | { type: 'key'; key: KeyId }
+  | { type: 'pickup'; item: PickupKind }
+  | { type: 'toolUsed'; tool: ToolId }
+  | { type: 'toolHit'; tool: ToolId; kind: ProblemKind; actor: number; amount: number }
+  | { type: 'toolMissed'; tool: ToolId }
+  | { type: 'toolChanged'; tool: ToolId }
+  | { type: 'outOfTokens' }
+  | { type: 'alerted'; kind: ProblemKind; actor: number }
+  | { type: 'attack'; kind: ProblemKind; actor: number; hit: boolean }
+  | { type: 'pain'; kind: ProblemKind; actor: number }
+  | { type: 'resolved'; kind: ProblemKind; actor: number }
+  | { type: 'hurt'; amount: number; from: number }
+  | { type: 'powerupEnded'; item: 'skill' | 'sandbox' }
   | { type: 'exit' }
+  | { type: 'exceeded' }
+
+export type Phase = 'playing' | 'complete' | 'exceeded'
 
 export interface Game {
   level: Level
   player: Player
   doors: Door[]
   entities: Entity[]
+  actors: Actor[]
   tic: number
-  phase: 'playing' | 'complete'
-  /** Tics played until the exit was flipped. */
+  /** 'complete' once DEPLOY is flipped; 'exceeded' when context runs out. */
+  phase: Phase
+  /** Tics played until the floor ended (either way). */
   finishTic: number
   exitOn: boolean
   message: string
   messageUntil: number
   /** Appended during a tic; the caller drains it. */
   events: GameEvent[]
+  /** Generator state for `rnd`. */
+  rng: number
+  /** Extra half-angle (radians) for picking a hitscan target; the phone UI raises it. */
+  aimAssist: number
+  /** A token-using tool went off this tic: problems in linked areas hear it. */
+  noise: boolean
+  score: number
+  /** Score when this floor began (restored by `restartFloor`). */
+  floorStartScore: number
+  /** Cosmetic running cost of tokens spent, in cents. */
+  costCents: number
+  resolved: number
+  problemsTotal: number
+  gpus: number
+  gpusTotal: number
+  secretsFound: number
+  secretsTotal: number
+  /** Set when phase is 'complete'. */
+  tally: Tally | null
+  /** Static area map of the level, and which areas link to the player's this tic. */
+  areas: Areas
+  areaLinked: Uint8Array
 }
 
-/** One tic of player intent. Axes run -1..1 and may be analogue. */
+/** One tic of player intent. Axes run -1..1 and may be analog. */
 export interface TicInput {
   /** +1 forward, -1 back. */
   forward: number
@@ -244,8 +442,10 @@ export interface TicInput {
   run: boolean
   /** Edge-triggered: true for the single tic the button went down. */
   use: boolean
-  /** Hook for tools in a later slice; ignored for now. */
+  /** Held state of the fire button; a use starts on the tic it goes down. */
   fire: boolean
+  /** Pick tool slot 1-4 this tic (0 or absent: no change). */
+  selectTool?: 0 | 1 | 2 | 3 | 4
 }
 
 export const idleInput = (): TicInput => ({
@@ -256,19 +456,51 @@ export const idleInput = (): TicInput => ({
   run: false,
   use: false,
   fire: false,
+  selectTool: 0,
 })
 
-export function newGame(level: Level): Game {
+export interface NewGameOptions {
+  /** Seed for the generator (default 1). */
+  seed?: number
+  /** Score carried in from earlier floors (default 0). */
+  score?: number
+}
+
+export function newGame(level: Level, opts: NewGameOptions = {}): Game {
+  const areas = buildAreas(level)
+  const start = level.start
+  const startArea = areas.of[Math.floor(start.y) * level.size + Math.floor(start.x)]
+  const actors = spawnProblems(level, areas)
+  const score = opts.score ?? 0
   return {
     level,
     player: {
-      x: level.start.x,
-      y: level.start.y,
-      angle: level.start.angle,
+      x: start.x,
+      y: start.y,
+      angle: start.angle,
       keys: { approval: false, api: false },
+      context: START_CONTEXT,
+      tokens: START_TOKENS,
+      tools: { linter: true, unittest: true, evals: false, verifier: false },
+      tool: 'unittest',
+      chosenTool: 'unittest',
+      toolFrame: -1,
+      toolTics: 0,
+      fireHeld: false,
+      skillTics: 0,
+      sandboxTics: 0,
+      damageFlash: 0,
+      hurtFrom: NaN,
+      hurtSide: 0,
+      thrust: 0,
+      area: startArea,
     },
     doors: level.doors.map((d): Door => ({ ...d, state: 'closed', steps: 0, held: 0 })),
-    entities: level.keys.map((k): Entity => ({ kind: 'key', key: k.key, x: k.x, y: k.y, active: true, blocks: false })),
+    entities: [
+      ...level.keys.map((k): Entity => ({ kind: 'key', key: k.key, x: k.x, y: k.y, active: true, blocks: false })),
+      ...level.pickups.map((p): Entity => ({ kind: 'pickup', item: p.item, x: p.x, y: p.y, active: true, blocks: false })),
+    ],
+    actors,
     tic: 0,
     phase: 'playing',
     finishTic: 0,
@@ -276,7 +508,33 @@ export function newGame(level: Level): Game {
     message: '',
     messageUntil: 0,
     events: [],
+    rng: (opts.seed ?? 1) | 0,
+    aimAssist: 0,
+    noise: false,
+    score,
+    floorStartScore: score,
+    costCents: 0,
+    resolved: 0,
+    problemsTotal: actors.length,
+    gpus: 0,
+    gpusTotal: level.pickups.filter((p) => p.item === 'gpu').length,
+    secretsFound: 0,
+    secretsTotal: level.secrets.length,
+    tally: null,
+    areas,
+    areaLinked: new Uint8Array(Math.max(1, areas.count)),
   }
+}
+
+/**
+ * Start the floor over after the context window was exceeded: everything
+ * back to its starting state and the score back to what it was when the
+ * floor began. The generator carries on, and the aim assist setting stays.
+ */
+export function restartFloor(game: Game): void {
+  const aimAssist = game.aimAssist
+  Object.assign(game, newGame(game.level, { seed: game.rng, score: game.floorStartScore }))
+  game.aimAssist = aimAssist
 }
 
 // ---------------------------------------------------------------- clock
@@ -312,7 +570,7 @@ export function tileBlocks(game: Game, tx: number, ty: number): boolean {
   return d >= 0 && game.doors[d].state !== 'open'
 }
 
-/** Would the player's box centred at (x, y) overlap anything solid? */
+/** Would the player's box centered at (x, y) overlap anything solid (walls, closed doors, problems)? */
 export function blockedAt(game: Game, x: number, y: number): boolean {
   const r = PLAYER_RADIUS
   const x0 = Math.floor(x - r)
@@ -323,10 +581,13 @@ export function blockedAt(game: Game, x: number, y: number): boolean {
   for (const e of game.entities) {
     if (e.active && e.blocks && Math.abs(e.x - x) < r + 0.5 && Math.abs(e.y - y) < r + 0.5) return true
   }
+  for (const a of game.actors) {
+    if (isLive(a) && Math.abs(a.x - x) < MIN_ACTOR_DIST && Math.abs(a.y - y) < MIN_ACTOR_DIST) return true
+  }
   return false
 }
 
-/** Is the player or a blocking entity in the door's tile? */
+/** Is the player, a blocking entity or a live problem in the door's tile? */
 export function doorOccupied(game: Game, d: Door): boolean {
   const p = game.player
   const r = PLAYER_RADIUS
@@ -340,17 +601,21 @@ export function doorOccupied(game: Game, d: Door): boolean {
   for (const e of game.entities) {
     if (e.active && e.blocks && Math.floor(e.x) === d.x && Math.floor(e.y) === d.y) return true
   }
+  for (const a of game.actors) {
+    if (!isLive(a)) continue
+    if ((a.tx === d.x && a.ty === d.y) || (Math.floor(a.x) === d.x && Math.floor(a.y) === d.y)) return true
+  }
   return false
 }
 
-/** Facing quantised to the nearest cardinal direction: index into DIRS. */
+/** Facing quantized to the nearest cardinal direction: index into DIRS. */
 export function facingDir(angle: number): number {
   const a = ((angle % TAU) + TAU) % TAU
   return Math.round(a / (Math.PI / 2)) % 4
 }
 
-/** The tile Use acts on: the neighbour in the facing cardinal direction. */
-export function targetTile(p: Player): Point {
+/** The tile Use acts on: the neighbor in the facing cardinal direction. */
+export function targetTile(p: Point & { angle: number }): Point {
   const [dx, dy] = DIRS[facingDir(p.angle)]
   return { x: Math.floor(p.x) + dx, y: Math.floor(p.y) + dy }
 }
@@ -370,11 +635,6 @@ export function clipMove(game: Game, dx: number, dy: number): void {
   }
 }
 
-const say = (game: Game, text: string) => {
-  game.message = text
-  game.messageUntil = game.tic + MESSAGE_TICS
-}
-
 function operateDoor(game: Game, index: number): void {
   const d = game.doors[index]
   if (d.lock && !game.player.keys[d.lock]) {
@@ -391,6 +651,39 @@ function operateDoor(game: Game, index: number): void {
   }
 }
 
+const percent = (found: number, total: number) => (total ? Math.floor((found * 100) / total) : 0)
+
+/** The end-of-floor numbers for a game whose clock stopped at `finishTic`. */
+export function computeTally(game: Game): Tally {
+  const seconds = Math.floor(game.finishTic / TIC_RATE)
+  const timeBonus = seconds < PAR_SECONDS ? (PAR_SECONDS - seconds) * PAR_BONUS_PER_SECOND : 0
+  const resolvedPct = percent(game.resolved, game.problemsTotal)
+  const gpuPct = percent(game.gpus, game.gpusTotal)
+  const secretPct = percent(game.secretsFound, game.secretsTotal)
+  const full = (pct: number) => (pct === 100 ? RATIO_BONUS : 0)
+  const bonus = timeBonus + full(resolvedPct) + full(gpuPct) + full(secretPct)
+  return {
+    seconds,
+    parSeconds: PAR_SECONDS,
+    timeBonus,
+    resolved: game.resolved,
+    problems: game.problemsTotal,
+    resolvedPct,
+    resolvedBonus: full(resolvedPct),
+    gpus: game.gpus,
+    gpusTotal: game.gpusTotal,
+    gpuPct,
+    gpuBonus: full(gpuPct),
+    secrets: game.secretsFound,
+    secretsTotal: game.secretsTotal,
+    secretPct,
+    secretBonus: full(secretPct),
+    bonus,
+    baseScore: game.score,
+    score: game.score + bonus,
+  }
+}
+
 /** The Use button: operate the door or switch in front of the player. */
 export function pressUse(game: Game): void {
   const t = targetTile(game.player)
@@ -402,6 +695,8 @@ export function pressUse(game: Game): void {
     game.phase = 'complete'
     game.finishTic = game.tic
     game.message = ''
+    game.tally = computeTally(game)
+    game.score = game.tally.score
     game.events.push({ type: 'exit' })
     return
   }
@@ -409,16 +704,72 @@ export function pressUse(game: Game): void {
   if (d >= 0) operateDoor(game, d)
 }
 
+/** Apply a pickup to the player. False (and it stays on the floor) when it would be no use. */
+function take(game: Game, item: PickupKind): boolean {
+  const p = game.player
+  switch (item) {
+    case 'tokens':
+    case 'tokens_drop': {
+      const added = giveTokens(game, item === 'tokens' ? TOKENS_PICKUP : TOKENS_DROP)
+      if (!added) return false
+      say(game, `+${added} TOKENS`)
+      return true
+    }
+    case 'context': {
+      if (p.context >= START_CONTEXT) return false
+      const added = Math.min(CONTEXT_PICKUP, START_CONTEXT - p.context)
+      p.context += added
+      say(game, `CONTEXT +${added}%`)
+      return true
+    }
+    case 'compaction':
+      if (p.context >= START_CONTEXT) return false
+      p.context = START_CONTEXT
+      say(game, 'COMPACTED. CONTEXT RESTORED')
+      return true
+    case 'skill':
+      p.skillTics = POWERUP_TICS
+      say(game, 'SKILL.MD LOADED: FASTER')
+      return true
+    case 'sandbox':
+      p.sandboxTics = POWERUP_TICS
+      say(game, 'SANDBOX ON: PROTECTED')
+      return true
+    case 'gpu':
+      game.gpus++
+      game.score += GPU_POINTS
+      say(game, 'GPU ACQUIRED')
+      return true
+    case 'floppy':
+      game.score += FLOPPY_POINTS
+      say(game, `BACKUP FOUND +${FLOPPY_POINTS}`)
+      return true
+    case 'tool_evals':
+      giveTool(game, 'evals')
+      say(game, 'EVAL SUITE INSTALLED')
+      return true
+    case 'tool_verifier':
+      giveTool(game, 'verifier')
+      say(game, 'FORMAL VERIFIER INSTALLED')
+      return true
+  }
+}
+
 function pickUp(game: Game): void {
   const p = game.player
   const tx = Math.floor(p.x)
   const ty = Math.floor(p.y)
   for (const e of game.entities) {
-    if (!e.active || e.kind !== 'key' || Math.floor(e.x) !== tx || Math.floor(e.y) !== ty) continue
-    e.active = false
-    p.keys[e.key] = true
-    say(game, e.key === 'approval' ? 'GOT APPROVAL' : 'GOT AN API KEY')
-    game.events.push({ type: 'pickup', key: e.key })
+    if (!e.active || Math.floor(e.x) !== tx || Math.floor(e.y) !== ty) continue
+    if (e.kind === 'key') {
+      e.active = false
+      p.keys[e.key] = true
+      say(game, e.key === 'approval' ? 'APPROVAL OBTAINED' : 'API KEY OBTAINED')
+      game.events.push({ type: 'key', key: e.key })
+    } else if (take(game, e.item)) {
+      e.active = false
+      game.events.push({ type: 'pickup', item: e.item })
+    }
   }
 }
 
@@ -451,29 +802,55 @@ function updateDoor(game: Game, d: Door): void {
   }
 }
 
+function updateTimers(game: Game): void {
+  const p = game.player
+  if (p.skillTics > 0 && --p.skillTics === 0) game.events.push({ type: 'powerupEnded', item: 'skill' })
+  if (p.sandboxTics > 0 && --p.sandboxTics === 0) game.events.push({ type: 'powerupEnded', item: 'sandbox' })
+  if (p.damageFlash > 0) p.damageFlash--
+}
+
 /** Advance the world by one tic. */
 export function stepTic(game: Game, input: TicInput): void {
   if (game.phase !== 'playing') return
   const p = game.player
+  updateTimers(game)
+  if (input.selectTool) selectTool(game, input.selectTool)
+
   const turnDeg = input.run ? RUN_TURN_DEG : WALK_TURN_DEG
   p.angle = (((p.angle + input.turn * turnDeg * DEG + input.turnDelta) % TAU) + TAU) % TAU
 
-  const fwd = input.forward > 0 ? input.forward * (input.run ? RUN_FORWARD : WALK_FORWARD) : input.forward * (input.run ? RUN_BACK : WALK_BACK)
-  const side = input.strafe * (input.run ? RUN_FORWARD : WALK_FORWARD)
+  const boost = p.skillTics > 0 ? SKILL_SPEED : 1
+  const fwd =
+    boost *
+    (input.forward > 0
+      ? input.forward * (input.run ? RUN_FORWARD : WALK_FORWARD)
+      : input.forward * (input.run ? RUN_BACK : WALK_BACK))
+  const side = boost * input.strafe * (input.run ? RUN_FORWARD : WALK_FORWARD)
+  p.thrust = Math.abs(fwd) + Math.abs(side)
   if (fwd || side) {
     const c = Math.cos(p.angle)
     const s = Math.sin(p.angle)
     clipMove(game, c * fwd - s * side, s * fwd + c * side)
   }
+  p.area = areaAt(game, p.x, p.y, p.area)
   pickUp(game)
   if (input.use) pressUse(game)
+  if (game.phase === 'playing') {
+    updateTool(game, input.fire)
+    linkAreas(game)
+    updateProblems(game)
+  }
+  game.noise = false
   for (const d of game.doors) updateDoor(game, d)
   if (game.message && game.tic >= game.messageUntil) game.message = ''
   game.tic++
 }
 
-/** Seconds of play so far (or until the exit). */
-export const playSeconds = (game: Game) => (game.phase === 'complete' ? game.finishTic : game.tic) / TIC_RATE
+/** Seconds of play so far (or until the floor ended). */
+export const playSeconds = (game: Game) => (game.phase === 'playing' ? game.tic : game.finishTic) / TIC_RATE
+
+/** Re-export for callers that want the player-damage rule directly (tests, debug tools). */
+export { hurtPlayer }
 
 // ---------------------------------------------------------------- analysis
 
