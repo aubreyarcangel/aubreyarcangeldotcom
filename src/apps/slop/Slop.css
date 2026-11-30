@@ -1,5 +1,5 @@
 /* Slop 3D (SLOP3D.EXE). The 320x200 canvas is sized in JS (whole-number scales in a
-   normal window, fill when maximised or on touch screens); the stage around
+   normal window, fill when maximized or on touch screens); the stage around
    it is black letterbox. Touch controls sit under the view in portrait and
    over its sides in landscape. */
 .slop {
