@@ -281,9 +281,36 @@ export function scheduleSfx(
   t0: number,
   opts: PlayOpts = {},
 ): Voice {
+  const v: Voice = { name, nodes: [], sources: [], last: null }
+  try {
+    buildSfx(c, out, noise, name, t0, opts, v)
+  } catch (err) {
+    // A half-built effect: stop and let go of what it made, then report it.
+    for (const s of v.sources) {
+      try {
+        s.stop()
+      } catch {
+        // Never started, or already stopped.
+      }
+    }
+    for (const n of v.nodes) n.disconnect()
+    throw err
+  }
+  return v
+}
+
+function buildSfx(
+  c: BaseAudioContext,
+  out: AudioNode,
+  noise: AudioBuffer,
+  name: SfxName,
+  t0: number,
+  opts: PlayOpts,
+  v: Voice,
+): void {
   const bus = c.createGain()
+  v.nodes.push(bus)
   bus.gain.value = Math.max(0, Math.min(1, opts.gain ?? 1))
-  const v: Voice = { name, nodes: [bus], sources: [], last: null }
   let lastEnd = -1
   if (typeof c.createStereoPanner === 'function' && opts.pan) {
     const pn = c.createStereoPanner()
@@ -298,68 +325,88 @@ export function scheduleSfx(
     const t = t0 + (p.at ?? 0)
     const end = t + p.dur
     const env = c.createGain()
+    v.nodes.push(env)
     const atk = Math.min(p.attack ?? 0.004, p.dur * 0.5)
     env.gain.setValueAtTime(TINY, t)
     env.gain.linearRampToValueAtTime(p.gain ?? 0.4, t + atk)
     env.gain.exponentialRampToValueAtTime(TINY, end)
     env.connect(bus)
-    v.nodes.push(env)
     let src: AudioScheduledSourceNode
     let sweep: AudioParam
     if (p.noise) {
       const bs = c.createBufferSource()
+      v.nodes.push(bs)
       bs.buffer = noise
       bs.loop = true
       const f = c.createBiquadFilter()
+      v.nodes.push(f)
       f.type = p.noise
       f.Q.value = p.q ?? 0.7
       bs.connect(f)
       f.connect(env)
-      v.nodes.push(bs, f)
       src = bs
       sweep = f.frequency
     } else {
       const o = c.createOscillator()
+      v.nodes.push(o)
       o.type = p.wave ?? 'square'
       o.connect(env)
-      v.nodes.push(o)
       src = o
       sweep = o.frequency
       if (p.vibrato) {
         const lfo = c.createOscillator()
         const depth = c.createGain()
+        v.nodes.push(lfo, depth)
         lfo.frequency.value = p.vibrato[0]
         depth.gain.value = p.vibrato[1]
         lfo.connect(depth)
         depth.connect(o.frequency)
+        v.sources.push(lfo)
         lfo.start(t)
         lfo.stop(end + 0.02)
-        v.nodes.push(lfo, depth)
-        v.sources.push(lfo)
       }
     }
     sweep.setValueAtTime(p.hz, t)
     if (p.toHz !== undefined && p.toHz !== p.hz) sweep.exponentialRampToValueAtTime(p.toHz, end)
+    v.sources.push(src)
     src.start(t)
     src.stop(end + 0.02)
-    v.sources.push(src)
     if (end > lastEnd) {
       lastEnd = end
       v.last = src
     }
   }
-  return v
 }
 
 type AudioCtor = new () => AudioContext
+
+/** How long unlock(then) keeps `then` waiting for the context to run. */
+export const WHEN_RUNNING_MS = 1000
+
+/**
+ * Start a one-sample silent source, straight to the output. Older iOS only
+ * moves a context to running once a source has started inside a gesture.
+ */
+function warmUp(c: AudioContext): void {
+  try {
+    const src = c.createBufferSource()
+    src.buffer = c.createBuffer(1, 1, c.sampleRate)
+    src.connect(c.destination)
+    src.onended = () => src.disconnect()
+    src.start()
+  } catch {
+    // Not needed where it fails.
+  }
+}
 
 /** The game's effect player. `Ctor` is for tests; by default the browser's AudioContext. */
 export function createSfx(Ctor?: AudioCtor): SfxPlayer {
   let ctx: AudioContext | null = null
   let input: GainNode | null = null
   let noise: AudioBuffer | null = null
-  /** A resume() started in a gesture has not settled yet (so unlock() does not start another). */
-  let resuming = false
+  /** One call waiting for the clock to run (unlock's `then`), and the timer that drops it. */
+  let waiting: (() => void) | null = null
+  let waitTimer: ReturnType<typeof setTimeout> | undefined
   const voices: Voice[] = []
 
   const find = (): AudioCtor | undefined => {
@@ -383,37 +430,66 @@ export function createSfx(Ctor?: AudioCtor): SfxPlayer {
     for (const n of v.nodes) n.disconnect()
   }
 
+  const dropWaiting = () => {
+    waiting = null
+    clearTimeout(waitTimer)
+    waitTimer = undefined
+  }
+  /** Run the waiting call if `c` is the current context and its clock runs. */
+  const runWaiting = (c: AudioContext) => {
+    if (c !== ctx || c.state !== 'running' || !waiting) return
+    const fn = waiting
+    dropWaiting()
+    fn()
+  }
+
   return {
-    unlock() {
+    unlock(then) {
       // Outside a gesture the browser would refuse (and warn); wait for the next one.
       const nav = typeof navigator === 'undefined' ? undefined : (navigator as { userActivation?: { isActive: boolean } })
       if (!Ctor && nav?.userActivation && !nav.userActivation.isActive) return
+      let fresh = false
       // A context the browser closed (or never had) is replaced with a new one.
       if (!ctx || ctx.state === 'closed') {
         while (voices.length) stopVoice(voices[0])
+        dropWaiting()
         ctx = input = noise = null
-        resuming = false
         const C = find()
         if (!C) return
         try {
-          ctx = new C()
-          input = createOutput(ctx)
-          noise = createNoise(ctx)
+          const c = new C()
+          ctx = c
+          input = createOutput(c)
+          noise = createNoise(c)
+          // Runs `then` the moment the clock starts, whatever started it.
+          c.addEventListener?.('statechange', () => runWaiting(c))
         } catch {
           ctx = input = noise = null
           return
         }
+        fresh = true
+      }
+      const c = ctx
+      if (then) {
+        dropWaiting()
+        waiting = then
+        waitTimer = setTimeout(dropWaiting, WHEN_RUNNING_MS)
       }
       // 'interrupted' is Safari's word for a context paused by the system.
-      if (ctx.state !== 'running' && !resuming) {
-        resuming = true
-        const c = ctx
-        // Only for this context: a replaced one settling late changes nothing.
-        const settled = () => {
-          if (ctx === c) resuming = false
+      // resume() is idempotent: ask on every gesture until the clock runs, as
+      // iOS can leave a resume() from an event it did not count pending forever.
+      if (c.state !== 'running') {
+        try {
+          Promise.resolve(c.resume()).then(
+            () => runWaiting(c),
+            () => {},
+          )
+        } catch {
+          // An old context without a promise from resume(), or one that refuses outright.
         }
-        c.resume().then(settled, settled)
       }
+      if (fresh || c.state !== 'running') warmUp(c)
+      runWaiting(c)
     },
     play(name, opts) {
       const c = ctx
@@ -422,19 +498,26 @@ export function createSfx(Ctor?: AudioCtor): SfxPlayer {
       // pile up and all play at once when it starts: skip them instead.
       if (c.state !== 'running') return
       while (voices.length >= MAX_VOICES) stopVoice(voices[0])
-      const v = scheduleSfx(c, input, noise, name, c.currentTime + 0.005 + Math.max(0, opts?.delay ?? 0), opts)
+      let v: Voice
+      try {
+        v = scheduleSfx(c, input, noise, name, c.currentTime + 0.005 + Math.max(0, opts?.delay ?? 0), opts)
+      } catch {
+        // One effect the browser refused: skip it, keep the player going.
+        return
+      }
       voices.push(v)
       // Free the voice once its last layer ends.
       if (v.last) v.last.onended = () => stopVoice(v)
     },
     stopAll() {
+      dropWaiting()
       while (voices.length) stopVoice(voices[0])
     },
     dispose() {
+      dropWaiting()
       while (voices.length) stopVoice(voices[0])
       const c = ctx
       ctx = input = noise = null
-      resuming = false
       if (c && c.state !== 'closed') c.close().catch(() => {})
     },
   }

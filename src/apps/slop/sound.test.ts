@@ -237,8 +237,10 @@ class FakePlayer implements SfxPlayer {
   play(name: SfxName, opts?: PlayOpts) {
     this.played.push([name, opts])
   }
-  unlock() {
+  /** Audio runs at once, so a waiting call runs right away. */
+  unlock(then?: () => void) {
     this.unlocks++
+    then?.()
   }
   stopAll() {
     this.stops++

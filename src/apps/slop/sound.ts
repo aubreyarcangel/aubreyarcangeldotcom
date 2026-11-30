@@ -32,8 +32,13 @@ export interface PlayOpts {
 /** What sound.ts needs from the synthesizer (sfx.ts implements it). */
 export interface SfxPlayer {
   play(name: SfxName, opts?: PlayOpts): void
-  /** Create or resume audio. Only call from inside a user gesture. */
-  unlock(): void
+  /**
+   * Create or resume audio. Only call from inside a user gesture; call from
+   * every one until audio runs. `then` runs once the clock runs: right away
+   * if it already does, else as it starts, if that is within about a second
+   * (else it is dropped). Only the latest `then` waits; stopAll() drops it.
+   */
+  unlock(then?: () => void): void
   stopAll(): void
   /** Close the audio context; a later unlock() makes a new one. */
   dispose(): void
@@ -283,8 +288,11 @@ export function createSound(player: SfxPlayer, store: Store | undefined = defaul
       on = !on
       saveSoundOn(on, store)
       if (on) {
-        player.unlock()
-        player.play('toolSwitch')
+        // The blip that says sound is on: the clock starts a moment after this
+        // tap on most browsers, so it plays as soon as it does.
+        player.unlock(() => {
+          if (on) player.play('toolSwitch')
+        })
       } else {
         player.stopAll()
       }
