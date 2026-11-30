@@ -14,7 +14,7 @@ The owner-approved spec for Slop 3D (`src/apps/slop/`). Every section above "App
   - Context +20%, up to 100. Compaction restores context to 100. Both stay on the floor at full context.
   - SKILL.md: 1.3x speed for 30 s. Sandbox: half damage for 30 s.
   - GPU: +100 points. Floppy disk: +500 points.
-  - Eval Suite and Formal Verifier: the tool plus 6 tokens.
+  - Eval Suite and Formal Verifier: the tool plus 6 tokens. A tool already owned while tokens are at 99 stays on the floor.
   - Approval key and API key open their doors.
 - The exit is the DEPLOY wall switch; it always works. Flipping it opens the tally: time against a 180 s par, Resolved, GPUs and Secrets ratios (+10000 each at 100%), +500 per whole second under par, score and best. "Next Floor" is disabled.
 - An AI pair partner: a face in the status bar that gets more cheerful as more of the floor is resolved (a third, two thirds), winces when hurt, looks worried at low context, smiles after a resolve and at the end; and one-liners for the cues below.
@@ -150,7 +150,9 @@ Note: Resolved problems turn into a tidy file with a green tick.
 
 Note: The Linter needs no tokens.
 
-**Pickups**
+**Pickups**, in two groups.
+
+*Pickups*
 
 | Name | Description |
 |---|---|
@@ -162,7 +164,7 @@ Note: The Linter needs no tokens.
 | GPU | Collectible treasure. The hardware that makes all of this possible. |
 | Floppy disk | Old backup. Bonus points. Nobody knows what is on it. |
 
-**Keys and the exit**
+*Keys and the exit*
 
 | Name | Description |
 |---|---|

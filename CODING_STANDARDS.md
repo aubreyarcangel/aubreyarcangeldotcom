@@ -1,6 +1,6 @@
 # Coding standards
 
-Judgment calls for reviewing a change. `npm run check` already enforces the mechanical rules (`src/textGuards.test.ts`, `src/apps/slop/messages.test.ts`, oxlint), so a review spends its attention on these.
+Judgment calls for reviewing a change; `npm run check` enforces the mechanical rules.
 
 ## Originality
 
@@ -18,9 +18,10 @@ Judgment calls for reviewing a change. `npm run check` already enforces the mech
 - A bug fix comes with a test that fails without the fix.
 - The sound recipes were approved by ear: their values change only with the owner's OK.
 
-## Text
+## Spec
 
-- `docs/slop3d-text.md` is the spec. New or changed player-facing text is listed in the PR for the owner's approval and added to that file in the same change.
+- `docs/slop3d-text.md` is the spec for game text and behavior (pickup amounts, par time, controls). A change to either updates that file in the same change.
+- New or changed player-facing text is listed in the PR for the owner's approval.
 
 ## Everywhere
 
