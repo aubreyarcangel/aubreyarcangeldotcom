@@ -138,7 +138,8 @@ export async function launchChrome(width = 1280, height = 800): Promise<Chrome> 
     // Chrome writes the port it picked to DevToolsActivePort in the profile.
     const portFile = join(profile, 'DevToolsActivePort')
     let port = 0
-    for (let i = 0; i < 100 && !port; i++) {
+    // Up to 60 s: the first cold start on a CI runner can take well over 10 s.
+    for (let i = 0; i < 600 && !port; i++) {
       if (spawnError) throw spawnError
       if (proc.exitCode !== null || proc.signalCode !== null) throw new Error(`Chrome exited at start:\n${stderr}`)
       if (existsSync(portFile)) port = Number(readFileSync(portFile, 'utf8').split('\n')[0])
