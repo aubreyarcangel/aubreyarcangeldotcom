@@ -8,17 +8,33 @@ import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+/** A sleep that does not keep the process alive, for timeouts raced against an exit. */
+const grace = (ms: number) => new Promise<void>((r) => setTimeout(r, ms).unref())
 
-const CHROME_PATHS = [
+const MAC_CHROME = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/Applications/Chromium.app/Contents/MacOS/Chromium',
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium',
-  '/usr/bin/chromium-browser',
 ]
+const PATH_CHROME = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']
+
+/** The Chrome binary: CHROME_PATH, then the macOS app, then a Chrome or Chromium on PATH. */
+export function findChrome(): string {
+  const env = process.env.CHROME_PATH
+  if (env) {
+    if (!existsSync(env)) throw new Error(`CHROME_PATH is set to ${env}, which does not exist`)
+    return env
+  }
+  const mac = MAC_CHROME.find((p) => existsSync(p))
+  if (mac) return mac
+  const dirs = (process.env.PATH ?? '').split(delimiter).filter(Boolean)
+  for (const name of PATH_CHROME) {
+    for (const dir of dirs) if (existsSync(join(dir, name))) return join(dir, name)
+  }
+  throw new Error(`Chrome not found. Set CHROME_PATH to a Chrome or Chromium binary (looked for the macOS app and ${PATH_CHROME.join(', ')} on PATH)`)
+}
 
 export interface Chrome {
   /** Open a DevTools session on the browser's first page. */
@@ -52,13 +68,15 @@ function hookExit() {
 }
 
 export async function launchChrome(width = 1280, height = 800): Promise<Chrome> {
-  const bin = process.env.CHROME_PATH ?? CHROME_PATHS.find((p) => existsSync(p))
-  if (!bin) throw new Error('Chrome not found; set CHROME_PATH')
+  const bin = findChrome()
   hookExit()
   const profile = mkdtempSync(join(tmpdir(), 'slop-chrome-'))
   const proc = spawn(bin, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--window-size=${width},${height}`,
-    '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--mute-audio', '--hide-scrollbars', 'about:blank',
+    '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--mute-audio', '--hide-scrollbars',
+    // CI runners (GitHub's ubuntu-latest) cannot start Chrome's sandbox.
+    ...(process.env.CI ? ['--no-sandbox'] : []),
+    'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] })
   running.set(proc, profile)
   let stderr = ''
@@ -71,10 +89,10 @@ export async function launchChrome(width = 1280, height = 800): Promise<Chrome> 
     closed = true
     if (proc.exitCode === null && proc.signalCode === null) {
       signal(proc, 'SIGTERM')
-      await Promise.race([exited, sleep(3000)])
+      await Promise.race([exited, grace(3000)])
       if (proc.exitCode === null && proc.signalCode === null) {
         signal(proc, 'SIGKILL')
-        await Promise.race([exited, sleep(2000)])
+        await Promise.race([exited, grace(2000)])
       }
     }
     running.delete(proc)
