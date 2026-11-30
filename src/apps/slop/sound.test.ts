@@ -209,6 +209,15 @@ describe('mapper rate limits', () => {
     assert.deepEqual(m.frame([{ type: 'alerted', kind: 'slop', actor: 0 }], s, 80, 0), [])
   })
 
+  it('allocates nothing on a quiet frame', () => {
+    const m = createSoundMapper()
+    const s = scene()
+    const quiet = m.frame([], s, 80, 0)
+    assert.equal(quiet.length, 0)
+    assert.equal(m.frame([], s, 80, 16), quiet, 'the same empty list every time')
+    assert.notEqual(m.frame([{ type: 'toolUsed', tool: 'linter' }], s, 80, 32), quiet)
+  })
+
   it('warns once when context drops below the low mark', () => {
     const m = createSoundMapper()
     const s = scene()

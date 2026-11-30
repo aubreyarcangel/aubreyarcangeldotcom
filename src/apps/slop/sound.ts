@@ -195,15 +195,20 @@ export interface SoundMapper {
   /**
    * Effects for one frame. `contextBefore` is the player's context when the
    * frame began (for the low-context warning); `now` is in milliseconds.
+   * A quiet frame allocates nothing and returns the same empty list.
    */
-  frame(events: readonly GameEvent[], scene: Scene, contextBefore: number, now: number): Cue[]
+  frame(events: readonly GameEvent[], scene: Scene, contextBefore: number, now: number): readonly Cue[]
   reset(): void
 }
+
+const NO_CUES: readonly Cue[] = Object.freeze([])
 
 export function createSoundMapper(): SoundMapper {
   const last = new Map<SfxName, number>()
   return {
     frame(events, scene, contextBefore, now) {
+      const lowContext = crossedLowContext(contextBefore, scene.player.context)
+      if (!events.length && !lowContext) return NO_CUES
       const best = new Map<SfxName, Cue>()
       const add = (c: Cue) => {
         if ((c.gain ?? 1) < MIN_GAIN) return
@@ -211,7 +216,7 @@ export function createSoundMapper(): SoundMapper {
         if (!prev || (c.gain ?? 1) > (prev.gain ?? 1)) best.set(c.name, c)
       }
       for (const e of events) for (const c of cuesFor(e, scene)) add(c)
-      if (crossedLowContext(contextBefore, scene.player.context)) add({ name: 'lowContext', gain: 1, pan: 0 })
+      if (lowContext) add({ name: 'lowContext', gain: 1, pan: 0 })
       const out: Cue[] = []
       for (const c of best.values()) {
         const t = last.get(c.name)
