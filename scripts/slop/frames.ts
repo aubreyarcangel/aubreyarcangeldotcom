@@ -7,10 +7,10 @@
  * Usage: node scripts/slop/frames.ts [--scale=3]
  */
 import { join } from 'node:path'
-import { surface, fillRect, pack } from '../../src/apps/slop/art.ts'
+import { surface, fillRect, pack, SCREEN_W, SCREEN_H } from '../../src/apps/slop/art.ts'
 import type { Surface } from '../../src/apps/slop/art.ts'
 import { LEVEL1 } from '../../src/apps/slop/level1.ts'
-import { createPainter, blankHud, SCREEN_W, SCREEN_H } from '../../src/apps/slop/render.ts'
+import { createPainter, blankHud } from '../../src/apps/slop/render.ts'
 import type { Hud, ViewExtras, WorldSprite } from '../../src/apps/slop/render.ts'
 import { idleInput, newGame, stepTic, PUSH_TICS } from '../../src/apps/slop/rules.ts'
 import { drawTitle, drawExceeded, drawPaused } from '../../src/apps/slop/screens.ts'

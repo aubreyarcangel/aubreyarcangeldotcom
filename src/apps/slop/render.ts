@@ -9,12 +9,11 @@
  * comes from `ViewExtras`, plain data the caller fills each frame. Nothing
  * large is allocated per frame.
  */
-import { KEY_COLORS, getArt, measure, pack, raised, sunken, surface, fillRect, F3, F5 } from './art.ts'
+import { KEY_COLORS, getArt, SCREEN_H, SCREEN_W, measure, pack, raised, sunken, surface, fillRect, F3, F5 } from './art.ts'
 import type { Art, Font, Surface } from './art.ts'
 import { PUSH_TICS, WALL } from './rules.ts'
+import { getSprites } from './sprites.ts'
 
-export const SCREEN_W = 320
-export const SCREEN_H = 200
 export const VIEW_H = 160
 const STATUS_H = SCREEN_H - VIEW_H
 /** Camera plane half-width: about 66 degrees across. */
@@ -96,7 +95,7 @@ export interface Hud {
   gpusTotal: number
   costCents: number
   keys: { approval: boolean; api: boolean }
-  /** 32x32 pair-partner face (sprites.faces or art.faces). */
+  /** 32x32 pair-partner face (sprites.faces). */
   face: Surface
   /** 24x12 icon of the active tool (sprites.tools[kind].icon). */
   toolIcon: Surface
@@ -148,7 +147,6 @@ export interface Renderer {
 
 /** A HUD with nothing to report, for callers that do not have one yet. */
 export function blankHud(): Hud {
-  const art = getArt()
   return {
     floor: 1,
     score: 0,
@@ -158,7 +156,7 @@ export function blankHud(): Hud {
     gpusTotal: 0,
     costCents: 0,
     keys: { approval: false, api: false },
-    face: art.faces[2],
+    face: getSprites().faces.normal[1],
     toolIcon: surface(24, 12),
     toolName: 'TOOL',
     ownedTools: [true, false, false, false],

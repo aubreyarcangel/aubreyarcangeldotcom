@@ -15,11 +15,12 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isLive } from '../../src/apps/slop/actors.ts'
+import { DEG, TIC_RATE } from '../../src/apps/slop/common.ts'
 import { LEVEL1, LEVEL1_ROWS } from '../../src/apps/slop/level1.ts'
 import { idleInput, newGame, parseLevel, playSeconds, stepTic, RUN_TURN_DEG } from '../../src/apps/slop/rules.ts'
 import type { Actor, Tally, TicInput } from '../../src/apps/slop/rules.ts'
 import { toolSlot } from '../../src/apps/slop/tools.ts'
-import { bestToolSlot, DEG, navigate, nearestProblem, newNav, roomOf, wrap } from './floor.ts'
+import { bestToolSlot, navigate, nearestProblem, newNav, roomOf, wrap } from './floor.ts'
 import { cliArgs, outDir, positiveInt, rel, usageError } from './lib.ts'
 
 let level = LEVEL1
@@ -95,7 +96,7 @@ function play(seed: number, sk: Skill): Stats {
     inp.turnDelta = Math.max(-sk.turn, Math.min(sk.turn, diff))
     return diff
   }
-  for (let t = 0; t < 70 * 900 && g.phase === 'playing'; t++) {
+  for (let t = 0; t < TIC_RATE * 900 && g.phase === 'playing'; t++) {
     const p = g.player
     Object.assign(inp, idleInput(), { run: true })
     if (p.toolFrame < 0) {

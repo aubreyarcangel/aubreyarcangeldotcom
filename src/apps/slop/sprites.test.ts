@@ -77,7 +77,7 @@ describe('tool sprites', () => {
 })
 
 describe('faces', () => {
-  it('are 32x32: the partner faces and the art faces', () => {
+  it('are 32x32: every partner face', () => {
     const f = sp.faces
     const all: [string, Surface][] = [
       ...f.normal.map((s, i): [string, Surface] => [`normal ${i}`, s]),
@@ -87,7 +87,6 @@ describe('faces', () => {
       ['low', f.low],
       ['happy', f.happy],
       ['blank', f.blank],
-      ...getArt().faces.map((s, i): [string, Surface] => [`art ${i}`, s]),
     ]
     for (const [name, s] of all) assertDrawn(s, 32, 32, `face ${name}`)
   })

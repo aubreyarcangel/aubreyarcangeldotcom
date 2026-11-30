@@ -1,33 +1,8 @@
 /* Floor-complete dialog. The parent positions it (absolute, centered) over the game view. */
 .tally {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
   width: min(340px, calc(100% - 16px));
-  max-height: calc(100% - 16px);
   overflow: hidden;
-  background: #c0c0c0;
-  color: #000;
   font: 11px/1.25 'MS Sans Serif', Tahoma, sans-serif;
-  box-shadow:
-    inset -1px -1px #000,
-    inset 1px 1px #dfdfdf,
-    inset -2px -2px #808080,
-    inset 2px 2px #fff;
-  padding: 2px;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.tally-title {
-  flex: none;
-  padding: 2px 4px;
-  background: #000080;
-  color: #fff;
-  font-weight: bold;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .tally-body {
@@ -65,12 +40,6 @@
   column-gap: 14px;
   margin: 0;
   padding: 4px 6px;
-  background: #fff;
-  box-shadow:
-    inset -1px -1px #fff,
-    inset 1px 1px #808080,
-    inset -2px -2px #dfdfdf,
-    inset 2px 2px #000;
 }
 
 .tally-row {
@@ -116,32 +85,6 @@
 
 .tally-buttons button {
   flex: 1;
-  min-height: 26px;
-  padding: 3px 6px;
-  border: 0;
-  background: #c0c0c0;
-  color: #000;
-  font: inherit;
-  box-shadow:
-    inset -1px -1px #000,
-    inset 1px 1px #fff,
-    inset -2px -2px #808080,
-    inset 2px 2px #dfdfdf;
-  touch-action: manipulation;
-}
-
-.tally-buttons button:active:not(:disabled) {
-  box-shadow:
-    inset -1px -1px #fff,
-    inset 1px 1px #000,
-    inset -2px -2px #dfdfdf,
-    inset 2px 2px #808080;
-  padding: 4px 5px 2px 7px;
-}
-
-.tally-buttons button:focus-visible {
-  outline: 1px dotted #000;
-  outline-offset: -5px;
 }
 
 .tally-buttons button:disabled {

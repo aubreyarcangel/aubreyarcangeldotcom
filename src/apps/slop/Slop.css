@@ -171,7 +171,7 @@
   letter-spacing: 0.08em;
   color: #000;
   background: #c0c0c0;
-  box-shadow: inset -1px -1px #000, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf;
+  box-shadow: var(--w95-raised);
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
@@ -187,7 +187,7 @@
 }
 
 .slop-btn[data-down] {
-  box-shadow: inset 1px 1px #000, inset -1px -1px #fff, inset 2px 2px #808080, inset -2px -2px #dfdfdf;
+  box-shadow: var(--w95-pressed);
   padding-top: 2px;
 }
 
@@ -240,14 +240,14 @@
   font: bold 12px/1 'MS Sans Serif', Tahoma, sans-serif;
   color: #000;
   background: #c0c0c0;
-  box-shadow: inset -1px -1px #000, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf;
+  box-shadow: var(--w95-raised);
   opacity: 0.85;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
 .slop-helpbtn:active {
-  box-shadow: inset 1px 1px #000, inset -1px -1px #fff, inset 2px 2px #808080, inset -2px -2px #dfdfdf;
+  box-shadow: var(--w95-pressed);
 }
 
 .slop--narrow .slop-helpbtn {

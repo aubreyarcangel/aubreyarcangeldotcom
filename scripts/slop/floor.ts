@@ -5,11 +5,10 @@
  * scripts differ only in how they turn a decision into input.
  */
 import { isLive, lineClear, playerSees } from '../../src/apps/slop/actors.ts'
+import { TAU } from '../../src/apps/slop/common.ts'
 import { DIRS } from '../../src/apps/slop/rules.ts'
 import type { Actor, Entity, Game, KeyId, Player } from '../../src/apps/slop/rules.ts'
 
-export const DEG = Math.PI / 180
-const TAU = Math.PI * 2
 
 /** Angle wrapped to -PI..PI. */
 export const wrap = (a: number) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI

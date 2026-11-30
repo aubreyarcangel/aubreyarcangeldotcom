@@ -4,6 +4,12 @@
  */
 import type { Game } from './rules.ts'
 
+/** Game tics per second: rules step at this fixed rate. */
+export const TIC_RATE = 70
+
+export const DEG = Math.PI / 180
+export const TAU = Math.PI * 2
+
 /** How long a status-bar message stays up. */
 export const MESSAGE_TICS = 140
 
@@ -62,7 +68,6 @@ export const tileGap = (ax: number, ay: number, bx: number, by: number) =>
 
 /** Wrap an angle into -PI..PI. */
 export function wrapAngle(a: number): number {
-  const TAU = Math.PI * 2
   a = (((a + Math.PI) % TAU) + TAU) % TAU
   return a - Math.PI
 }

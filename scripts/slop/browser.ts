@@ -20,13 +20,14 @@
 import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { areaAt, isLive, lineClear, playerSees } from '../../src/apps/slop/actors.ts'
+import { DEG, TIC_RATE } from '../../src/apps/slop/common.ts'
 import { LEVEL1 } from '../../src/apps/slop/level1.ts'
 import { newGame } from '../../src/apps/slop/rules.ts'
 import type { Actor, Door, Entity, Player } from '../../src/apps/slop/rules.ts'
 import { aimTarget, toolSlot } from '../../src/apps/slop/tools.ts'
 import { launchChrome, sleep } from './cdp.ts'
 import type { Box, Chrome, Page } from './cdp.ts'
-import { bearing, bestToolSlot, DEG, navigate, nearestProblem, newNav, roomOf } from './floor.ts'
+import { bearing, bestToolSlot, navigate, nearestProblem, newNav, roomOf } from './floor.ts'
 import type { RouteGoal } from './floor.ts'
 import { cliArgs, outDir, PREVIEW_URL, rel, SERVE_HINT, usageError } from './lib.ts'
 
@@ -544,7 +545,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     }
     await releaseAll()
     s = await snap()
-    note(`route ended: phase ${s.phase}, tally ${s.tallyOpen ? 'open' : 'closed'}, ${(s.tic / 70).toFixed(0)} s game time, ${resets} exceeded, ${s.resolved} resolved, context ${s.p.context}, tokens ${s.p.tokens}`)
+    note(`route ended: phase ${s.phase}, tally ${s.tallyOpen ? 'open' : 'closed'}, ${(s.tic / TIC_RATE).toFixed(0)} s game time, ${resets} exceeded, ${s.resolved} resolved, context ${s.p.context}, tokens ${s.p.tokens}`)
     for (const k of routeWanted) if (k !== 'tally') pass(k, !!seen[k], seen[k] ?? `not seen on the route (${CHECKS[k]})`)
   }
   if (wanted.has('tools')) pass('tools', toolResults.every((r) => r.ok), toolResults.map((r) => r.detail).join('; '))

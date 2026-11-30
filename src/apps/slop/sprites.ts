@@ -7,7 +7,7 @@
  *   the bottom rows the same way the key pickups do.
  * - Tool view sprites are TOOL_W x TOOL_H (112x80), transparent, anchored
  *   bottom-center: draw at x = (320 - 112) / 2, y = 160 - 80.
- * - Tool icons are 24x12. Faces are 32x32, like art.faces.
+ * - Tool icons are 24x12. Faces are 32x32.
  */
 import { F3, F5, Pix, blit, hash, mix, onFloor, pack, surface } from './art.ts'
 import type { Surface } from './art.ts'
@@ -789,7 +789,7 @@ function toolSprites(kind: ToolKind, draw: ToolDraw): ToolSprites {
 type Eyes = 'dot' | 'happy' | 'wince' | 'wide' | 'off'
 type Mouth = 'smile' | 'grin' | 'wobble' | 'none'
 
-/** The CRT pair partner, in the same frame as art.ts's faces. */
+/** The CRT pair partner. */
 function face(eyes: Eyes, mouth: Mouth, look = 0, warm = false, sweat = false): Surface {
   const p = new Pix(32, 32)
   const C = '#d8d0b8'
