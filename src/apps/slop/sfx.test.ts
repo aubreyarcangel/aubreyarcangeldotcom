@@ -440,6 +440,33 @@ describe('sfx player on iOS-like contexts', () => {
     assert.equal(effectSources(c2).length, 0, 'off again before it ran: no blip')
   })
 
+  it('saved on, the first tap that starts the game still plays its start sound once the context runs', async () => {
+    const snd = soundOn('on')
+    // The canvas pointerdown advances the title before the root's unlock runs.
+    snd.playWhenReady('menuStart')
+    const c = FakeContext.made[0]
+    assert.ok(c, 'the start sound itself asks for audio')
+    assert.equal(effectSources(c).length, 0, 'not yet: the clock is stopped')
+    snd.unlock() // the root's own handlers for the same tap
+    c.settle(true)
+    await settled()
+    assert.ok(effectSources(c).length > 0, 'the start sound plays once it runs')
+  })
+
+  it('playWhenReady() plays at once on a running context, and nothing while sound is off', async () => {
+    const snd = soundOn('on')
+    snd.unlock()
+    const c = FakeContext.made[0]
+    c.settle(true)
+    await settled()
+    const before = effectSources(c).length
+    snd.playWhenReady('menuStart')
+    assert.ok(effectSources(c).length > before, 'plays right away')
+    const off = soundOn('off')
+    off.playWhenReady('menuStart')
+    assert.equal(FakeContext.made.length, 0, 'off: no context, no sound')
+  })
+
   it('an effect whose scheduling throws does not break later effects', () => {
     const { sfx, ctx, play } = setUp('running')
     sfx.unlock()

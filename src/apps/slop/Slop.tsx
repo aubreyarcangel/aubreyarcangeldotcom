@@ -352,7 +352,8 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       s.lastInputAt = performance.now()
       clearInput()
       resetViewUi(s.ui)
-      sound.play('menuStart')
+      // The first tap or key may be the one that starts audio.
+      sound.playWhenReady('menuStart')
     }
     s.advance = () => {
       if (s.tallyOpen) return

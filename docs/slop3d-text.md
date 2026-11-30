@@ -21,7 +21,7 @@ The owner-approved spec for Slop 3D (`src/apps/slop/`). Every section above "App
 - Phone controls: a left pad (move and turn, push to the edge to run), CHECK, USE, TOOL, SOUND and `?` buttons.
 - The game pauses on window blur, a hidden tab, minimize, open help and Esc.
 - Secret push walls: Use on a suspicious wall slides it two tiles.
-- Synthesized sound (Web Audio, no audio files), off by default; on iPhone it follows the silent switch.
+- Synthesized sound (Web Audio, no audio files), off by default; on iPhone it follows the silent switch. With sound saved as on, the first tap or key that starts the game also starts audio and plays the start sound.
 - Help opens on H or F1 on a keyboard, or the `?` button on a phone.
 
 ## Title screen

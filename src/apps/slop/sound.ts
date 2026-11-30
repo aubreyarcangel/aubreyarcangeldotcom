@@ -274,6 +274,11 @@ export interface Sound {
   /** Call from every key press and tap: starts audio once allowed. */
   unlock(): void
   play(name: SfxName, opts?: PlayOpts): void
+  /**
+   * Play from a gesture that may be the one starting audio: waits briefly for
+   * the clock to run instead of skipping, as play() does.
+   */
+  playWhenReady(name: SfxName): void
   frame(events: readonly GameEvent[], scene: Scene, contextBefore: number, now: number): void
   stopAll(): void
   dispose(): void
@@ -303,6 +308,12 @@ export function createSound(player: SfxPlayer, store: Store | undefined = defaul
     },
     play(name, opts) {
       if (on) player.play(name, opts)
+    },
+    playWhenReady(name) {
+      if (!on) return
+      player.unlock(() => {
+        if (on) player.play(name)
+      })
     },
     frame(events, scene, contextBefore, now) {
       if (!on) return

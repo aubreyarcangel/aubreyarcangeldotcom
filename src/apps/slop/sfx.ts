@@ -445,6 +445,14 @@ export function createSfx(Ctor?: AudioCtor): SfxPlayer {
 
   return {
     unlock(then) {
+      // Already running: nothing to start, so no gesture is needed.
+      if (ctx?.state === 'running') {
+        if (then) {
+          dropWaiting()
+          then()
+        }
+        return
+      }
       // Outside a gesture the browser would refuse (and warn); wait for the next one.
       const nav = typeof navigator === 'undefined' ? undefined : (navigator as { userActivation?: { isActive: boolean } })
       if (!Ctor && nav?.userActivation && !nav.userActivation.isActive) return
