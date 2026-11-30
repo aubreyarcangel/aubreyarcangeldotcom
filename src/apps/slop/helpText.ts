@@ -235,8 +235,11 @@ export function spriteSurface(key: SpriteKey): Surface | undefined {
   const sprites = getSprites()
   const art = getArt()
   switch (group) {
-    case 'problem':
-      return (sprites.problems as Record<string, { stand: Surface } | undefined>)[name]?.stand
+    case 'problem': {
+      const set = (sprites.problems as Record<string, { stand: Surface; walk: Surface[] } | undefined>)[name]
+      // A Green PR stands disguised as a resolved file; help shows it found out, so the tell is left to find.
+      return name === 'greenpr' ? set?.walk[0] : set?.stand
+    }
     case 'tool':
       return (sprites.tools as Record<string, { icon: Surface } | undefined>)[name]?.icon
     case 'pickup':
