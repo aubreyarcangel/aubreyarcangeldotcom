@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { lineClear, notice } from './actors.ts'
 import { SCREEN_H, SCREEN_W, surface } from './art.ts'
+import { FLOORS } from './floors.ts'
 import { LEVEL1 } from './level1.ts'
 import { blankHud, createPainter } from './render.ts'
 import { blockedAt, DIRS, newGame, PUSH_TICS, RATIO_BONUS, reachable, restartFloor, stepTic, tileBlocks, WALL } from './rules.ts'
@@ -310,7 +311,7 @@ describe('level 1 secrets', () => {
 })
 
 /** Every level in the game. */
-const LEVELS = [LEVEL1]
+const LEVELS = FLOORS.map((f) => f.level)
 const ALL_KEYS = { approval: true, api: true }
 
 describe('secret walls in every level', () => {

@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { isLive } from './actors.ts'
 import { TIC_RATE, wrapAngle } from './common.ts'
+import { FLOORS } from './floors.ts'
 import { LEVEL1 } from './level1.ts'
+import { LEVEL2 } from './level2.ts'
 import {
   carryOver,
   CARRY_MIN_CONTEXT,
@@ -162,6 +164,69 @@ describe('level 1 pickups', () => {
   it('pickups never share a tile with a key, a spawn or the start', () => {
     const taken = new Set([...lv.keys, ...lv.spawns, lv.start].map(idx))
     for (const p of lv.pickups) assert.ok(!taken.has(idx(p)), `${p.item} at ${p.x},${p.y}`)
+  })
+})
+
+describe('level 2 layout', () => {
+  const lv = LEVEL2
+  const n = lv.size
+  const count = (item: PickupKind) => lv.pickups.filter((p) => p.item === item).length
+  const idx = (p: Point) => Math.floor(p.y) * n + Math.floor(p.x)
+  const all = reachable(lv, lv.start, { approval: true, api: true })
+  const sealed = reachable(lv, lv.start, { approval: true, api: true }, { pushWalls: false })
+  const inSecret = (p: Point) => !sealed[idx(p)]
+
+  it('has the planned counts and par', () => {
+    assert.deepEqual(
+      ['tokens', 'context', 'compaction', 'skill', 'sandbox', 'gpu', 'floppy', 'tool_evals', 'tool_verifier'].map((k) =>
+        count(k as PickupKind),
+      ),
+      [10, 6, 1, 1, 1, 5, 1, 1, 1],
+    )
+    assert.equal(lv.secrets.length, 2)
+    assert.equal(lv.parSeconds, 210)
+  })
+
+  it('everything is reachable with the keys; the floppy disk and SKILL.md only by pushing walls', () => {
+    for (const p of [...lv.pickups, ...lv.keys, ...lv.spawns]) assert.equal(all[idx(p)], 1, `${p.x},${p.y}`)
+    assert.deepEqual(lv.pickups.filter(inSecret).map((p) => p.item).sort(), ['floppy', 'skill'])
+    for (const s of lv.spawns) assert.ok(!inSecret(s), 'no problems in secrets')
+  })
+
+  it('the eval suite is early: in reach of the start with no keys', () => {
+    const evals = lv.pickups.find((p) => p.item === 'tool_evals')!
+    assert.equal(reachable(lv, lv.start, {})[idx(evals)], 1)
+  })
+
+  it('the Approval, then the API key, then DEPLOY, each behind the one before', () => {
+    const key = (k: KeyId) => idx(lv.keys.find((e) => e.key === k)!)
+    const beside = (r: Uint8Array) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => r[(lv.exit.y + dy) * n + lv.exit.x + dx])
+    const none = reachable(lv, lv.start, {})
+    const approval = reachable(lv, lv.start, { approval: true })
+    assert.deepEqual([none[key('approval')], none[key('api')], approval[key('api')]], [1, 0, 1])
+    assert.deepEqual([beside(none), beside(approval), beside(all)], [false, false, true])
+  })
+
+  it('keeps the release room clear in front of DEPLOY (room for the finale)', () => {
+    for (let y = lv.exit.y + 1; y <= lv.exit.y + 5; y++)
+      for (let x = lv.exit.x - 3; x <= lv.exit.x + 3; x++) {
+        const at = (p: Point) => Math.floor(p.x) === x && Math.floor(p.y) === y
+        assert.equal(lv.walls[y * n + x], 0, `wall at ${x},${y}`)
+        assert.ok(![...lv.pickups, ...lv.keys].some(at), `item at ${x},${y}`)
+      }
+  })
+
+  it('pickups never share a tile with a key, a spawn or the start', () => {
+    const taken = new Set([...lv.keys, ...lv.spawns, lv.start].map(idx))
+    for (const p of lv.pickups) assert.ok(!taken.has(idx(p)), `${p.item} at ${p.x},${p.y}`)
+  })
+})
+
+describe('the floor list', () => {
+  it('runs Floor 1 then Floor 2, each with its own model line', () => {
+    assert.deepEqual(FLOORS.map((f) => f.level), [LEVEL1, LEVEL2])
+    assert.equal(new Set(FLOORS.map((f) => f.model)).size, FLOORS.length)
+    for (const f of FLOORS) assert.ok(f.model.length <= 28)
   })
 })
 
