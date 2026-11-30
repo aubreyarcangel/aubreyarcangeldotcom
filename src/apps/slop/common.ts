@@ -26,6 +26,8 @@ export const MSG = {
   lowContext: 'LOW CONTEXT',
   outOfTokens: 'OUT OF TOKENS',
   secret: 'UNDOCUMENTED FEATURE FOUND',
+  soundOn: 'SOUND ON',
+  soundOff: 'SOUND OFF',
   tokens: (n: number) => `+${n} TOKENS`,
   context: (n: number) => `CONTEXT +${n}%`,
   floppy: (n: number) => `BACKUP FOUND +${n}`,

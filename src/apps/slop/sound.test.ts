@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { F5 } from './art.ts'
+import { MSG } from './common.ts'
+import { LEVEL1 } from './level1.ts'
+import { createPartner, PARTNER_LINES } from './partner.ts'
+import { newGame, stepTic } from './rules.ts'
 import type { GameEvent } from './rules.ts'
 import {
   MAX_CUES_PER_FRAME,
+  MIN_GAIN,
   SFX_NAMES,
   SOUND_KEY,
-  SOUND_MSG,
   createSound,
   createSoundMapper,
   cuesFor,
@@ -15,6 +18,7 @@ import {
   saveSoundOn,
 } from './sound.ts'
 import type { PlayOpts, Scene, SfxName, SfxPlayer } from './sound.ts'
+import { at, input } from './testkit.ts'
 
 /** Player at (10, 10) facing east (angle 0); actor 0 next to it, actor 1 far east, actor 2 south. */
 const scene = (): Scene => ({
@@ -261,11 +265,32 @@ describe('sound switch', () => {
     assert.equal(loadSoundOn(undefined), false)
   })
 
-  it('has short capital status messages', () => {
-    for (const s of Object.values(SOUND_MSG)) {
-      assert.equal(s, s.toUpperCase())
-      assert.ok(s.length <= 28)
-      for (const ch of s) assert.ok(F5.g[ch], `${s}: no glyph for ${ch}`)
+  it('keeps its status messages in the MSG table', () => {
+    assert.equal(MSG.soundOn, 'SOUND ON')
+    assert.equal(MSG.soundOff, 'SOUND OFF')
+  })
+})
+
+describe('secret walls in real play', () => {
+  it('a level 1 push plays the wall slide (placed) and the secret chime, with the status line and partner cue', () => {
+    const lv = LEVEL1
+    assert.ok(lv.secrets.length > 0)
+    for (const s of lv.secrets) {
+      const g = newGame(lv)
+      g.actors = []
+      // Stand on the open side of the wall, facing it.
+      const west = lv.walls[s.y * lv.size + s.x + 1] === 0
+      at(g, west ? s.x + 1.5 : s.x - 0.5, s.y + 0.5, west ? 180 : 0)
+      stepTic(g, input({ use: true }))
+      const cues = createSoundMapper().frame(g.events, g, g.player.context, 0)
+      const slide = cues.find((c) => c.name === 'wallSlide')
+      assert.ok(slide, `wall slide at ${s.x},${s.y}`)
+      assert.ok(slide.gain! >= MIN_GAIN && slide.gain! <= 1 && Number.isFinite(slide.pan), 'placed by distance')
+      assert.ok(cues.some((c) => c.name === 'secretFound'), `secret chime at ${s.x},${s.y}`)
+      assert.equal(g.message, MSG.secret)
+      // Slop.tsx cues the partner once per 'secret' event.
+      assert.equal(g.events.filter((e) => e.type === 'secret').length, 1)
+      assert.ok(PARTNER_LINES.secret.includes(createPartner(1).cue('secret', 0)!))
     }
   })
 })

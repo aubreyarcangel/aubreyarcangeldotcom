@@ -43,13 +43,17 @@ export const ABOUT_TEXT =
 
 export const NO_CANVAS_MESSAGE = 'Slop 3D needs canvas support. Try a newer browser.'
 
+/** Group titles of the Controls section; a touch screen lists its own controls first. */
+const KEYBOARD_GROUP = 'Keyboard and mouse'
+const PHONE_GROUP = 'Phone'
+
 export const HELP_SECTIONS: readonly HelpSection[] = [
   {
     id: 'controls',
     title: 'Controls',
     groups: [
       {
-        title: 'Keyboard and mouse',
+        title: KEYBOARD_GROUP,
         entries: [
           { name: 'Arrows / WASD', description: 'Move' },
           { name: 'Shift', description: 'Run' },
@@ -63,7 +67,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         ],
       },
       {
-        title: 'Phone',
+        title: PHONE_GROUP,
         entries: [
           { name: 'Left pad', description: 'Moves and turns. Push it to the edge to run.' },
           { name: 'CHECK', description: 'Uses the tool in hand.' },
@@ -193,6 +197,15 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     notes: [ABOUT_TEXT],
   },
 ]
+
+/** The help sections for this device: on a touch screen the Phone controls come before the keyboard. */
+export function helpSectionsFor(touch: boolean): readonly HelpSection[] {
+  if (!touch) return HELP_SECTIONS
+  const first = (t?: string) => (t === PHONE_GROUP ? 0 : t === KEYBOARD_GROUP ? 1 : 2)
+  return HELP_SECTIONS.map((s) =>
+    s.id === 'controls' ? { ...s, groups: [...s.groups].sort((a, b) => first(a.title) - first(b.title)) } : s,
+  )
+}
 
 /** The baked sprite for a help entry, or undefined if the key names nothing. */
 export function spriteSurface(key: SpriteKey): Surface | undefined {

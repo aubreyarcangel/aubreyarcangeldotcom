@@ -6,7 +6,7 @@ import { NARROW_QUERY } from '../../wm/placement.ts'
 import type { AppComponentProps, AppPropsMap } from '../types.ts'
 import { LOW_CONTEXT } from './actors.ts'
 import { trackFloorComplete } from './analytics.ts'
-import { say } from './common.ts'
+import { MSG, say } from './common.ts'
 import { HelpPanel } from './HelpPanel.tsx'
 import { NO_CANVAS_MESSAGE } from './helpText.ts'
 import { LEVEL1 } from './level1.ts'
@@ -18,7 +18,7 @@ import { idleInput, newGame, restartFloor, stepTic, takeTics } from './rules.ts'
 import type { Clock, Game, TicInput } from './rules.ts'
 import { drawExceeded, drawPaused, drawTitle } from './screens.ts'
 import { createSfx } from './sfx.ts'
-import { createSound, SOUND_MSG } from './sound.ts'
+import { createSound } from './sound.ts'
 import { saveRecords } from './storage.ts'
 import { TallyDialog } from './TallyDialog.tsx'
 import type { TallyView } from './TallyDialog.tsx'
@@ -313,14 +313,17 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     }
 
     s.kick = () => {
-      if (raf) return
       if (paused()) {
+        // Stop at once: a frame already queued would otherwise run one more step and leave sound playing.
+        cancelAnimationFrame(raf)
+        raf = 0
         sound.stopAll()
         clearInput()
         if (document.pointerLockElement === canvas) document.exitPointerLock()
         paint(performance.now())
         return
       }
+      if (raf) return
       last = 0
       if (animating()) raf = requestAnimationFrame(frame)
       else paint(performance.now())
@@ -461,11 +464,13 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
 
   /** M or the phone's sound button. Runs inside the key press or tap, so audio may start. */
   const toggleSound = () => {
+    const s = sessionRef.current
+    // The help panel owns input while it is up.
+    if (s?.helpOpen) return
     const on = sound.toggle()
     setSoundOn(on)
-    const s = sessionRef.current
     if (!s) return
-    if (s.mode === 'game' && s.game.phase === 'playing') say(s.game, on ? SOUND_MSG.on : SOUND_MSG.off)
+    if (s.mode === 'game' && s.game.phase === 'playing') say(s.game, on ? MSG.soundOn : MSG.soundOff)
     s.kick()
   }
 
@@ -660,7 +665,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       {touch && <TouchControls on={controls} soundOn={soundOn} />}
       {help && (
         <div className='slop-help'>
-          <HelpPanel onClose={closeHelp} />
+          <HelpPanel onClose={closeHelp} touch={touch} />
         </div>
       )}
     </div>

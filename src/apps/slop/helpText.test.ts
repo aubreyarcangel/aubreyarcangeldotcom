@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { ABOUT_TEXT, HELP_SECTIONS, NO_CANVAS_MESSAGE, spriteSurface } from './helpText.ts'
+import { ABOUT_TEXT, HELP_SECTIONS, helpSectionsFor, NO_CANVAS_MESSAGE, spriteSurface } from './helpText.ts'
 import type { SpriteKey } from './helpText.ts'
 
 const entries = HELP_SECTIONS.flatMap((s) => s.groups.flatMap((g) => g.entries))
@@ -44,5 +44,16 @@ describe('help text', () => {
     for (const unbuilt of ['Sub-agent', 'Overthinker', 'Green PR', 'Trash Mountain']) {
       assert.ok(!text.includes(unbuilt), `${unbuilt} is not in the game yet`)
     }
+  })
+
+  it('lists the phone controls first on a touch screen and the keyboard first elsewhere', () => {
+    const titles = (touch: boolean) => helpSectionsFor(touch).find((s) => s.id === 'controls')!.groups.map((g) => g.title)
+    assert.deepEqual(titles(false), ['Keyboard and mouse', 'Phone'])
+    assert.deepEqual(titles(true), ['Phone', 'Keyboard and mouse'])
+    assert.equal(helpSectionsFor(false), HELP_SECTIONS)
+    assert.deepEqual(
+      helpSectionsFor(true).map((s) => s.id),
+      HELP_SECTIONS.map((s) => s.id),
+    )
   })
 })

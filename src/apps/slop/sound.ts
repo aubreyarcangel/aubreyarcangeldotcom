@@ -226,9 +226,6 @@ export function createSoundMapper(): SoundMapper {
   }
 }
 
-/** Status-line text when M (or the phone's sound button) flips sound. */
-export const SOUND_MSG = { on: 'SOUND ON', off: 'SOUND OFF' } as const
-
 /** Saved next to `slop-records`. */
 export const SOUND_KEY = 'slop-sound'
 

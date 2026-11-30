@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { HELP_SECTIONS, spriteSurface } from './helpText.ts'
+import { helpSectionsFor, spriteSurface } from './helpText.ts'
 import type { HelpEntry, HelpSection, SpriteKey } from './helpText.ts'
 import './HelpPanel.css'
 
 export interface HelpPanelProps {
   onClose(): void
+  /** A touch screen: the Controls tab lists the phone controls first. */
+  touch: boolean
 }
 
 /** A sprite drawn crisp into a small canvas. */
@@ -62,12 +64,13 @@ function Content({ section }: { section: HelpSection }) {
 
 const FOCUSABLE = 'button:not(:disabled):not([tabindex="-1"]), [tabindex="0"]'
 
-export function HelpPanel({ onClose }: HelpPanelProps) {
+export function HelpPanel({ onClose, touch }: HelpPanelProps) {
+  const sections = helpSectionsFor(touch)
   const [active, setActive] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
-  const section = HELP_SECTIONS[active]!
+  const section = sections[active]!
 
   useEffect(() => {
     closeRef.current?.focus({ preventScroll: true })
@@ -102,7 +105,7 @@ export function HelpPanel({ onClose }: HelpPanelProps) {
   }
 
   const onTabKey = (e: KeyboardEvent<HTMLButtonElement>) => {
-    const n = HELP_SECTIONS.length
+    const n = sections.length
     if (e.key === 'ArrowRight') pick((active + 1) % n)
     else if (e.key === 'ArrowLeft') pick((active + n - 1) % n)
     else if (e.key === 'Home') pick(0)
@@ -116,7 +119,7 @@ export function HelpPanel({ onClose }: HelpPanelProps) {
       <div className="help-title">Slop 3D Help</div>
       <div className="help-body">
         <div className="help-tabs" role="tablist" aria-label="Help sections">
-          {HELP_SECTIONS.map((s, i) => (
+          {sections.map((s, i) => (
             <button
               key={s.id}
               ref={(el) => {
