@@ -44,7 +44,8 @@ export function TallyDialog({ tally: t, hasNextFloor, onNext, onRetry }: TallyDi
   ]
 
   return (
-    <div className="tally" role="dialog" aria-label={title}>
+    // tabIndex -1: a click on the dialog's text keeps focus in the dialog.
+    <div className="tally" role="dialog" aria-label={title} tabIndex={-1}>
       <div className="tally-title">{title}</div>
       <div className="tally-body">
         <p className="tally-heading">Deployment successful.</p>
@@ -75,12 +76,18 @@ export function TallyDialog({ tally: t, hasNextFloor, onNext, onRetry }: TallyDi
           <button
             type="button"
             ref={hasNextFloor ? primary : undefined}
+            data-initial-focus={hasNextFloor || undefined}
             disabled={!hasNextFloor}
             onClick={onNext}
           >
             Next Floor
           </button>
-          <button type="button" ref={hasNextFloor ? undefined : primary} onClick={onRetry}>
+          <button
+            type="button"
+            ref={hasNextFloor ? undefined : primary}
+            data-initial-focus={!hasNextFloor || undefined}
+            onClick={onRetry}
+          >
             Retry Floor
           </button>
         </div>

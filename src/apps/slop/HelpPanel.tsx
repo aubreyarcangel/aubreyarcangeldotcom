@@ -93,10 +93,12 @@ export function HelpPanel({ onClose, touch }: HelpPanelProps) {
       const first = items[0]
       const last = items[items.length - 1]
       if (first && last) {
-        if (e.shiftKey && document.activeElement === first) {
+        // The dialog itself takes focus when a click lands on its plain text.
+        const at = document.activeElement
+        if (e.shiftKey && (at === first || at === rootRef.current)) {
           e.preventDefault()
           last.focus()
-        } else if (!e.shiftKey && document.activeElement === last) {
+        } else if (!e.shiftKey && at === last) {
           e.preventDefault()
           first.focus()
         }
@@ -115,7 +117,15 @@ export function HelpPanel({ onClose, touch }: HelpPanelProps) {
   }
 
   return (
-    <div ref={rootRef} className="help" role="dialog" aria-modal="true" aria-label="Slop 3D Help" onKeyDown={onKeyDown}>
+    <div
+      ref={rootRef}
+      className="help"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Slop 3D Help"
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+    >
       <div className="help-title">Slop 3D Help</div>
       <div className="help-body">
         <div className="help-tabs" role="tablist" aria-label="Help sections">
@@ -143,7 +153,7 @@ export function HelpPanel({ onClose, touch }: HelpPanelProps) {
           <Content section={section} />
         </div>
         <div className="help-buttons">
-          <button ref={closeRef} type="button" onClick={onClose}>
+          <button ref={closeRef} type="button" data-initial-focus onClick={onClose}>
             Close
           </button>
         </div>

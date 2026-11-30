@@ -49,6 +49,8 @@ const GAME_CODES = new Set([
 /** Keys that never start the game from the title (or retry): the browser's and the window's. */
 const PASS_CODES = new Set(['Tab', 'Escape', 'MetaLeft', 'MetaRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight'])
 const FLOOR = 1
+/** The help and tally dialogs (the game window's own frame is a dialog too, so not by role). */
+const DIALOGS = '.help, .tally'
 /** The pad turns at keyboard speed (full deflection = a held arrow key). */
 const TOUCH_TURN = 1.0
 const PAD_DEAD = 0.15
@@ -475,6 +477,18 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
   }
 
   const focusRoot = () => rootRef.current?.focus({ preventScroll: true })
+  /** The help or tally dialog, while one is up. */
+  const openDialog = () => rootRef.current?.querySelector<HTMLElement>(DIALOGS) ?? null
+  /**
+   * Put the keyboard on the game. While a dialog is up it stays in the
+   * dialog instead: on the game root, Escape would close the whole window.
+   */
+  const focusGame = () => {
+    const dialog = openDialog()
+    if (!dialog) focusRoot()
+    else if (!dialog.contains(document.activeElement))
+      (dialog.querySelector<HTMLElement>('[data-initial-focus]') ?? dialog).focus({ preventScroll: true })
+  }
 
   const openHelp = () => {
     const s = sessionRef.current
@@ -494,6 +508,12 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const s = sessionRef.current
     if (e.code === 'Escape') {
+      // With help up, Esc closes help wherever focus is in the game, never the window.
+      if (s?.helpOpen) {
+        e.preventDefault()
+        closeHelp()
+        return
+      }
       // Esc releases mouse look; that same press must not close the window.
       if (document.pointerLockElement || performance.now() - unlockedAt.current < 300) e.preventDefault()
       return
@@ -604,7 +624,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     tool: withSession((s) => {
       s.toolQueued = nextToolSlot(s.game)
     }),
-    focus: focusRoot,
+    focus: focusGame,
     sound: toggleSound,
   }
 
@@ -625,9 +645,14 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       onKeyUp={onKeyUp}
       onBlur={() => sessionRef.current?.keys.clear()}
       onPointerDown={(e) => {
-        // Clicks inside the tally dialog keep their own focus.
-        if (!(e.target instanceof Element && e.target.closest('.slop-tally, .slop-help'))) focusRoot()
+        // Clicks inside a dialog keep their own focus.
+        if (!(e.target instanceof Element && e.target.closest(DIALOGS))) focusGame()
         sound.unlock()
+      }}
+      onMouseDown={(e) => {
+        // A click beside an open dialog (its dim backdrop, the view behind the
+        // tally) must not move focus to the game root.
+        if (openDialog() && !(e.target instanceof Element && e.target.closest(DIALOGS))) e.preventDefault()
       }}
       // A tap only counts as a gesture for audio when it lifts.
       onPointerUp={() => sound.unlock()}
