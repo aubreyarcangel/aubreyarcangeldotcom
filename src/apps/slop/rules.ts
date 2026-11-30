@@ -53,7 +53,7 @@ export const DOOR_HOLD_TICS = 300
 export const PUSH_TICS = 90
 /** Tiles a push wall slides when there is room for it. */
 export const PUSH_DIST = 2
-/** Seconds of par time for the floor tally. */
+/** Seconds of par time for the floor tally, unless a level sets its own (Floor 1 uses this). */
 export const PAR_SECONDS = 180
 /** Tally bonus per whole second under par. */
 export const PAR_BONUS_PER_SECOND = 500
@@ -62,6 +62,8 @@ export const RATIO_BONUS = 10000
 /** Context and token levels at the start of a floor. */
 export const START_CONTEXT = 100
 export const START_TOKENS = 8
+/** A floor reached by Next Floor starts with at least this much context. */
+export const CARRY_MIN_CONTEXT = 50
 /** Pickup amounts. */
 export const TOKENS_PICKUP = 8
 export const TOKENS_DROP = 4
@@ -161,6 +163,8 @@ export interface DoorSpec extends Point {
 /** Static, parsed level data; never mutated during play. */
 export interface Level {
   name: string
+  /** The tally's par time for this floor. */
+  parSeconds: number
   size: number
   /** Wall id per tile (y * size + x); 0 = open (floor or door). */
   walls: Uint8Array
@@ -177,7 +181,7 @@ export interface Level {
   exit: Point
 }
 
-export function parseLevel(name: string, rows: readonly string[]): Level {
+export function parseLevel(name: string, rows: readonly string[], parSeconds = PAR_SECONDS): Level {
   const size = MAP_SIZE
   if (rows.length !== size) throw new Error(`${name}: ${rows.length} rows, expected ${size}`)
   const walls = new Uint8Array(size * size)
@@ -242,7 +246,7 @@ export function parseLevel(name: string, rows: readonly string[]): Level {
   }
   if (!start) throw new Error(`${name}: no start`)
   if (!exit) throw new Error(`${name}: no exit switch`)
-  return { name, size, walls, doorAt, doors, start, keys, spawns, pickups, secrets, exit }
+  return { name, parSeconds, size, walls, doorAt, doors, start, keys, spawns, pickups, secrets, exit }
 }
 
 /** East, south, west, north: the four use directions, in angle order. */
@@ -455,8 +459,8 @@ export interface Game {
   /** A token-using tool went off this tic: problems in linked areas hear it. */
   noise: boolean
   score: number
-  /** Score when this floor began (restored by `restartFloor`). */
-  floorStartScore: number
+  /** What this floor began with (restored by `restartFloor`). */
+  floorStart: Loadout
   /** Cosmetic running cost of tokens spent, in cents. */
   costCents: number
   resolved: number
@@ -506,11 +510,45 @@ export const idleInput = (): TicInput => ({
   selectTool: 0,
 })
 
+/** What a floor starts with: the game's start, or what the floor before ended with. */
+export interface Loadout {
+  score: number
+  context: number
+  tokens: number
+  tools: Record<ToolId, boolean>
+  /** The tool chosen (in hand once there are tokens for it). */
+  tool: ToolId
+}
+
+export const startLoadout = (): Loadout => ({
+  score: 0,
+  context: START_CONTEXT,
+  tokens: START_TOKENS,
+  tools: { linter: true, unittest: true, evals: false, verifier: false },
+  tool: 'unittest',
+})
+
+/**
+ * What a finished floor hands the next one: the score (with its tally
+ * bonuses), tokens, tools and the chosen tool, and context raised to
+ * CARRY_MIN_CONTEXT. Keys and power-ups stay behind.
+ */
+export function carryOver(game: Game): Loadout {
+  const p = game.player
+  return {
+    score: game.score,
+    context: Math.max(p.context, CARRY_MIN_CONTEXT),
+    tokens: p.tokens,
+    tools: { ...p.tools },
+    tool: p.chosenTool,
+  }
+}
+
 export interface NewGameOptions {
   /** Seed for the generator (default 1). */
   seed?: number
-  /** Score carried in from earlier floors (default 0). */
-  score?: number
+  /** What the floor starts with; anything left out is as at the start of the game. */
+  loadout?: Partial<Loadout>
 }
 
 export function newGame(source: Level, opts: NewGameOptions = {}): Game {
@@ -519,7 +557,9 @@ export function newGame(source: Level, opts: NewGameOptions = {}): Game {
   const start = level.start
   const startArea = areas.of[Math.floor(start.y) * level.size + Math.floor(start.x)]
   const actors = spawnProblems(level, areas)
-  const score = opts.score ?? 0
+  const floorStart = { ...startLoadout(), ...opts.loadout }
+  floorStart.tools = { ...floorStart.tools }
+  const { score, context, tokens, tool } = floorStart
   return {
     level,
     source,
@@ -528,11 +568,11 @@ export function newGame(source: Level, opts: NewGameOptions = {}): Game {
       y: start.y,
       angle: start.angle,
       keys: { approval: false, api: false },
-      context: START_CONTEXT,
-      tokens: START_TOKENS,
-      tools: { linter: true, unittest: true, evals: false, verifier: false },
-      tool: 'unittest',
-      chosenTool: 'unittest',
+      context,
+      tokens,
+      tools: { ...floorStart.tools },
+      tool: tokens > 0 ? tool : 'linter',
+      chosenTool: tool,
       toolFrame: -1,
       toolTics: 0,
       fireHeld: false,
@@ -561,7 +601,7 @@ export function newGame(source: Level, opts: NewGameOptions = {}): Game {
     aimAssist: 0,
     noise: false,
     score,
-    floorStartScore: score,
+    floorStart,
     costCents: 0,
     resolved: 0,
     problemsTotal: actors.length,
@@ -578,13 +618,13 @@ export function newGame(source: Level, opts: NewGameOptions = {}): Game {
 }
 
 /**
- * Start the floor over after the context window was exceeded: everything
- * back to its starting state and the score back to what it was when the
- * floor began. The generator carries on, and the aim assist setting stays.
+ * Start the floor over (the context window was exceeded, or Retry Floor):
+ * everything back to its starting state and the loadout back to what the
+ * floor began with. The generator carries on, and the aim assist setting stays.
  */
 export function restartFloor(game: Game): void {
   const aimAssist = game.aimAssist
-  Object.assign(game, newGame(game.source, { seed: game.rng, score: game.floorStartScore }))
+  Object.assign(game, newGame(game.source, { seed: game.rng, loadout: game.floorStart }))
   game.aimAssist = aimAssist
 }
 
@@ -713,7 +753,8 @@ export function percent(found: number, total: number): number {
 export function computeTally(game: Game): Tally {
   // Unrounded, so 180.9 s is over a 180 s par.
   const seconds = game.finishTic / TIC_RATE
-  const timeBonus = seconds < PAR_SECONDS ? Math.floor(PAR_SECONDS - seconds) * PAR_BONUS_PER_SECOND : 0
+  const par = game.level.parSeconds
+  const timeBonus = seconds < par ? Math.floor(par - seconds) * PAR_BONUS_PER_SECOND : 0
   const resolvedPct = percent(game.resolved, game.problemsTotal)
   const gpuPct = percent(game.gpus, game.gpusTotal)
   const secretPct = percent(game.secretsFound, game.secretsTotal)
@@ -721,7 +762,7 @@ export function computeTally(game: Game): Tally {
   const bonus = timeBonus + full(resolvedPct) + full(gpuPct) + full(secretPct)
   return {
     seconds,
-    parSeconds: PAR_SECONDS,
+    parSeconds: par,
     timeBonus,
     resolved: game.resolved,
     problems: game.problemsTotal,
