@@ -824,10 +824,17 @@ function updatePushwall(game: Game): void {
   const n = lv.size
   /** Index of the tile after tile `k` of its path (k = 0 is where it started). */
   const ahead = (k: number) => (w.y + w.dy * (k + 1)) * n + w.x + w.dx * (k + 1)
-  /** Start into the tile after tile `k` if it is free: it blocks from then on. */
+  /**
+   * Start into the tile after tile `k` if it is free: it blocks from then on.
+   * The last tile is where it comes to rest, so that one must also hold no
+   * pickup or key, even one dropped there after the push began.
+   */
   const enter = (k: number) => {
     const i = ahead(k)
-    if (!slideFree(game, i % n, (i / n) | 0)) return false
+    const x = i % n
+    const y = (i / n) | 0
+    if (!slideFree(game, x, y)) return false
+    if (k + 1 === w.dist && itemAt(game, x, y)) return false
     lv.walls[i] = w.wall
     return true
   }
@@ -841,7 +848,8 @@ function updatePushwall(game: Game): void {
   lv.walls[(w.y + w.dy * (k - 1)) * n + w.x + w.dx * (k - 1)] = 0
   if (k < w.dist) {
     if (enter(k)) return
-    // Something stepped into its path. It never comes to rest on a pickup:
+    // Something stepped into its path, or a pickup landed on its last tile.
+    // It never comes to rest on a pickup:
     // there it waits for the way on to clear. Anywhere else it stops here.
     if (itemAt(game, w.x + w.dx * k, w.y + w.dy * k)) return
     w.dist = k

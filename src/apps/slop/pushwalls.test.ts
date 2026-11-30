@@ -168,6 +168,20 @@ describe('push walls', () => {
     assert.equal(k.secretsFound, 0)
   })
 
+  it('stops short of a pickup that lands on its last tile after the push began', () => {
+    const g = gameOf(['#######E#', '#>.*....#', '#.......#', '#########'])
+    at(g, 2.5, 1.5, 0)
+    use(g)
+    run(g, 40)
+    // A token drop appears on (5,1), the tile it would have come to rest on.
+    g.entities.push({ kind: 'pickup', item: 'tokens_drop', x: 5.5, y: 1.5, active: true, blocks: false })
+    assert.ok(settle(g) > 0)
+    assert.equal(wallAt(g, 5, 1), 0)
+    assert.ok(wallAt(g, 4, 1), 'at rest one tile along')
+    assert.equal(wallAt(g, 3, 1), 0)
+    assert.equal(g.entities.at(-1)!.active, true)
+  })
+
   it('waits on a pickup tile while something blocks its way on, then carries on', () => {
     const g = gameOf(['#######E#', '#>.*g..##', '#.......#', '#########'])
     at(g, 2.5, 1.5, 0)
