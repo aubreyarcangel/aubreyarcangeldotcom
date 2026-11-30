@@ -24,7 +24,7 @@ function SpriteCanvas({ sprite }: { sprite: SpriteKey }) {
     bytes.set(new Uint8Array(surface.px.buffer, surface.px.byteOffset, surface.px.byteLength))
     ctx.putImageData(new ImageData(bytes, surface.w, surface.h), 0, 0)
   }, [sprite])
-  return <canvas ref={ref} className="help-art" aria-hidden="true" />
+  return <canvas ref={ref} className='help-art' aria-hidden='true' />
 }
 
 function Entry({ entry }: { entry: HelpEntry }) {
@@ -33,7 +33,7 @@ function Entry({ entry }: { entry: HelpEntry }) {
       {entry.sprite && <SpriteCanvas sprite={entry.sprite} />}
       <dt>
         {entry.name}
-        {entry.badge && <span className="help-badge">{entry.badge}</span>}
+        {entry.badge && <span className='help-badge'>{entry.badge}</span>}
       </dt>
       <dd>{entry.description}</dd>
     </div>
@@ -45,8 +45,8 @@ function Content({ section }: { section: HelpSection }) {
     <>
       {section.groups.map((g, i) => (
         <section key={g.title ?? i}>
-          {g.title && section.groups.length > 1 && <h3 className="help-group">{g.title}</h3>}
-          <dl className="help-list">
+          {g.title && section.groups.length > 1 && <h3 className='help-group'>{g.title}</h3>}
+          <dl className='help-list'>
             {g.entries.map((e) => (
               <Entry key={e.name} entry={e} />
             ))}
@@ -54,7 +54,7 @@ function Content({ section }: { section: HelpSection }) {
         </section>
       ))}
       {section.notes.map((n) => (
-        <p key={n} className="help-note">
+        <p key={n} className='help-note'>
           {n}
         </p>
       ))}
@@ -119,29 +119,29 @@ export function HelpPanel({ onClose, touch }: HelpPanelProps) {
   return (
     <div
       ref={rootRef}
-      className="help"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Slop 3D Help"
+      className='help'
+      role='dialog'
+      aria-modal='true'
+      aria-label='Slop 3D Help'
       tabIndex={-1}
       onKeyDown={onKeyDown}
     >
-      <div className="help-title">Slop 3D Help</div>
-      <div className="help-body">
-        <div className="help-tabs" role="tablist" aria-label="Help sections">
+      <div className='help-title'>Slop 3D Help</div>
+      <div className='help-body'>
+        <div className='help-tabs' role='tablist' aria-label='Help sections'>
           {sections.map((s, i) => (
             <button
               key={s.id}
               ref={(el) => {
                 tabRefs.current[i] = el
               }}
-              type="button"
-              role="tab"
+              type='button'
+              role='tab'
               id={`help-tab-${s.id}`}
               aria-selected={i === active}
-              aria-controls="help-panel"
+              aria-controls='help-panel'
               tabIndex={i === active ? 0 : -1}
-              className="help-tab"
+              className='help-tab'
               onClick={() => setActive(i)}
               onKeyDown={onTabKey}
             >
@@ -149,11 +149,11 @@ export function HelpPanel({ onClose, touch }: HelpPanelProps) {
             </button>
           ))}
         </div>
-        <div id="help-panel" className="help-scroll" role="tabpanel" aria-labelledby={`help-tab-${section.id}`} tabIndex={0}>
+        <div id='help-panel' className='help-scroll' role='tabpanel' aria-labelledby={`help-tab-${section.id}`} tabIndex={0}>
           <Content section={section} />
         </div>
-        <div className="help-buttons">
-          <button ref={closeRef} type="button" data-initial-focus onClick={onClose}>
+        <div className='help-buttons'>
+          <button ref={closeRef} type='button' data-initial-focus onClick={onClose}>
             Close
           </button>
         </div>
