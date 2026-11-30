@@ -46,6 +46,8 @@ if (process.env.VARIANT) {
 }
 const lastRoom = exitRoom(level)
 const verbose = args.flags.has('verbose')
+/** Context below which the bot stops fighting in the last room and goes for DEPLOY. */
+const BAIL_CONTEXT = 50
 
 interface Skill {
   name: string
@@ -80,7 +82,7 @@ const brnd = () => {
 interface Stats {
   done: boolean; exceeded: boolean; stuck: boolean; seconds: number; context: number; tokens: number
   minContext: number; hurt: number; spent: number; ranDry: number; misses: number; uses: number
-  room: string; tally: Tally | null; lossBy: Record<string, number>
+  room: string; tally: Tally | null; lossBy: Record<string, number>; lossByKind: Record<string, number>
 }
 
 function play(seed: number, sk: Skill): Stats {
@@ -95,6 +97,7 @@ function play(seed: number, sk: Skill): Stats {
   let lastX = g.player.x, lastY = g.player.y, still = 0, unstick = 0
   let hurtDelay = -1, hurtAngle = 0, hurtLook = 0
   const lossBy: Record<string, number> = {}
+  const lossByKind: Record<string, number> = {}
   let minContext = 100, hurt = 0, spent = 0, ranDry = 0, misses = 0, uses = 0
   const turnToward = (want: number) => {
     const diff = wrap(want - g.player.angle)
@@ -109,7 +112,9 @@ function play(seed: number, sk: Skill): Stats {
       if (toolSlot(p.tool) !== best) inp.selectTool = best
     }
     // What it can react to: live problems on screen, or touching it with a clear line.
-    const found = nearestProblem(g, 14, 1.6)
+    // In the last room, low on context or out of tokens, it makes for DEPLOY instead of fighting.
+    const bail = roomOf(lv, p.x, p.y) === lastRoom && (p.context < BAIL_CONTEXT || p.tokens === 0)
+    const found = bail ? null : nearestProblem(g, 14, 1.6)
     const near = found?.actor ?? null
     const bd = found?.dist ?? 1e9
     if (near !== target) {
@@ -158,9 +163,12 @@ function play(seed: number, sk: Skill): Stats {
     const before = p.tokens
     stepTic(g, inp)
     spent += Math.max(0, before - g.player.tokens)
+    let attacker = '?'
     for (const e of g.events) {
+      if (e.type === 'attack' && e.hit) attacker = g.actors[e.actor].parent >= 0 ? `${e.kind} (spawned)` : e.kind
       if (e.type === 'hurt') {
         hurt += e.amount
+        lossByKind[attacker] = (lossByKind[attacker] ?? 0) + e.amount
         const room = roomOf(lv, g.player.x, g.player.y)
         lossBy[room] = (lossBy[room] ?? 0) + e.amount
         if (!target) {
@@ -187,7 +195,7 @@ function play(seed: number, sk: Skill): Stats {
   return {
     done: g.phase === 'complete', exceeded: g.phase === 'exceeded', stuck: g.phase === 'playing',
     seconds: playSeconds(g), context: g.player.context, tokens: g.player.tokens,
-    minContext, hurt, spent, ranDry, misses, uses, room: roomOf(lv, g.player.x, g.player.y), tally: g.tally, lossBy,
+    minContext, hurt, spent, ranDry, misses, uses, room: roomOf(lv, g.player.x, g.player.y), tally: g.tally, lossBy, lossByKind,
   }
 }
 
@@ -224,6 +232,9 @@ for (const sk of skills) {
   const rooms = new Map<string, number>()
   for (const s of all) for (const [k, v] of Object.entries(s.lossBy)) rooms.set(k, (rooms.get(k) ?? 0) + v)
   say(`  mean context lost per run by area: ${[...rooms].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${(v / runs).toFixed(1)}`).join(', ')}`)
+  const kinds = new Map<string, number>()
+  for (const s of all) for (const [k, v] of Object.entries(s.lossByKind)) kinds.set(k, (kinds.get(k) ?? 0) + v)
+  say(`  mean context lost per run by problem: ${[...kinds].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${(v / runs).toFixed(1)}`).join(', ')}`)
   say(`  runs that reached the ${lastRoom} ${all.filter((s) => s.done || s.room === lastRoom).length}, of those ending there exceeded: ${all.filter((s) => s.exceeded && s.room === lastRoom).length}`)
   say(`  where unfinished runs ended: ${JSON.stringify(ended)}`)
   if (verbose) for (const s of all) say(JSON.stringify({ ...s, tally: undefined }))

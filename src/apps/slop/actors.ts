@@ -67,7 +67,7 @@ export const BOSS_SPAWN_TICS_HALF = 4 * TIC_RATE
 export const BOSS_MAX_SPAWNED = 4
 /** Chance (of 256) per thinking tic below half that it throws files when it has a clear line. */
 export const BOSS_THROW_CHANCE = 3
-/** Context a thrown file takes: this plus 0..15. */
+/** Context a thrown file takes: this plus 0..7. */
 export const BOSS_THROW_DAMAGE = 6
 
 /** One frame of a problem's animation. `act` fires as the step ends. */
@@ -836,7 +836,7 @@ function throwFiles(game: Game, a: Actor): void {
   const chance = (running ? 176 : 256) - gap * (playerSees(game, a) ? 8 : 4)
   const hit = rnd(game) < chance
   game.events.push({ type: 'attack', kind: a.kind, actor: indexOf(game, a), hit })
-  if (hit) hurtPlayer(game, BOSS_THROW_DAMAGE + (rnd(game) >> 4), a)
+  if (hit) hurtPlayer(game, BOSS_THROW_DAMAGE + (rnd(game) >> 5), a)
 }
 
 function closeAttack(game: Game, a: Actor): void {
