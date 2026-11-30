@@ -169,8 +169,9 @@ function play(seed: number, sk: Skill): Stats {
         }
       }
       if (e.type === 'outOfTokens') ranDry++
+      // One Eval Suite run can hit several problems: count runs, and runs that hit nothing.
       if (e.type === 'toolMissed') misses++
-      if (e.type === 'toolHit' || e.type === 'toolMissed') uses++
+      if (e.type === 'toolUsed') uses++
     }
     g.events.length = 0
     minContext = Math.min(minContext, g.player.context)
