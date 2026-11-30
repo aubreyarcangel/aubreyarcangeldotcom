@@ -4,7 +4,7 @@ import { lineClear, notice } from './actors.ts'
 import { surface } from './art.ts'
 import { LEVEL1 } from './level1.ts'
 import { blankHud, createPainter, SCREEN_H, SCREEN_W } from './render.ts'
-import { blockedAt, newGame, PUSH_TICS, RATIO_BONUS, reachable, restartFloor, stepTic, tileBlocks, WALL } from './rules.ts'
+import { blockedAt, DIRS, newGame, PUSH_TICS, RATIO_BONUS, reachable, restartFloor, stepTic, tileBlocks, WALL } from './rules.ts'
 import type { Game } from './rules.ts'
 import { at, eventsOf, gameOf, input, run, runUntil } from './testkit.ts'
 
@@ -291,6 +291,50 @@ describe('level 1 secrets', () => {
       const vertical = lv.walls[(s.y - 1) * n + s.x] && lv.walls[(s.y + 1) * n + s.x]
       const beside = vertical ? [lv.walls[(s.y - 1) * n + s.x], lv.walls[(s.y + 1) * n + s.x]] : [lv.walls[s.y * n + s.x - 1], lv.walls[s.y * n + s.x + 1]]
       assert.deepEqual(beside, [w, w])
+    }
+  })
+})
+
+/** Every level in the game. */
+const LEVELS = [LEVEL1]
+const ALL_KEYS = { approval: true, api: true }
+
+describe('secret walls in every level', () => {
+  it('each slides at least one tile and opens a hidden room', () => {
+    for (const lv of LEVELS) {
+      const n = lv.size
+      const before = reachable(lv, lv.start, ALL_KEYS, { pushWalls: false })
+      for (const s of lv.secrets) {
+        const label = `${lv.name}: secret at ${s.x},${s.y}`
+        // Reached on foot from one side, with the hidden side opposite.
+        const dir = DIRS.find(([dx, dy]) => before[(s.y - dy) * n + s.x - dx] && !before[(s.y + dy) * n + s.x + dx])
+        assert.ok(dir, `${label} has a reachable side facing a hidden one`)
+        const [dx, dy] = dir
+        const g = newGame(lv)
+        g.actors = []
+        at(g, s.x - dx + 0.5, s.y - dy + 0.5, (Math.atan2(dy, dx) * 180) / Math.PI)
+        use(g)
+        assert.ok((g.pushwall?.dist ?? 0) >= 1, `${label} slides`)
+        settle(g)
+        const after = reachable(g.level, g.player, ALL_KEYS, { pushWalls: false })
+        const opened = after.filter((v, i) => v && !before[i] && i !== s.y * n + s.x).length
+        assert.ok(opened > 0, `${label} opens tiles that were out of reach`)
+      }
+    }
+  })
+})
+
+describe('floor 1 secrets', () => {
+  it('hide the Formal Verifier at (21,53) and a GPU at (4,24), out of reach until the walls are pushed', () => {
+    const lv = LEVEL1
+    const n = lv.size
+    const itemAt = (x: number, y: number) => lv.pickups.find((p) => Math.floor(p.x) === x && Math.floor(p.y) === y)?.item
+    const closed = reachable(lv, lv.start, ALL_KEYS, { pushWalls: false })
+    const pushed = reachable(lv, lv.start, ALL_KEYS)
+    for (const [x, y, item] of [[21, 53, 'tool_verifier'], [4, 24, 'gpu']] as const) {
+      assert.equal(itemAt(x, y), item)
+      assert.equal(closed[y * n + x], 0, `${item} hidden with the walls in place`)
+      assert.equal(pushed[y * n + x], 1, `${item} reachable once they are pushed`)
     }
   })
 })
