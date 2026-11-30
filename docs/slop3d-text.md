@@ -1,0 +1,198 @@
+# Slop 3D: scope and player-facing text
+
+The owner-approved spec for Slop 3D (`src/apps/slop/`). Every section above "Approved, not built yet" describes the game as shipped; a difference between this file and the code there is a bug in one of them. In-canvas lines are capitals in the bitmap font, at most 28 characters. No emoji, no violence words, nothing about real people, companies or products.
+
+## Scope
+
+- Names: `Slop 3D`; file `SLOP3D.EXE`; MS-DOS Prompt command `slop3d`, alias `slop`; app id `slop`.
+- A 320x200 canvas. One floor (Floor 1, The Harness) and one difficulty level.
+- Health is CONTEXT, 0 to 100; at 0 the floor restarts. Ammo is TOKENS: start 8, max 99. Treasure is GPUs. COST is a cosmetic running counter (cents per token: Linter 0, Unit Test 2, Eval Suite 3, Formal Verifier 5).
+- Four tools in slots 1 to 4: Linter (close range, no tokens), Unit Test, Eval Suite, Formal Verifier (one token per use each). The player starts with the Linter and the Unit Test.
+- Three problems: Slop, Hallucination, Runaway Loop. Problems are "resolved" into a tidy file with a green tick.
+- Pickups:
+  - Tokens +8; tokens dropped by some resolved problems +4; never past 99.
+  - Context +20%, up to 100. Compaction restores context to 100. Both stay on the floor at full context.
+  - SKILL.md: 1.3x speed for 30 s. Sandbox: half damage for 30 s.
+  - GPU: +100 points. Floppy disk: +500 points.
+  - Eval Suite and Formal Verifier: the tool plus 6 tokens.
+  - Approval key and API key open their doors.
+- The exit is the DEPLOY wall switch; it always works. Flipping it opens the tally: time against a 180 s par, Resolved, GPUs and Secrets ratios (+10000 each at 100%), +500 per whole second under par, score and best. "Next Floor" is disabled.
+- An AI pair partner: a face in the status bar that gets more cheerful as more of the floor is resolved (a third, two thirds), winces when hurt, looks worried at low context, smiles after a resolve and at the end; and one-liners for the cues below.
+- Phone controls: a left pad (move and turn, push to the edge to run), CHECK, USE, TOOL, SOUND and `?` buttons.
+- The game pauses on window blur, a hidden tab, minimize, open help and Esc.
+- Secret push walls: Use on a suspicious wall slides it two tiles.
+- Synthesized sound (Web Audio, no audio files), off by default; on iPhone it follows the silent switch.
+- Help opens on H or F1 on a keyboard, or the `?` button on a phone.
+
+## Title screen
+
+- Title: `SLOP 3D`
+- Subtitle: `TIDY THE DATA CENTER. SHIP.`
+- Start: `PRESS ANY KEY TO START`; touch: `TAP TO START`
+- Controls, desktop:
+  ```
+  ARROWS / WASD  MOVE
+  SHIFT          RUN
+  SPACE OR E     USE / OPEN
+  F OR CLICK     USE TOOL
+  1 2 3 4        PICK TOOL
+  M              SOUND ON/OFF
+  ```
+- Controls, phone:
+  ```
+  LEFT PAD       MOVE + LOOK
+  CHECK          USE TOOL
+  USE            OPEN / DEPLOY
+  ```
+- Footer: `SOUND OFF - PRESS M` / `SOUND ON - PRESS M`; on phones `SOUND OFF` / `SOUND ON`.
+- Phone buttons: `CHECK` (use tool), `USE`, `TOOL`, `SOUND OFF` / `SOUND ON`, `?`.
+
+## Status bar and messages
+
+Status-bar labels: `FLOOR` `SCORE` `TOKENS` `CONTEXT` `GPUS` `COST` (shown as `$4.12`) and the tool well, which names the tool in hand: `LINTER`, `UNIT TEST`, `EVALS`, `VERIFIER` (`TOOL` when a name does not fit). Power-up timers: `SKILL`, `SANDBOX`.
+
+Transient messages (`MSG` in `common.ts`):
+
+| Event | Message |
+|---|---|
+| Tokens | `+8 TOKENS` (the amount actually added: `+4` for dropped tokens, less near 99) |
+| Context | `CONTEXT +20%` (the amount actually added) |
+| Compaction | `COMPACTED. CONTEXT RESTORED` |
+| Context or compaction at full context | `CONTEXT ALREADY FULL` |
+| SKILL.md | `SKILL.MD LOADED: FASTER` |
+| Sandbox | `SANDBOX ON: PROTECTED` |
+| GPU | `GPU ACQUIRED` |
+| Floppy disk | `BACKUP FOUND +500` |
+| Eval Suite | `EVAL SUITE INSTALLED` |
+| Formal Verifier | `FORMAL VERIFIER INSTALLED` |
+| Approval key | `APPROVAL OBTAINED` |
+| API key | `API KEY OBTAINED` |
+| Approval door, locked | `NEEDS APPROVAL` |
+| API-key door, locked | `NEEDS AN API KEY` |
+| Approval door opens | `LOOKS GOOD TO ME` |
+| API-key door opens | `APPROVED` |
+| Secret found | `UNDOCUMENTED FEATURE FOUND` |
+| Tool out of tokens | `OUT OF TOKENS` |
+| Context drops below 25 | `LOW CONTEXT` |
+| Sound toggled in play | `SOUND ON` / `SOUND OFF` |
+
+Wall art: the approval door reads `APPROVE? (Y/N)`; the exit switch reads `DEPLOY`.
+
+Paused (Esc, blur, hidden tab, minimize): `PAUSED`.
+
+## Pair-partner one-liners
+
+Each cue picks one line at random, never the same twice in a row.
+
+- Floor start: `LET'S TIDY THIS UP`, `LOGS LOOK WORSE THAN USUAL`, `I READ THE RUNBOOK. MOSTLY`, `READY WHEN YOU ARE`, `ON CALL, AS ALWAYS`, `STANDUP CAN WAIT`
+- Resolved: `RESOLVED. TIDY.`, `NICE. ANOTHER GREEN TICK`, `FILED UNDER FIXED`, `THAT ONE HAD A PATTERN`, `LOGGED, CLOSED, FILED`, `ROOT CAUSE: NOW A FILE`
+- Hurt: `CONTEXT LEAK. KEEP GOING`, `STILL WITHIN TOLERANCE`, `WE CAN COMPACT LATER`, `RE-READING THE LAST BIT`
+- Low context: `I'M LOSING THE THREAD`, `CONTEXT IS GETTING TIGHT`, `FIND A COMPACTION?`, `SUMMARIZING MYSELF SOON`
+- Secret found: `UNDOCUMENTED. LOVE IT`, `THAT WAS NOT IN THE SPEC`, `A HIDDEN FEATURE. OR BUG`, `I'LL ADD IT TO THE DOCS`, `YOU READ THE SOURCE`
+- Idle 20 s: `STILL THERE?`, `THE FLOOR WON'T TIDY ITSELF`, `I HAVE OPINIONS ON THIS WALL`, `WAITING FOR INPUT...`, `I'M NOT TIMING OUT. YOU?`, `SHALL I SUMMARIZE?`
+- Floor complete: `FLOOR CLEAN. SHIP IT`, `ZERO OPEN TICKETS`, `TESTS PASS. REALLY PASS.`, `DEPLOY AND LOG OFF`, `GOOD WORK. GO TO BED`, `I'D GIVE THAT FIVE STARS`
+- Restart after context exceeded: `WHERE WERE WE?`
+
+## Context-exceeded screen
+
+A Win95 error dialog with the partner's blank face as its icon.
+
+- Title bar: `SLOP 3D`
+- Headline: `CONTEXT WINDOW EXCEEDED.`
+- Body:
+  ```
+  THE FLOOR HAS BEEN RESET.
+  YOUR PARTNER REMEMBERS
+  NONE OF IT.
+  ```
+- Button: `PRESS ANY KEY TO RETRY`; touch: `TAP TO RETRY`
+
+## Floor-complete tally
+
+A Win95 dialog in mixed case, outside the bitmap font.
+
+- Title bar: `Floor 1 Complete - The Harness` (`Floor N Complete - <Floor Name>`)
+- Heading: `Deployment successful.`, then `MODEL: NUMBER ONE THIS WEEK`
+- Rows: `Time (par 3:00)` `2:41`; `Resolved` `100%`; `GPUs` `4/5  80%`; `Secrets` `1/2  50%`; `Under budget bonus` `+1000`; `Score`; `Best`, with ` New best!` after a new best. A ratio at 100% shows its `+10000` beside it.
+- Rating:
+  - Everything resolved, all GPUs, all secrets, at or under par: `Perfect. Nothing left to review.`
+  - Time shows exactly par: `On par. Exactly as estimated.`
+  - Under par: `Under par. Standup will be short.`
+  - Over par: `Over par. The estimate was optimistic.`
+- Buttons: `Next Floor` (disabled while there is no next floor), `Retry Floor`. Under them: `More floors coming soon.`
+
+## Help panel
+
+Mixed case (`helpText.ts`). Opened by H, F1 or the `?` button.
+
+**Controls, Keyboard and mouse**: Arrows / WASD: Move. Shift: Run. Space or E: Use / open. F or click: Use tool. 1 2 3 4: Pick tool. H or F1: This help. M: Sound on or off. Sound is off by default.
+
+**Controls, Phone** (listed first on a touch screen): Left pad: Moves and turns. Push it to the edge to run. CHECK: Uses the tool in hand. USE: Opens doors and flips the DEPLOY switch. TOOL: Switches tools. SOUND: Sound on or off. On iPhone, turn off silent mode to hear it. ?: This help.
+
+**Problems**
+
+| Name | Description |
+|---|---|
+| Slop | Shambling generated filler. Plenty of it, none of it urgent. |
+| Hallucination | Appears from nowhere without a sound. Entirely confident, entirely wrong. Needs a source. |
+| Runaway Loop | Fast, low to the ground, and keeps coming back for another turn. |
+
+Note: Resolved problems turn into a tidy file with a green tick.
+
+**Tools**
+
+| Slot | Name | Description |
+|---|---|---|
+| 1 | Linter | Cheap, quick, and picky about style. Good against Slop. |
+| 2 | Unit Test | Checks one thing properly. Reliable against Runaway Loops. |
+| 3 | Eval Suite | Costs more tokens, covers more ground. Handles packs and Hallucinations. |
+| 4 | Formal Verifier | Proves it. Slow and expensive. For the problems that will not move. |
+
+Note: The Linter needs no tokens.
+
+**Pickups**
+
+| Name | Description |
+|---|---|
+| Tokens | What your tools consume. Run out and the tool just sits there. |
+| Context | Your health, shown as a percentage. Keep it above zero. |
+| Compaction | A large context restore. Summarizes the past and makes room. |
+| SKILL.md | A power-up. A page of instructions that makes you faster for a while. |
+| Sandbox | Protection. Anything that goes wrong in here stays in here. |
+| GPU | Collectible treasure. The hardware that makes all of this possible. |
+| Floppy disk | Old backup. Bonus points. Nobody knows what is on it. |
+
+**Keys and the exit**
+
+| Name | Description |
+|---|---|
+| Approval key | Opens doors that ask "Approve? (Y/N)". |
+| API key | Opens doors that need credentials. Do not commit it. |
+| DEPLOY switch | Wall switch at the end of each floor. Flip it to finish. |
+
+Note: Some walls hide secret rooms. Press Use on a suspicious wall.
+
+**About**: "Slop 3D v0.1. A small first-person tidy-up game for an on-call engineer and a very helpful AI pair partner, built with a raycaster and a lot of Windows 95 affection. Every problem is a real failure mode, nobody is hurt, and everything gets resolved into a tidy file. Best played with sound off and the pager on."
+
+No-canvas message: `Slop 3D needs canvas support. Try a newer browser.`
+
+## README entry
+
+In `README.md`:
+
+**Slop 3D** (SLOP3D.EXE) is a small first-person raycaster game, styled as a 1992 DOS-era corridor crawler and hosted as a window on the Windows 95 desktop of this site. You play the on-call engineer in a data center, tidying up AI failure modes (Slop, Hallucinations and Runaway Loops) on a floor called The Harness, alongside an AI pair partner who gets happier as the floor gets cleaner. Nothing is harmed: problems are resolved into a tidy file with a green tick. Tools (Linter, Unit Test, Eval Suite, Formal Verifier) spend tokens, context is your health, and the exit is a wall switch labeled DEPLOY. It runs on a 320x200 canvas, supports keyboard and touch, starts with sound off, and pauses when the window loses focus. The jokes are about bugs, not about AI being bad. Press H or F1, or the ? button, for in-game help.
+
+## Approved, not built yet
+
+Owner-approved content for later work. Its absence from the game is expected, not a bug.
+
+- More floors, among them The Software Factory. With them, `Next Floor` becomes enabled and the "More floors coming soon." note goes.
+- Optional model lines for variety per floor: `MODEL: NEW, IMPROVED, BETA`, `MODEL: STILL NUMBER ONE`.
+- Four more problems, for the help panel when they exist:
+
+  | Name | Description |
+  |---|---|
+  | Sub-agent | Never works alone. Arrives in packs, each one sure it was delegated. |
+  | Overthinker | Slow, and takes a lot of tool calls to resolve. Considering its options. |
+  | Green PR | Looks fine. Passes the checks it was shown. Is not fine. Needs better evals. |
+  | Trash Mountain | The boss. A backlog of unreviewed generated files, folded into one very large pile. |
