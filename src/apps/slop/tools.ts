@@ -5,7 +5,7 @@
  * loop back while fire is held. The eval suite works on every problem in
  * the aiming cone at once; the others on the nearest.
  */
-import { damageProblem, effectOn, IGNORES, isDisguised, isLive, lineClear } from './actors.ts'
+import { BODY_HALF_WIDTH, damageProblem, effectOn, IGNORES, isDisguised, isLive, lineClear } from './actors.ts'
 import { MSG, rnd, say, tileGap } from './common.ts'
 import type { Actor, Game, ToolId } from './rules.ts'
 
@@ -62,7 +62,8 @@ export function aimTargets(game: Game): Aim[] {
     const ahead = dx * c + dy * s
     if (ahead <= 0) continue
     const side = -dx * s + dy * c
-    if (Math.abs(Math.atan2(side, ahead)) >= cone) continue
+    const body = BODY_HALF_WIDTH[a.kind] ?? 0
+    if (Math.abs(Math.atan2(side, ahead)) >= cone && Math.abs(side) > body) continue
     if (!lineClear(game, p.x, p.y, a.x, a.y)) continue
     found.push({ actor: a, ahead })
   }

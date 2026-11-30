@@ -69,6 +69,11 @@ export const BOSS_MAX_SPAWNED = 4
 export const BOSS_THROW_CHANCE = 3
 /** Context a thrown file takes: this plus 0..7. */
 export const BOSS_THROW_DAMAGE = 6
+/**
+ * Half the width, in tiles, of a problem drawn wider than one tile (Trash
+ * Mountain is drawn TRASH_SCALE tiles wide): aiming anywhere on its body counts.
+ */
+export const BODY_HALF_WIDTH: Partial<Record<ProblemKind, number>> = { trashmountain: 0.8 }
 
 /** One frame of a problem's animation. `act` fires as the step ends. */
 interface Step {

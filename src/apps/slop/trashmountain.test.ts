@@ -16,6 +16,7 @@ import type { Actor, Game } from './rules.ts'
 import { cuesFor } from './sound.ts'
 import { getSprites, TRASH_SCALE } from './sprites.ts'
 import { at, eventsOf, gameOf, run } from './testkit.ts'
+import { AIM_HALF_ANGLE, aimTarget } from './tools.ts'
 import { buildExtras, createViewUi, restingFaces } from './view.ts'
 
 // A hall with Trash Mountain at (8,3), a slop at (2,1) and DEPLOY at (13,0); the player starts at (2,5).
@@ -79,6 +80,17 @@ describe('Trash Mountain on the map', () => {
 })
 
 describe('Trash Mountain at work', () => {
+  it('is hit anywhere on its wide body, not only at its center', () => {
+    const g = gameOf(HALL)
+    const b = g.actors.find((a) => a.kind === 'trashmountain')!
+    // 4 tiles away, aimed 0.6 tiles to one side: outside the aim cone, inside the body.
+    at(g, b.x - 4, b.y + 0.6, 0)
+    assert.ok(Math.atan2(0.6, 4) > AIM_HALF_ANGLE)
+    assert.equal(aimTarget(g)?.actor, b)
+    at(g, b.x - 4, b.y + 1, 0)
+    assert.equal(aimTarget(g), null, 'past its edge')
+  })
+
   it('never moves, and turns to face the player', () => {
     const g = gameOf(HALL)
     sturdy(g)
