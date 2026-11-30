@@ -63,7 +63,7 @@ interface Rack {
   color: (typeof PALETTE)[number]
   name: string
   file?: string
-  /** Band index holding the labelled file. */
+  /** Band index holding the labeled file. */
   fileBand: number
   seed: number
 }
@@ -384,7 +384,7 @@ export function Gibson() {
         <canvas
           ref={canvasRef}
           role='img'
-          aria-label='Flying through a city of glowing GPU racks labelled with model checkpoints'
+          aria-label='Flying through a city of glowing GPU racks labeled with model checkpoints'
         />
       </div>
       <div className='statusbar gibson-hud'>

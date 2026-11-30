@@ -4,7 +4,6 @@ import { isLive } from './actors.ts'
 import { wrapAngle } from './common.ts'
 import { LEVEL1 } from './level1.ts'
 import {
-  computeTally,
   hurtPlayer,
   newGame,
   playSeconds,
@@ -48,51 +47,14 @@ describe('context window exceeded', () => {
   })
 })
 
-describe('tally', () => {
-  const fake = (patch: Partial<Game>) => Object.assign(gameOf(ROOM), patch)
-
-  it('par bonus per second under 180, 10000 per full ratio', () => {
-    const t = computeTally(fake({ finishTic: 150 * TIC_RATE + 69, resolved: 1, problemsTotal: 1, gpus: 1, gpusTotal: 2, score: 700 }))
-    assert.deepEqual(
-      [t.seconds, t.parSeconds, t.timeBonus, t.resolvedPct, t.resolvedBonus, t.gpuPct, t.gpuBonus],
-      [150, 180, 15000, 100, 10000, 50, 0],
-    )
-    assert.deepEqual([t.secrets, t.secretsTotal, t.secretPct, t.secretBonus], [0, 0, 0, 0])
-    assert.equal(t.bonus, 25000)
-    assert.deepEqual([t.baseScore, t.score], [700, 25700])
-  })
-
-  it('no time bonus at or over par; rounding down of ratios', () => {
-    const t = computeTally(fake({ finishTic: 200 * TIC_RATE, resolved: 2, problemsTotal: 3, gpus: 0, gpusTotal: 0 }))
-    assert.deepEqual([t.timeBonus, t.resolvedPct, t.gpuPct, t.bonus], [0, 66, 0, 0])
-  })
-
-  it('flipping DEPLOY sets the tally on the game and adds the bonus to the score', () => {
-    const g = gameOf(['#####E#####', '#.........#', '#.>.......#', '###########'])
-    g.player.x = 5.5
-    g.player.y = 1.5
-    g.player.angle = -Math.PI / 2
-    run(g, 70)
-    g.score = 300
-    stepTic(g, input({ use: true }))
-    assert.equal(g.phase, 'complete')
-    assert.ok(g.tally)
-    assert.equal(g.tally.seconds, 1)
-    assert.equal(g.tally.timeBonus, 179 * 500)
-    assert.equal(g.tally.resolvedPct, 0)
-    assert.equal(g.score, 300 + 179 * 500 + 0)
-  })
-})
-
 describe('level 1 pickups', () => {
   const lv = LEVEL1
   const count = (item: PickupKind) => lv.pickups.filter((p) => p.item === item).length
   const idx = (p: Point) => Math.floor(p.y) * lv.size + Math.floor(p.x)
-  const inSecret = (p: Point) => {
-    // The two secret rooms sit behind the push walls; flood from each.
-    const open = reachable(lv, lv.start, { approval: true, api: true })
-    return !open[idx(p)]
-  }
+  const all = reachable(lv, lv.start, { approval: true, api: true })
+  // The two secret rooms sit behind the push walls: shut while the walls stay put.
+  const sealed = reachable(lv, lv.start, { approval: true, api: true }, { pushWalls: false })
+  const inSecret = (p: Point) => !sealed[idx(p)]
 
   it('has the planned counts', () => {
     assert.deepEqual(
@@ -107,7 +69,8 @@ describe('level 1 pickups', () => {
     assert.equal(g.problemsTotal, lv.spawns.length)
   })
 
-  it('everything is reachable with the keys except what the two secret rooms hold', () => {
+  it('everything is reachable with the keys; the two secret rooms only by pushing their walls', () => {
+    for (const p of lv.pickups) assert.equal(all[idx(p)], 1, `${p.item} at ${p.x},${p.y}`)
     const hidden = lv.pickups.filter(inSecret)
     assert.deepEqual(hidden.map((p) => p.item).sort(), ['gpu', 'tool_verifier'])
     // ...and the two hidden items are in different secret rooms, each next to a push wall.
@@ -154,7 +117,22 @@ describe('determinism', () => {
   })
 
   it('a different seed plays out differently', () => {
-    assert.notDeepEqual(play(42).rng, play(43).rng)
+    // A hall with problems in plain view, so chance decides their reactions,
+    // their attacks and the tool rolls. The scripted floor run above meets none.
+    const duel = (seed: number) => {
+      const g = gameOf(['############E#', '#.......h....#', '#.>.......s..#', '#.........l..#', '##############'], { seed })
+      g.player.context = 1e9
+      for (let i = 0; i < 600; i++) stepTic(g, input({ fire: i % 30 < 15, turn: i % 120 < 10 ? 0.3 : 0 }))
+      // What happened in play, leaving out the generator state itself.
+      return {
+        player: { context: g.player.context, tokens: g.player.tokens, angle: g.player.angle },
+        actors: g.actors.map((a) => ({ x: a.x, y: a.y, hp: a.hp, state: a.state })),
+        events: g.events,
+      }
+    }
+    const a = duel(42)
+    assert.deepEqual(a, duel(42))
+    assert.notDeepEqual(a, duel(43))
   })
 })
 

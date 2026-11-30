@@ -1,0 +1,11 @@
+/* Shown while the game's chunk loads. */
+.slop-loading {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  color: #c0c0c0;
+  background: #000;
+  font-family: monospace;
+}

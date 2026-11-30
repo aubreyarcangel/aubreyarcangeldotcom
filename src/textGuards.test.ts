@@ -34,11 +34,31 @@ describe('text guards', () => {
   it('uses American spelling', () => {
     const pattern = wordPattern(
       [
-        'colour', 'centre', 'centred', 'grey', 'favourite', 'behaviour', 'neighbour', 'honour', 'humour',
-        'labour', 'analyse', 'catalogue', 'dialogue', 'licence', 'defence', 'cancelled', 'cancelling',
-        'travelled', 'modelled', 'towards', 'whilst', 'amongst', 'learnt', 'artefact',
+        'grey', 'greys', 'catalogue', 'dialogue', 'dialogues', 'licence', 'defence', 'offence', 'towards',
+        'whilst', 'amongst', 'learnt', 'artefact', 'artefacts', 'programme', 'programmes', 'judgement',
+        // -re
+        'centre', 'centres', 'centred', 'metre', 'metres', 'litre', 'litres', 'theatre', 'fibre', 'calibre',
+        'sombre', 'spectre', 'lustre', 'meagre', 'manoeuvre',
+        // -yse
+        'analyse', 'analysed', 'analysing', 'paralyse', 'paralysed', 'catalyse',
+        // -lled / -lling
+        'cancelled', 'cancelling', 'labelled', 'labelling', 'levelled', 'levelling', 'modelled', 'modelling',
+        'travelled', 'travelling', 'traveller', 'signalled', 'signalling', 'fuelled', 'fuelling', 'totalled',
+        'totalling', 'channelled', 'channelling', 'tunnelled', 'dialled', 'dialling', 'panelled', 'equalled',
+        'equalling', 'marvellous', 'jewellery', 'counsellor',
       ],
-      ['summaris', 'organis', 'recognis', 'normalis', 'initialis', 'optimis(?!t|m)', 'quantis', 'synchronis'],
+      [
+        // -our
+        'colour', 'favour', 'behaviour', 'neighbour', 'honour', 'humour', 'labour', 'flavour', 'harbour',
+        'rumour', 'armour', 'endeavour', 'vapour', 'odour', 'savour',
+        // -ise
+        'summaris', 'organis', 'recognis', 'normalis', 'initialis', 'optimis(?!t|m)', 'quantis', 'synchronis',
+        'authoris', 'customis', 'prioritis', 'categoris', 'characteris', 'memoris', 'minimis', 'maximis',
+        'serialis', 'deserialis', 'standardis', 'stabilis', 'utilis', 'visualis', 'localis', 'finalis(?!t)',
+        'apologis(?!t)', 'realis(?!t|m)', 'specialis(?!t|m)', 'criticis(?!m)', 'randomis', 'sanitis', 'tokenis',
+        'vectoris', 'emphasise', 'emphasised', 'emphasising', 'generalis', 'centralis', 'personalis',
+        'capitalis(?!t|m)', 'symbolis(?!m)', 'formalis(?!t|m)', 'harmonis', 'modernis(?!t|m)',
+      ],
     )
     const files = listFiles(['src', 'README.md'])
     expectNone(findHits(files, pattern, OWN_FILES), 'British spelling found (use American):')

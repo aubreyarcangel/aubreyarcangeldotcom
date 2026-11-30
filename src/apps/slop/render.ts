@@ -1,7 +1,7 @@
 /**
  * Draws a Slop 3D frame into a 320x200 pixel buffer: raycast walls and doors,
  * z-buffered world sprites, the held tool, full-view tint flashes, the HUD
- * (status bar, message, partner line, power-up timers) and in-canvas panels.
+ * (status bar, message, partner line, power-up timers).
  *
  * The core (`createPainter`) paints into any 320x200 `Surface`, so it runs
  * headless; `createRenderer` is the thin canvas wrapper. The world geometry
@@ -11,7 +11,7 @@
  */
 import { KEY_COLORS, getArt, measure, pack, raised, sunken, surface, fillRect, F3, F5 } from './art.ts'
 import type { Art, Font, Surface } from './art.ts'
-import { WALL } from './rules.ts'
+import { PUSH_TICS, WALL } from './rules.ts'
 
 export const SCREEN_W = 320
 export const SCREEN_H = 200
@@ -24,10 +24,11 @@ const PROJ = SCREEN_W / 2 / PLANE
 const MAX_STEPS = 128
 /** Sprites closer than this (in tiles, along the view) are skipped. */
 const NEAR = 0.15
+/** Walls are drawn as if at least this far away (in tiles), so a wall at distance 0 still fills its column. */
+const MIN_WALL_DIST = 1e-3
 
 const CEILING = pack('#1c2028')
 const FLOOR = pack('#3e444e')
-const DIM = pack('#000018')
 
 /** Multiply a packed pixel's RGB by s/256. */
 const shadePx = (c: number, s: number) =>
@@ -62,6 +63,13 @@ export interface RenderWorld {
   /** DEPLOY has been flipped: the exit wall lights up. */
   exitOn: boolean
   player: { x: number; y: number; angle: number }
+  /**
+   * The wall sliding right now, if any: the tile it started from, its
+   * direction (a unit step on one axis) and how far it has moved, in tics
+   * (PUSH_TICS a tile). `level.walls` marks every tile it spans (rules.ts
+   * keeps it that way).
+   */
+  pushwall?: { x: number; y: number; dx: number; dy: number; tics: number } | null
 }
 
 /** One billboard in the world. */
@@ -98,8 +106,6 @@ export interface Hud {
   ownedTools: readonly boolean[]
   /** 0-based active slot. */
   activeTool: number
-  /** Shown on the floor-complete panel, e.g. 'MODEL: NUMBER ONE THIS WEEK'. */
-  modelLine: string
   /** Transient status line, capitals, at most 28 characters; drawn at the top of the view. */
   message: string | null
   /** Pair-partner one-liner, at most 28 characters; drawn as a caption above the face. */
@@ -122,10 +128,8 @@ export interface ViewExtras {
   hud: Hud
 }
 
-export type Overlay =
-  | { kind: 'none' }
-  | { kind: 'paused'; touch: boolean }
-  | { kind: 'complete'; touch: boolean; seconds: number }
+/** Panels drawn over the view. None are left: pause and the tally are drawn elsewhere (screens.ts, React). */
+export type Overlay = { kind: 'none' }
 
 /** Paints frames into a caller-owned 320x200 surface; keeps its own scratch buffers. */
 export interface Painter {
@@ -133,7 +137,7 @@ export interface Painter {
 }
 
 export interface Renderer {
-  draw(world: RenderWorld, overlay: Overlay, extras?: ViewExtras): void
+  draw(world: RenderWorld, overlay: Overlay, extras: ViewExtras): void
   /**
    * Paint straight into the 320x200 frame and show it. The frame still holds
    * the last picture, so `paint` can draw over it (a pause panel) or cover it
@@ -159,7 +163,6 @@ export function blankHud(): Hud {
     toolName: 'TOOL',
     ownedTools: [true, false, false, false],
     activeTool: 0,
-    modelLine: '',
     message: null,
     partnerLine: null,
     powerups: { skill: 0, sandbox: 0 },
@@ -178,7 +181,7 @@ export function createPainter(): Painter {
   let statusFace: Surface | null = null
   let statusIcon: Surface | null = null
 
-  const paint = (frame: Surface, world: RenderWorld, extras: ViewExtras, overlay: Overlay) => {
+  const paint = (frame: Surface, world: RenderWorld, extras: ViewExtras, _overlay: Overlay) => {
     castWalls(frame, world, art, zbuf)
     const n = extras.sprites.length
     if (n > order.length) {
@@ -209,8 +212,6 @@ export function createPainter(): Painter {
       drawStatus(status, hud, art)
     }
     frame.px.set(status.px, VIEW_H * SCREEN_W)
-    if (overlay.kind === 'paused') drawPaused(frame, overlay.touch)
-    else if (overlay.kind === 'complete') drawComplete(frame, hud, overlay.seconds, overlay.touch)
   }
   return { paint }
 }
@@ -228,9 +229,7 @@ export function createRenderer(ctx: Context2D): Renderer {
   const painter = createPainter()
   const image = ctx.createImageData(SCREEN_W, SCREEN_H)
   const frame: Surface = { w: SCREEN_W, h: SCREEN_H, px: new Uint32Array(image.data.buffer) }
-  let fallback: ViewExtras | null = null
-  const draw = (world: RenderWorld, overlay: Overlay, extras?: ViewExtras) => {
-    if (!extras) extras = fallback ??= { sprites: [], toolView: null, hurtFlash: 0, pickupFlash: 0, hud: blankHud() }
+  const draw = (world: RenderWorld, overlay: Overlay, extras: ViewExtras) => {
     painter.paint(frame, world, extras, overlay)
     ctx.putImageData(image, 0, 0)
   }
@@ -258,6 +257,12 @@ function castWalls(frame: Surface, world: RenderWorld, art: Art, zbuf: Float64Ar
   const dirY = Math.sin(p.angle)
   const planeX = -dirY * PLANE
   const planeY = dirX * PLANE
+  // A sliding wall is a one-tile block with its corner at (blockX, blockY),
+  // `moved` tiles along from where it started, off the tile grid along its axis.
+  const slide = world.pushwall ?? null
+  const moved = slide ? slide.tics / PUSH_TICS : 0
+  const blockX = slide ? slide.x + slide.dx * moved : 0
+  const blockY = slide ? slide.y + slide.dy * moved : 0
 
   for (let x = 0; x < SCREEN_W; x++) {
     const cam = (2 * (x + 0.5)) / SCREEN_W - 1
@@ -296,6 +301,30 @@ function castWalls(frame: Surface, world: RenderWorld, art: Art, zbuf: Float64Ar
       }
       const i = my * n + mx
       const w = lv.walls[i]
+      // This tile's place along the slide: 0 is where it started, -1 is off its
+      // path. The block spans tiles floor(moved) and the next.
+      let along = -1
+      if (slide?.dx && my === slide.y) along = (mx - slide.x) * slide.dx
+      else if (slide?.dy && mx === slide.x) along = (my - slide.y) * slide.dy
+      if (w && slide && along >= 0 && along <= Math.floor(moved) + 1) {
+        // A tile the sliding wall spans: hit the block itself (slab test), or
+        // carry on through the part of the tile it has left, like a door.
+        const t0x = rx === 0 ? (posX >= blockX && posX <= blockX + 1 ? -Infinity : Infinity) : Math.min((blockX - posX) / rx, (blockX + 1 - posX) / rx)
+        const t1x = rx === 0 ? (posX >= blockX && posX <= blockX + 1 ? Infinity : -Infinity) : Math.max((blockX - posX) / rx, (blockX + 1 - posX) / rx)
+        const t0y = ry === 0 ? (posY >= blockY && posY <= blockY + 1 ? -Infinity : Infinity) : Math.min((blockY - posY) / ry, (blockY + 1 - posY) / ry)
+        const t1y = ry === 0 ? (posY >= blockY && posY <= blockY + 1 ? Infinity : -Infinity) : Math.max((blockY - posY) / ry, (blockY + 1 - posY) / ry)
+        const t = Math.max(t0x, t0y)
+        const exit = sdx < sdy ? sdx : sdy
+        if (t > Math.min(t1x, t1y) || t < entry - 1e-9 || t > exit + 1e-9) continue
+        dist = t
+        side = t0x > t0y ? 0 : 1
+        dark = side === 1
+        tex = art.walls[w]
+        const f = side === 0 ? posY + t * ry - blockY : posX + t * rx - blockX
+        const wx = f < 0 ? 0 : f > 1 ? 1 : f
+        u = (side === 0 && rx < 0) || (side === 1 && ry > 0) ? 1 - wx : wx
+        break
+      }
       if (w) {
         dist = entry
         dark = side === 1
@@ -327,6 +356,7 @@ function castWalls(frame: Surface, world: RenderWorld, art: Art, zbuf: Float64Ar
       break
     }
 
+    if (!(dist > MIN_WALL_DIST)) dist = MIN_WALL_DIST
     zbuf[x] = dist
     const lh = PROJ / dist
     const top = (VIEW_H - lh) / 2
@@ -584,7 +614,7 @@ function drawPartnerLine(frame: Surface, line: string): void {
 // ---------------------------------------------------------------- status bar
 
 /** Box widths, left to right, with a 1px gap between boxes. */
-const BOX = { floor: 22, score: 49, tokens: 38, context: 44, face: 36, gpus: 24, cost: 47, keys: 14, tool: 35 } as const
+export const BOX = { floor: 22, score: 49, tokens: 38, context: 44, face: 36, gpus: 24, cost: 47, keys: 14, tool: 35 } as const
 type BoxId = keyof typeof BOX
 
 /** Left edge of every box. */
@@ -628,59 +658,71 @@ function boxLabel(s: Surface, str: string, x: number, w: number, fallback: strin
 }
 
 /**
- * Readout styles tried in order: [main x scale, main y scale, affix font, affix y scale].
- * Chunky digits first, then tall narrow ones, then small; the affix shrinks to 3x5 before the digits do.
+ * Readout styles tried in order: [main x scale, main y scale, affix font, affix y scale, main font].
+ * Chunky digits first, then tall narrow ones, then small; the affix shrinks to 3x5 before the digits do,
+ * and the digits go to 3x5 last.
  */
-const STYLES: readonly [number, number, Font, number][] = [
-  [2, 2, F5, 2],
-  [2, 2, F3, 1],
-  [1, 2, F5, 2],
-  [1, 2, F3, 1],
-  [1, 1, F5, 1],
-  [1, 1, F3, 1],
+const STYLES: readonly [number, number, Font, number, Font][] = [
+  [2, 2, F5, 2, F5],
+  [2, 2, F3, 1, F5],
+  [1, 2, F5, 2, F5],
+  [1, 2, F3, 1, F5],
+  [1, 1, F5, 1, F5],
+  [1, 1, F3, 1, F5],
+  [1, 1, F3, 1, F3],
 ]
 
+type ReadoutAffix = { pre?: string; post?: string; air?: number; fullAffix?: boolean }
+
 /**
- * A readout in a box's well: `main` in the biggest style that fits, with an
- * optional prefix / suffix bottom-aligned beside it. Clipped to the well.
- * `air` keeps that many pixels free in the well (room for the drop shadow)
- * so a readout that fills the well edge to edge drops to the next style;
- * `fullAffix` skips the styles that shrink the affix (a 3x5 '$' reads badly).
+ * How a readout fits a box `w` wide: the biggest style in which `main` and
+ * its prefix / suffix fit. `air` keeps that many pixels free in the well
+ * (room for the drop shadow), so a readout that fills the well edge to edge
+ * drops to the next style; `fullAffix` skips the styles that shrink the affix
+ * (a 3x5 '$' reads badly) unless nothing else fits. When no style fits even
+ * in 3x5 digits the affix is left out and `main` shown alone; when even that
+ * does not fit (`width` > `room`), the smallest style is used and clipped.
  */
-function readout(
-  s: Surface,
-  x: number,
-  w: number,
-  y: number,
-  main: string,
-  color: string,
-  affix: { pre?: string; post?: string; air?: number; fullAffix?: boolean } = {},
-): void {
-  const clip: Clip = { x0: x + 3, y0: 13, x1: x + w - 3, y1: 35 }
-  const room = clip.x1 - clip.x0
+export function readoutFit(main: string, w: number, affix: ReadoutAffix = {}) {
+  const room = w - 6
+  const air = affix.air ?? 0
+  const widthOf = (k: number, pre: string, post: string) => {
+    const [sx, , af, , mf] = STYLES[k]
+    return measure(main, mf, sx, 1) + (pre ? measure(pre, af) + 1 : 0) + (post ? measure(post, af) + 1 : 0)
+  }
+  const pick = (k: number, pre: string, post: string) => ({ style: k, pre, post, width: widthOf(k, pre, post), room })
   const pre = affix.pre ?? ''
   const post = affix.post ?? ''
-  for (let k = 0; k < STYLES.length; k++) {
-    const [sx, sy, af, asy] = STYLES[k]
-    const mw = measure(main, F5, sx, 1)
-    const aw = (pre ? measure(pre, af) + 1 : 0) + (post ? measure(post, af) + 1 : 0)
-    const last = k === STYLES.length - 1
-    if (affix.fullAffix && af === F3 && !last) continue
-    if (mw + aw + (affix.air ?? 0) > room && !last) continue
-    const h = 7 * sy
-    const top = sy === 1 ? y + 3 : y
-    let tx = clip.x0 + Math.max(0, Math.floor((room - mw - aw) / 2))
-    const ink = pack(color)
-    const part = (str: string, font: Font, fsx: number, fsy: number) => {
-      const yy = top + h - font.h * fsy
-      glyphs(s, str, tx + 1, yy + 1, SHADOW, font, fsx, fsy, 1, clip)
-      tx += glyphs(s, str, tx, yy, ink, font, fsx, fsy, 1, clip) + 1
-    }
-    if (pre) part(pre, af, 1, asy)
-    part(main, F5, sx, sy)
-    if (post) part(post, af, 1, asy)
-    return
+  const last = STYLES.length - 1
+  for (let k = 0; k <= last; k++) {
+    if (affix.fullAffix && STYLES[k][2] === F3 && k !== last) continue
+    if (widthOf(k, pre, post) + air <= room) return pick(k, pre, post)
   }
+  // Without the affix only the digit sizes matter: the styles with an F5 affix, and the last.
+  for (let k = 0; k <= last; k++) {
+    if (STYLES[k][2] === F3 && k !== last) continue
+    if (widthOf(k, '', '') + air <= room) return pick(k, '', '')
+  }
+  return pick(last, '', '')
+}
+
+/** A readout in a box's well, laid out by `readoutFit`, bottom-aligned and clipped to the well. */
+function readout(s: Surface, x: number, w: number, y: number, main: string, color: string, affix: ReadoutAffix = {}): void {
+  const clip: Clip = { x0: x + 3, y0: 13, x1: x + w - 3, y1: 35 }
+  const { style, pre, post, width, room } = readoutFit(main, w, affix)
+  const [sx, sy, af, asy, mf] = STYLES[style]
+  const ink = pack(color)
+  const h = 7 * sy
+  const top = sy === 1 ? y + 3 : y
+  let tx = clip.x0 + Math.max(0, Math.floor((room - width) / 2))
+  const part = (str: string, font: Font, fsx: number, fsy: number) => {
+    const yy = top + h - font.h * fsy
+    glyphs(s, str, tx + 1, yy + 1, SHADOW, font, fsx, fsy, 1, clip)
+    tx += glyphs(s, str, tx, yy, ink, font, fsx, fsy, 1, clip) + 1
+  }
+  if (pre) part(pre, af, 1, asy)
+  part(main, mf, sx, sy)
+  if (post) part(post, af, 1, asy)
 }
 
 function contextColor(c: number): string {
@@ -749,50 +791,4 @@ function drawStatus(s: Surface, hud: Hud, art: Art): void {
     if (active) fillRect(s, x, 27, 5, 7, pack(owned ? '#ffd24a' : '#5a5040'))
     glyphs(s, String(i + 1), x + 1, 28, pack(active ? '#14171c' : owned ? '#c8d0da' : '#3e4450'), F3)
   }
-}
-
-// ---------------------------------------------------------------- panels
-
-/** Darken every other pixel of the 3D view (a dithered scrim). */
-function scrim(frame: Surface): void {
-  const px = frame.px
-  for (let y = 0; y < VIEW_H; y++) for (let x = y & 1; x < SCREEN_W; x += 2) px[y * SCREEN_W + x] = DIM
-}
-
-function dialog(frame: Surface, x: number, y: number, w: number, h: number, title: string): void {
-  fillRect(frame, x - 1, y - 1, w + 2, h + 2, pack('#000000'))
-  raised(frame, x, y, w, h)
-  fillRect(frame, x + 3, y + 3, w - 6, 11, pack('#14209a'))
-  glyphs(frame, title, x + 6, y + 5, pack('#ffffff'), F5)
-}
-
-const centered = (frame: Surface, str: string, cx: number, y: number, color: string, font: Font, sc = 1, gap = sc) =>
-  glyphs(frame, str, Math.round(cx - measure(str, font, sc, gap) / 2), y, pack(color), font, sc, sc, gap)
-
-function drawPaused(frame: Surface, touch: boolean): void {
-  scrim(frame)
-  const w = 150
-  const h = 52
-  const x = (SCREEN_W - w) / 2
-  const y = (VIEW_H - h) / 2
-  dialog(frame, x, y, w, h, 'SLOP 3D')
-  centered(frame, 'PAUSED', SCREEN_W / 2, y + 20, '#000000', F5, 2, 2)
-  centered(frame, touch ? 'TAP TO RESUME' : 'CLICK TO RESUME', SCREEN_W / 2, y + 40, '#404040', F3)
-}
-
-function drawComplete(frame: Surface, hud: Hud, seconds: number, touch: boolean): void {
-  scrim(frame)
-  const w = 200
-  const h = 94
-  const x = (SCREEN_W - w) / 2
-  const y = (VIEW_H - h) / 2
-  dialog(frame, x, y, w, h, `FLOOR ${hud.floor} COMPLETE`)
-  centered(frame, 'DEPLOYED.', SCREEN_W / 2, y + 22, '#1a6a2a', F5, 2, 2)
-  const secs = Math.max(0, Math.floor(seconds))
-  const time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
-  glyphs(frame, 'TIME', x + 30, y + 44, pack('#000000'), F5)
-  glyphs(frame, time, x + w - 30 - measure(time), y + 44, pack('#000000'), F5)
-  for (let dx = x + 30; dx < x + w - 30; dx += 2) frame.px[(y + 54) * SCREEN_W + dx] = pack('#a8a8a8')
-  if (hud.modelLine) centered(frame, hud.modelLine, SCREEN_W / 2, y + 60, '#14209a', F5)
-  centered(frame, touch ? 'TAP TO PLAY AGAIN' : 'PRESS SPACE TO PLAY AGAIN', SCREEN_W / 2, y + 78, '#404040', F3)
 }

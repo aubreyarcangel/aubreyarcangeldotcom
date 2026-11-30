@@ -1,4 +1,14 @@
-import { areaAt, buildAreas, hurtPlayer, isLive, linkAreas, MIN_ACTOR_DIST, spawnProblems, updateProblems } from './actors.ts'
+import {
+  areaAt,
+  buildAreas,
+  hurtPlayer,
+  isLive,
+  linkAreas,
+  MIN_ACTOR_DIST,
+  rebuildAreas,
+  spawnProblems,
+  updateProblems,
+} from './actors.ts'
 import type { Areas } from './actors.ts'
 import { MESSAGE_TICS, MSG, say } from './common.ts'
 import { giveTokens, giveTool, selectTool, updateTool } from './tools.ts'
@@ -37,6 +47,13 @@ export const RUN_TURN_DEG = 70 / 20
 export const DOOR_STEPS = 64
 /** Tics a fully open door waits before it tries to close. */
 export const DOOR_HOLD_TICS = 300
+/**
+ * Tics a push wall takes to slide one tile: about 1.3 s per tile, so the
+ * usual two-tile slide takes about 2.6 s, slow enough to watch it go.
+ */
+export const PUSH_TICS = 90
+/** Tiles a push wall slides when there is room for it. */
+export const PUSH_DIST = 2
 /** Seconds of par time for the floor tally. */
 export const PAR_SECONDS = 180
 /** Tally bonus per whole second under par. */
@@ -97,7 +114,7 @@ export type DoorState = 'closed' | 'opening' | 'open' | 'closing'
  *   ' '  solid filler (unused area)     '.'  floor
  *   '#'  panel wall    'R' rack         'C'  crate stack   'B' bay wall
  *   'K'  conveyor      'O' office       'V'  vault         'E' DEPLOY switch (exit)
- *   '*'  secret push wall (solid for now; looks like the walls beside it)
+ *   '*'  secret push wall: looks like the walls beside it; Use slides it away 2 tiles
  *   'D'  door          'Y' Approval door   'I' API-key door
  *        (vertical if the tiles north and south are walls, horizontal if east and west are)
  *   'a'  Approval key  'k' API key
@@ -159,7 +176,7 @@ export interface Level {
   keys: (Point & { key: KeyId })[]
   spawns: (Point & { type: SpawnType })[]
   pickups: (Point & { item: PickupKind })[]
-  /** Not used yet: push walls arrive in a later slice. */
+  /** Secret push walls ('*'): wall tiles with their neighbors' texture. */
   secrets: Point[]
   exit: Point
 }
@@ -345,8 +362,10 @@ export interface Player extends Point {
 
 /** End-of-floor summary, set when the DEPLOY switch is flipped. */
 export interface Tally {
+  /** Play time, unrounded (finish tic / tic rate). */
   seconds: number
   parSeconds: number
+  /** The under-budget bonus: PAR_BONUS_PER_SECOND per whole second under par. */
   timeBonus: number
   resolved: number
   problems: number
@@ -360,11 +379,27 @@ export interface Tally {
   secretsTotal: number
   secretPct: number
   secretBonus: number
-  /** Sum of the bonuses. */
+  /** Sum of the bonuses: time plus the three 100% ratio bonuses. */
   bonus: number
   /** Score before the bonuses, and after. */
   baseScore: number
   score: number
+}
+
+/** A secret wall sliding away from the player. */
+export interface PushWall {
+  /** The tile it started from. */
+  x: number
+  y: number
+  /** Direction of travel, one of DIRS. */
+  dx: number
+  dy: number
+  /** Tiles it travels in all: 1 or 2 (PUSH_DIST). */
+  dist: number
+  /** Tics moved so far; tics / PUSH_TICS is how many tiles along from (x, y) the block sits. */
+  tics: number
+  /** Wall id (texture) it carries. */
+  wall: number
 }
 
 /** Things the UI and the sound layer may react to. `actor` indexes `Game.actors`. */
@@ -374,6 +409,7 @@ export type GameEvent =
   | { type: 'key'; key: KeyId }
   | { type: 'pickup'; item: PickupKind }
   | { type: 'toolUsed'; tool: ToolId }
+  /** `amount` is what the problem lost (doubled if it had not noticed the player). */
   | { type: 'toolHit'; tool: ToolId; kind: ProblemKind; actor: number; amount: number }
   | { type: 'toolMissed'; tool: ToolId }
   | { type: 'toolChanged'; tool: ToolId }
@@ -384,13 +420,24 @@ export type GameEvent =
   | { type: 'resolved'; kind: ProblemKind; actor: number }
   | { type: 'hurt'; amount: number; from: number }
   | { type: 'powerupEnded'; item: 'skill' | 'sandbox' }
+  /** A push wall started sliding from tile (x, y). */
+  | { type: 'pushwall'; x: number; y: number }
+  /** A secret was found (the first push of a secret wall). */
+  | { type: 'secret' }
   | { type: 'exit' }
   | { type: 'exceeded' }
 
 export type Phase = 'playing' | 'complete' | 'exceeded'
 
 export interface Game {
+  /**
+   * This game's copy of the level: the same data as `source` except `walls`,
+   * which changes as push walls slide (a moving wall marks both tiles it
+   * spans as solid, so movement, sight and tools treat it as a wall).
+   */
   level: Level
+  /** The level as parsed, never changed; `restartFloor` starts from it. */
+  source: Level
   player: Player
   doors: Door[]
   entities: Entity[]
@@ -422,6 +469,10 @@ export interface Game {
   gpusTotal: number
   secretsFound: number
   secretsTotal: number
+  /** 1 per `level.secrets` entry once that wall has been pushed. */
+  secretsPushed: Uint8Array
+  /** The wall sliding right now (only one at a time), or null. */
+  pushwall: PushWall | null
   /** Set when phase is 'complete'. */
   tally: Tally | null
   /** Static area map of the level, and which areas link to the player's this tic. */
@@ -466,7 +517,8 @@ export interface NewGameOptions {
   score?: number
 }
 
-export function newGame(level: Level, opts: NewGameOptions = {}): Game {
+export function newGame(source: Level, opts: NewGameOptions = {}): Game {
+  const level: Level = { ...source, walls: source.walls.slice() }
   const areas = buildAreas(level)
   const start = level.start
   const startArea = areas.of[Math.floor(start.y) * level.size + Math.floor(start.x)]
@@ -474,6 +526,7 @@ export function newGame(level: Level, opts: NewGameOptions = {}): Game {
   const score = opts.score ?? 0
   return {
     level,
+    source,
     player: {
       x: start.x,
       y: start.y,
@@ -520,6 +573,8 @@ export function newGame(level: Level, opts: NewGameOptions = {}): Game {
     gpusTotal: level.pickups.filter((p) => p.item === 'gpu').length,
     secretsFound: 0,
     secretsTotal: level.secrets.length,
+    secretsPushed: new Uint8Array(level.secrets.length),
+    pushwall: null,
     tally: null,
     areas,
     areaLinked: new Uint8Array(Math.max(1, areas.count)),
@@ -533,7 +588,7 @@ export function newGame(level: Level, opts: NewGameOptions = {}): Game {
  */
 export function restartFloor(game: Game): void {
   const aimAssist = game.aimAssist
-  Object.assign(game, newGame(game.level, { seed: game.rng, score: game.floorStartScore }))
+  Object.assign(game, newGame(game.source, { seed: game.rng, score: game.floorStartScore }))
   game.aimAssist = aimAssist
 }
 
@@ -587,23 +642,18 @@ export function blockedAt(game: Game, x: number, y: number): boolean {
   return false
 }
 
-/** Is the player, a blocking entity or a live problem in the door's tile? */
-export function doorOccupied(game: Game, d: Door): boolean {
+/** Is the player, a blocking entity or a live problem in (or moving into) tile (x, y)? */
+export function tileOccupied(game: Game, x: number, y: number): boolean {
   const p = game.player
   const r = PLAYER_RADIUS
-  if (
-    Math.floor(p.x - r) <= d.x &&
-    Math.floor(p.x + r) >= d.x &&
-    Math.floor(p.y - r) <= d.y &&
-    Math.floor(p.y + r) >= d.y
-  )
+  if (Math.floor(p.x - r) <= x && Math.floor(p.x + r) >= x && Math.floor(p.y - r) <= y && Math.floor(p.y + r) >= y)
     return true
   for (const e of game.entities) {
-    if (e.active && e.blocks && Math.floor(e.x) === d.x && Math.floor(e.y) === d.y) return true
+    if (e.active && e.blocks && Math.floor(e.x) === x && Math.floor(e.y) === y) return true
   }
   for (const a of game.actors) {
     if (!isLive(a)) continue
-    if ((a.tx === d.x && a.ty === d.y) || (Math.floor(a.x) === d.x && Math.floor(a.y) === d.y)) return true
+    if ((a.tx === x && a.ty === y) || (Math.floor(a.x) === x && Math.floor(a.y) === y)) return true
   }
   return false
 }
@@ -644,19 +694,30 @@ function operateDoor(game: Game, index: number): void {
   }
   if (d.state === 'closed' || d.state === 'closing') {
     d.state = 'opening'
+    if (d.lock) say(game, d.lock === 'approval' ? MSG.approvalDoorOpen : MSG.apiKeyDoorOpen)
     game.events.push({ type: 'door', door: index, opening: true })
-  } else if (!doorOccupied(game, d)) {
+  } else if (!tileOccupied(game, d.x, d.y)) {
     d.state = 'closing'
     game.events.push({ type: 'door', door: index, opening: false })
   }
 }
 
-const percent = (found: number, total: number) => (total ? Math.floor((found * 100) / total) : 0)
+/**
+ * The one tally percentage, shown in the dialog and used for the bonuses.
+ * Rounds down, so 100% means truly all. A category with nothing in it
+ * counts as 100%: nothing was left behind, so it reads "0/0 100%" and does
+ * not block a Perfect rating.
+ */
+export function percent(found: number, total: number): number {
+  if (!(total > 0)) return 100
+  return Math.max(0, Math.min(100, Math.floor((found * 100) / total)))
+}
 
 /** The end-of-floor numbers for a game whose clock stopped at `finishTic`. */
 export function computeTally(game: Game): Tally {
-  const seconds = Math.floor(game.finishTic / TIC_RATE)
-  const timeBonus = seconds < PAR_SECONDS ? (PAR_SECONDS - seconds) * PAR_BONUS_PER_SECOND : 0
+  // Unrounded, so 180.9 s is over a 180 s par.
+  const seconds = game.finishTic / TIC_RATE
+  const timeBonus = seconds < PAR_SECONDS ? Math.floor(PAR_SECONDS - seconds) * PAR_BONUS_PER_SECOND : 0
   const resolvedPct = percent(game.resolved, game.problemsTotal)
   const gpuPct = percent(game.gpus, game.gpusTotal)
   const secretPct = percent(game.secretsFound, game.secretsTotal)
@@ -702,6 +763,112 @@ export function pressUse(game: Game): void {
   }
   const d = lv.doorAt[t.y * lv.size + t.x]
   if (d >= 0) operateDoor(game, d)
+  else pushSecret(game, t.x, t.y)
+}
+
+/** Index of the secret wall at (x, y) that `pushed` does not mark as moved, or -1. */
+function secretAt(level: Level, pushed: Uint8Array, x: number, y: number): number {
+  return level.secrets.findIndex((s, k) => s.x === x && s.y === y && !pushed[k])
+}
+
+type TileTest = (x: number, y: number) => boolean
+
+/**
+ * Tiles a wall at (x, y) slides along (dx, dy): up to PUSH_DIST while `free`
+ * says the next tile is open, but never to rest on a tile where `holdsItem`
+ * (a pickup or key lying there): it may pass over one, not stop on it.
+ */
+function slideDistance(x: number, y: number, dx: number, dy: number, free: TileTest, holdsItem: TileTest): number {
+  let dist = 0
+  while (dist < PUSH_DIST && free(x + dx * (dist + 1), y + dy * (dist + 1))) dist++
+  while (dist > 0 && holdsItem(x + dx * dist, y + dy * dist)) dist--
+  return dist
+}
+
+/** Is a pickup or key lying in tile (x, y)? */
+function itemAt(game: Game, x: number, y: number): boolean {
+  return game.entities.some((e) => e.active && Math.floor(e.x) === x && Math.floor(e.y) === y)
+}
+
+/** Can a sliding wall move into tile (x, y): open floor, no door, nothing standing there? */
+function slideFree(game: Game, x: number, y: number): boolean {
+  const lv = game.level
+  if (!inside(lv, x, y)) return false
+  const i = y * lv.size + x
+  return !lv.walls[i] && lv.doorAt[i] < 0 && !tileOccupied(game, x, y)
+}
+
+/**
+ * Use on a secret wall: it starts sliding away from the player, up to
+ * PUSH_DIST tiles of open floor. Only the player pushes walls, one at a time,
+ * and each secret wall moves once; its first push counts the secret.
+ */
+function pushSecret(game: Game, x: number, y: number): void {
+  if (game.pushwall) return
+  const k = secretAt(game.level, game.secretsPushed, x, y)
+  if (k < 0) return
+  const [dx, dy] = DIRS[facingDir(game.player.angle)]
+  const dist = slideDistance(
+    x,
+    y,
+    dx,
+    dy,
+    (tx, ty) => slideFree(game, tx, ty),
+    (tx, ty) => itemAt(game, tx, ty),
+  )
+  if (!dist) return
+  const lv = game.level
+  const wall = lv.walls[y * lv.size + x]
+  // The tile it is entering blocks from the start, like the one it is leaving.
+  lv.walls[(y + dy) * lv.size + x + dx] = wall
+  game.pushwall = { x, y, dx, dy, dist, tics: 0, wall }
+  game.secretsPushed[k] = 1
+  game.secretsFound++
+  say(game, MSG.secret)
+  game.events.push({ type: 'pushwall', x, y }, { type: 'secret' })
+}
+
+/** Slide the moving wall on by one tic; at rest it is an ordinary wall. */
+function updatePushwall(game: Game): void {
+  const w = game.pushwall
+  if (!w) return
+  const lv = game.level
+  const n = lv.size
+  /** Index of the tile after tile `k` of its path (k = 0 is where it started). */
+  const ahead = (k: number) => (w.y + w.dy * (k + 1)) * n + w.x + w.dx * (k + 1)
+  /**
+   * Start into the tile after tile `k` if it is free: it blocks from then on.
+   * The last tile is where it comes to rest, so that one must also hold no
+   * pickup or key, even one dropped there after the push began.
+   */
+  const enter = (k: number) => {
+    const i = ahead(k)
+    const x = i % n
+    const y = (i / n) | 0
+    if (!slideFree(game, x, y)) return false
+    if (k + 1 === w.dist && itemAt(game, x, y)) return false
+    lv.walls[i] = w.wall
+    return true
+  }
+  // Waiting at the end of a tile (see below): the tile ahead is not solid yet.
+  const at = w.tics / PUSH_TICS
+  if (at > 0 && Number.isInteger(at) && !lv.walls[ahead(at)] && !enter(at)) return
+  w.tics++
+  if (w.tics % PUSH_TICS) return
+  const k = w.tics / PUSH_TICS
+  // Fully into tile k: the tile behind it is open floor now.
+  lv.walls[(w.y + w.dy * (k - 1)) * n + w.x + w.dx * (k - 1)] = 0
+  if (k < w.dist) {
+    if (enter(k)) return
+    // Something stepped into its path, or a pickup landed on its last tile.
+    // It never comes to rest on a pickup:
+    // there it waits for the way on to clear. Anywhere else it stops here.
+    if (itemAt(game, w.x + w.dx * k, w.y + w.dy * k)) return
+    w.dist = k
+  }
+  game.pushwall = null
+  // The room it opened joins the area map, so problems there can hear the player.
+  rebuildAreas(game)
 }
 
 /** Apply a pickup to the player. False (and it stays on the floor) when it would be no use. */
@@ -745,17 +912,22 @@ function take(game: Game, item: PickupKind): boolean {
       say(game, MSG.floppy(FLOPPY_POINTS))
       return true
     case 'tool_evals':
-      giveTool(game, 'evals')
+      if (!giveTool(game, 'evals')) return false
       say(game, MSG.evals)
       return true
     case 'tool_verifier':
-      giveTool(game, 'verifier')
+      if (!giveTool(game, 'verifier')) return false
       say(game, MSG.verifier)
       return true
   }
 }
 
-function pickUp(game: Game): void {
+/**
+ * Take whatever lies in the player's tile. `entered` is true on the tic the
+ * player stepped into it: a context restore refused at full context says so
+ * then, once per visit, not on every tic spent standing there.
+ */
+function pickUp(game: Game, entered: boolean): void {
   const p = game.player
   const tx = Math.floor(p.x)
   const ty = Math.floor(p.y)
@@ -769,6 +941,8 @@ function pickUp(game: Game): void {
     } else if (take(game, e.item)) {
       e.active = false
       game.events.push({ type: 'pickup', item: e.item })
+    } else if (entered && (e.item === 'context' || e.item === 'compaction')) {
+      say(game, MSG.contextFull)
     }
   }
 }
@@ -785,10 +959,10 @@ function updateDoor(game: Game, d: Door): void {
     case 'open':
       if (d.held < DOOR_HOLD_TICS) d.held++
       // Something in the way: stay open and try again next tic.
-      if (d.held >= DOOR_HOLD_TICS && !doorOccupied(game, d)) d.state = 'closing'
+      if (d.held >= DOOR_HOLD_TICS && !tileOccupied(game, d.x, d.y)) d.state = 'closing'
       break
     case 'closing':
-      if (doorOccupied(game, d)) {
+      if (tileOccupied(game, d.x, d.y)) {
         d.state = 'opening'
         break
       }
@@ -827,13 +1001,14 @@ export function stepTic(game: Game, input: TicInput): void {
       : input.forward * (input.run ? RUN_BACK : WALK_BACK))
   const side = boost * input.strafe * (input.run ? RUN_FORWARD : WALK_FORWARD)
   p.thrust = Math.abs(fwd) + Math.abs(side)
+  const tileBefore = Math.floor(p.y) * game.level.size + Math.floor(p.x)
   if (fwd || side) {
     const c = Math.cos(p.angle)
     const s = Math.sin(p.angle)
     clipMove(game, c * fwd - s * side, s * fwd + c * side)
   }
   p.area = areaAt(game, p.x, p.y, p.area)
-  pickUp(game)
+  pickUp(game, Math.floor(p.y) * game.level.size + Math.floor(p.x) !== tileBefore)
   if (input.use) pressUse(game)
   if (game.phase === 'playing') {
     updateTool(game, input.fire)
@@ -842,6 +1017,7 @@ export function stepTic(game: Game, input: TicInput): void {
   }
   game.noise = false
   for (const d of game.doors) updateDoor(game, d)
+  updatePushwall(game)
   if (game.message && game.tic >= game.messageUntil) game.message = ''
   game.tic++
 }
@@ -857,14 +1033,41 @@ export { hurtPlayer }
 /**
  * Tiles reachable on foot from `from`, treating doors as open when they are
  * unlocked or `keys` holds their key. 1 = reachable. Used by tests.
+ *
+ * Unless `pushWalls` is false, a secret wall met on the way is pushed (away
+ * from the tile it was reached from, as far as the game would slide it) and
+ * the search carries on through the space it opens. A tile the wall comes to
+ * rest on stays marked if it was already reached some other way.
  */
-export function reachable(level: Level, from: Point, keys: Partial<Record<KeyId, boolean>>): Uint8Array {
+export function reachable(
+  level: Level,
+  from: Point,
+  keys: Partial<Record<KeyId, boolean>>,
+  opts: { pushWalls?: boolean } = {},
+): Uint8Array {
   const n = level.size
   const seen = new Uint8Array(n * n)
+  const walls = level.walls.slice()
+  const pushed = new Uint8Array(level.secrets.length)
+  const open = (x: number, y: number) => inside(level, x, y) && !walls[y * n + x] && level.doorAt[y * n + x] < 0
+  const holdsItem = (x: number, y: number) =>
+    [...level.pickups, ...level.keys].some((p) => Math.floor(p.x) === x && Math.floor(p.y) === y)
+  /** Push the secret at (x, y) along (dx, dy) if it is one and has room; true if it moved. */
+  const push = (x: number, y: number, dx: number, dy: number) => {
+    if (opts.pushWalls === false) return false
+    const k = secretAt(level, pushed, x, y)
+    if (k < 0) return false
+    const dist = slideDistance(x, y, dx, dy, open, holdsItem)
+    if (!dist) return false
+    pushed[k] = 1
+    walls[(y + dy * dist) * n + x + dx * dist] = walls[y * n + x]
+    walls[y * n + x] = 0
+    return true
+  }
   const passable = (x: number, y: number) => {
     if (!inside(level, x, y)) return false
     const i = y * n + x
-    if (level.walls[i]) return false
+    if (walls[i]) return false
     const d = level.doorAt[i]
     if (d < 0) return true
     const lock = level.doors[d].lock
@@ -881,7 +1084,8 @@ export function reachable(level: Level, from: Point, keys: Partial<Record<KeyId,
     const y = (i / n) | 0
     for (const [dx, dy] of DIRS) {
       const j = (y + dy) * n + x + dx
-      if (!seen[j] && passable(x + dx, y + dy)) {
+      if (seen[j]) continue
+      if (passable(x + dx, y + dy) || (push(x + dx, y + dy, dx, dy) && passable(x + dx, y + dy))) {
         seen[j] = 1
         queue.push(j)
       }

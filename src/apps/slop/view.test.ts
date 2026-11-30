@@ -6,8 +6,8 @@ import { idleInput, newGame, stepTic } from './rules.ts'
 import { getSprites } from './sprites.ts'
 import {
   GLANCE_HURT_TICS,
+  HAPPY_FACE_TICS,
   HURT_FACE_TICS,
-  MODEL_LINE,
   PICKUP_FLASH_MS,
   buildExtras,
   chooseFace,
@@ -133,7 +133,6 @@ describe('buildExtras', () => {
     assert.equal(h.powerups.sandbox, 0)
     assert.equal(h.message, 'GPU ACQUIRED')
     assert.equal(h.partnerLine, 'READY WHEN YOU ARE')
-    assert.equal(h.modelLine, MODEL_LINE)
     game.message = ''
     assert.equal(buildExtras(game, ui).hud.message, null)
   })
@@ -202,6 +201,67 @@ describe('chooseFace', () => {
     assert.equal(chooseFace(game, ui), faces.happy)
     game.player.context = 0
     assert.equal(chooseFace(game, ui), faces.blank)
+  })
+})
+
+describe('chooseFace as the floor gets cleaner', () => {
+  const faces = getSprites().faces
+  /** A game with `resolved` of 9 problems resolved, at a tic with nothing else going on. */
+  const cleaned = (resolved: number) => {
+    const { game, ui } = fresh()
+    game.problemsTotal = 9
+    game.resolved = resolved
+    game.tic = 5000
+    return { game, ui }
+  }
+
+  it('rests neutral, then pleased, then cheerful as more problems are resolved', () => {
+    for (const [resolved, set] of [
+      [0, faces.normal],
+      [2, faces.normal],
+      [3, faces.pleased],
+      [5, faces.pleased],
+      [6, faces.cheerful],
+      [9, faces.cheerful],
+    ] as const) {
+      const { game, ui } = cleaned(resolved)
+      assert.ok(set.includes(chooseFace(game, ui)), `${resolved}/9`)
+      // It keeps glancing around at every level.
+      const seen = new Set<unknown>()
+      for (let t = 0; t < 600; t += 10) {
+        game.tic = 5000 + t
+        seen.add(chooseFace(game, ui))
+      }
+      assert.equal(seen.size, 3, `${resolved}/9 glances`)
+      for (const f of seen) assert.ok(set.includes(f as never))
+    }
+  })
+
+  it('the resting faces are all different pictures', () => {
+    const all = [...faces.normal, ...faces.pleased, ...faces.cheerful, faces.happy]
+    const keys = new Set(all.map((f) => f.px.join(',')))
+    assert.equal(keys.size, all.length)
+  })
+
+  it('keeps the short reactions on top of a cheerful resting face', () => {
+    const { game, ui } = cleaned(9)
+    game.events.push({ type: 'hurt', amount: 5, from: 0 })
+    noteEvents(ui, game)
+    assert.equal(chooseFace(game, ui), faces.hurt)
+    game.tic += HURT_FACE_TICS
+    game.player.hurtSide = 1
+    assert.equal(chooseFace(game, ui), faces.cheerful[2], 'glances toward the hit')
+    game.player.context = 20
+    assert.equal(chooseFace(game, ui), faces.low)
+    game.player.context = 80
+    game.events.length = 0
+    game.events.push({ type: 'resolved', kind: 'slop', actor: 0 })
+    noteEvents(ui, game)
+    assert.equal(chooseFace(game, ui), faces.happy)
+    game.tic += HAPPY_FACE_TICS
+    game.player.hurtSide = 0
+    game.tic += GLANCE_HURT_TICS
+    assert.ok(faces.cheerful.includes(chooseFace(game, ui)), 'back to cheerful, not neutral')
   })
 })
 

@@ -1,5 +1,5 @@
 /* Slop 3D (SLOP3D.EXE). The 320x200 canvas is sized in JS (whole-number scales in a
-   normal window, fill when maximised or on touch screens); the stage around
+   normal window, fill when maximized or on touch screens); the stage around
    it is black letterbox. Touch controls sit under the view in portrait and
    over its sides in landscape. */
 .slop {
@@ -16,6 +16,16 @@
   -webkit-touch-callout: none;
 }
 
+/* Keyboard focus only (not after a click or tap): a Win95 dotted focus rectangle just
+   inside the edge. Drawn by a pseudo-element so it sits over the view, not under it. */
+.slop:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border: 1px dotted #fff;
+  pointer-events: none;
+}
+
 .slop-stage {
   position: relative;
   display: flex;
@@ -25,6 +35,8 @@
   min-height: 0;
   overflow: hidden;
   background: #000;
+  /* The letterbox too: no double-tap zoom. */
+  touch-action: manipulation;
 }
 
 /* Phones: the window's height follows the content, so the view needs one. */
@@ -38,6 +50,11 @@
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   touch-action: none;
+}
+
+/* No canvas support: only the message shows. */
+.slop--nocanvas .slop-stage canvas {
+  display: none;
 }
 
 /* ---- touch controls ---- */
@@ -186,11 +203,18 @@
   min-height: 52px;
 }
 
-/* ---- floor-complete dialog, centered over the 3D view (the top 160 of 200 canvas lines; the status bar stays visible) ---- */
+/* The SOUND switch: a short, small-print button in every layout (two classes so it beats the overlay size). */
+.slop-btn.slop-btn--sound {
+  min-height: 28px;
+  font-size: 11px;
+}
+
+/* ---- floor-complete dialog, centered over the 3D view (the top 160 of 200 canvas lines; the status bar stays visible).
+   --slop-top and --slop-hud are the view's top and bottom edges in the stage, black bars included; set in Slop.tsx. ---- */
 
 .slop-tally {
   position: absolute;
-  inset: 0 0 20%;
+  inset: var(--slop-top, 0px) 0 var(--slop-hud, 20%);
   container: tallyview / size;
   display: flex;
   align-items: center;
@@ -200,4 +224,41 @@
 
 .slop-tally > * {
   pointer-events: auto;
+}
+
+/* ---- help button (top right corner of the view) and no-canvas message ---- */
+
+.slop-helpbtn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font: bold 12px/1 'MS Sans Serif', Tahoma, sans-serif;
+  color: #000;
+  background: #c0c0c0;
+  box-shadow: inset -1px -1px #000, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf;
+  opacity: 0.85;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.slop-helpbtn:active {
+  box-shadow: inset 1px 1px #000, inset -1px -1px #fff, inset 2px 2px #808080, inset -2px -2px #dfdfdf;
+}
+
+.slop--narrow .slop-helpbtn {
+  width: 28px;
+  height: 28px;
+}
+
+.slop-nocanvas {
+  margin: 0;
+  padding: 16px;
+  color: #c0c0c0;
+  font: 14px/1.4 monospace;
+  text-align: center;
 }

@@ -4,7 +4,7 @@
  * 6-tic steps; the effect lands on the second step, and the automatic tools
  * loop back while fire is held.
  */
-import { damageProblem, isLive, lineClear } from './actors.ts'
+import { damageProblem, effectOn, isLive, lineClear } from './actors.ts'
 import { MSG, rnd, say, tileGap } from './common.ts'
 import type { Actor, Game, ToolId } from './rules.ts'
 
@@ -70,7 +70,8 @@ function report(game: Game, target: Actor | null, amount: number): void {
     game.events.push({ type: 'toolMissed', tool })
     return
   }
-  game.events.push({ type: 'toolHit', tool, kind: target.kind, actor: game.actors.indexOf(target), amount })
+  const lost = effectOn(target, amount)
+  game.events.push({ type: 'toolHit', tool, kind: target.kind, actor: game.actors.indexOf(target), amount: lost })
   damageProblem(game, target, amount)
 }
 
@@ -168,14 +169,21 @@ export function giveTokens(game: Game, n: number): number {
   return added
 }
 
-/** A tool pickup: install it, add its tokens, and switch to it if it is the best so far. */
-export function giveTool(game: Game, tool: ToolId): void {
+/**
+ * A tool pickup: install it, add its tokens, and switch to it if it is the
+ * best so far. Mid-use, the use in flight finishes as the tool that started
+ * it and the switch comes when it ends. Returns false, changing nothing, when
+ * the tool is already installed and tokens are full: the pickup is no use.
+ */
+export function giveTool(game: Game, tool: ToolId): boolean {
   const p = game.player
+  if (p.tools[tool] && p.tokens >= MAX_TOKENS) return false
   const best = Math.max(...TOOL_SLOTS.filter((t) => p.tools[t]).map(toolSlot))
   p.tools[tool] = true
   giveTokens(game, TOOL_PICKUP_TOKENS)
   if (toolSlot(tool) > best) {
     p.chosenTool = tool
-    setTool(game, tool)
+    if (p.toolFrame < 0) setTool(game, tool)
   }
+  return true
 }

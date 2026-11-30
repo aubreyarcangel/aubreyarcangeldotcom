@@ -15,9 +15,14 @@ export const MESSAGE_TICS = 140
 export const MSG = {
   needsApproval: 'NEEDS APPROVAL',
   needsApiKey: 'NEEDS AN API KEY',
+  /** The approval door opening with its key. */
+  approvalDoorOpen: 'LOOKS GOOD TO ME',
+  /** The API-key door opening with its key. */
+  apiKeyDoorOpen: 'APPROVED',
   gotApproval: 'APPROVAL OBTAINED',
   gotApiKey: 'API KEY OBTAINED',
   compacted: 'COMPACTED. CONTEXT RESTORED',
+  contextFull: 'CONTEXT ALREADY FULL',
   skill: 'SKILL.MD LOADED: FASTER',
   sandbox: 'SANDBOX ON: PROTECTED',
   gpu: 'GPU ACQUIRED',
@@ -25,6 +30,10 @@ export const MSG = {
   verifier: 'FORMAL VERIFIER INSTALLED',
   lowContext: 'LOW CONTEXT',
   outOfTokens: 'OUT OF TOKENS',
+  secret: 'UNDOCUMENTED FEATURE FOUND',
+  /** Also the title footer's words and the phone SOUND button's label. */
+  soundOn: 'SOUND ON',
+  soundOff: 'SOUND OFF',
   tokens: (n: number) => `+${n} TOKENS`,
   context: (n: number) => `CONTEXT +${n}%`,
   floppy: (n: number) => `BACKUP FOUND +${n}`,

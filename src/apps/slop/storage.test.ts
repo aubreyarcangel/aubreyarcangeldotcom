@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { formatTime, percent, ratingFor } from './format.ts'
 import { loadRecords, saveRecords } from './storage.ts'
 
 const fake = (initial?: string) => {
@@ -44,28 +43,4 @@ test('furthest floor only goes up', () => {
   saveRecords(100, 3, s)
   assert.equal(saveRecords(50, 1, s).furthestFloor, 3)
   assert.equal(saveRecords(50, 4, s).furthestFloor, 4)
-})
-test('formatTime', () => {
-  assert.equal(formatTime(161), '2:41')
-  assert.equal(formatTime(180), '3:00')
-  assert.equal(formatTime(-5), '0:00')
-  assert.equal(formatTime(NaN), '0:00')
-})
-test('percent', () => {
-  assert.equal(percent(4, 5), 80)
-  assert.equal(percent(1, 2), 50)
-  assert.equal(percent(0, 0), 100)
-  assert.equal(percent(9, 5), 100)
-})
-test('ratingFor', () => {
-  const base = {
-    timeSeconds: 100, parSeconds: 180, resolved: 3, resolvedTotal: 3,
-    gpus: 5, gpusTotal: 5, secrets: 2, secretsTotal: 2,
-  }
-  assert.equal(ratingFor(base), 'Perfect. Nothing left to review.')
-  assert.equal(ratingFor({ ...base, secrets: 1 }), 'Under par. Standup will be short.')
-  assert.equal(ratingFor({ ...base, timeSeconds: 181 }), 'Over par. The estimate was optimistic.')
-  assert.equal(ratingFor({ ...base, timeSeconds: 180 }), 'Perfect. Nothing left to review.')
-  assert.equal(ratingFor({ ...base, timeSeconds: 180, secrets: 1 }), 'On par. Exactly as estimated.')
-  assert.equal(ratingFor({ ...base, timeSeconds: 179, secrets: 1 }), 'Under par. Standup will be short.')
 })

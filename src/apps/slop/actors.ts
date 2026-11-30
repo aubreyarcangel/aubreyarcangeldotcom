@@ -23,6 +23,8 @@ export const VIEW_HALF_ANGLE = Math.atan(0.66)
 export const RUN_THRESHOLD = 6000 / 65536
 /** Context at or above this never shows the LOW CONTEXT warning. */
 export const LOW_CONTEXT = 25
+/** Did context just drop below LOW_CONTEXT (but not to 0, which ends the floor)? */
+export const crossedLowContext = (before: number, after: number) => before >= LOW_CONTEXT && after < LOW_CONTEXT && after > 0
 /** Cap on the damage-flash counter (tics). */
 export const DAMAGE_FLASH_MAX = 60
 
@@ -175,6 +177,32 @@ export function linkAreas(game: Game): void {
   }
 }
 
+/** Area of tile (x, y), else of its first neighbor that has one (a door tile), else -1. */
+function areaNear(areas: Areas, n: number, x: number, y: number): number {
+  for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]]) {
+    const tx = x + dx
+    const ty = y + dy
+    if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue
+    const a = areas.of[ty * n + tx]
+    if (a >= 0) return a
+  }
+  return -1
+}
+
+/**
+ * Rebuild the area map after the walls changed (a push wall came to rest
+ * and opened a room), and put the player and every problem back in theirs.
+ */
+export function rebuildAreas(game: Game): void {
+  const n = game.level.size
+  const areas = buildAreas(game.level)
+  game.areas = areas
+  game.areaLinked = new Uint8Array(Math.max(1, areas.count))
+  const p = game.player
+  p.area = areaNear(areas, n, Math.floor(p.x), Math.floor(p.y))
+  for (const a of game.actors) a.area = areaNear(areas, n, Math.floor(a.x), Math.floor(a.y))
+}
+
 // ---------------------------------------------------------------- sight
 
 /** Does tile (x, y) block a line of sight? Walls do, and doors that are not fully open. */
@@ -303,12 +331,13 @@ export function notice(game: Game, a: Actor): void {
   if (a.kind !== 'hallucination') game.events.push({ type: 'alerted', kind: a.kind, actor: indexOf(game, a) })
 }
 
-/** Apply a tool's effect. Unalerted problems take double. Returns true if resolved. */
+/** What a tool's effect of `amount` takes from a problem: unalerted problems take double. */
+export const effectOn = (a: Actor, amount: number) => (a.alerted ? amount : amount * 2)
+
+/** Apply a tool's effect (see `effectOn`). Returns true if resolved. */
 export function damageProblem(game: Game, a: Actor, amount: number): boolean {
   if (!isLive(a)) return false
-  game.noise = true
-  if (!a.alerted) amount *= 2
-  a.hp -= amount
+  a.hp -= effectOn(a, amount)
   const actor = indexOf(game, a)
   if (a.hp <= 0) {
     const spec = PROBLEM_SPECS[a.kind]
@@ -355,7 +384,7 @@ export function hurtPlayer(game: Game, amount: number, from: Actor): void {
     game.finishTic = game.tic
     game.message = ''
     game.events.push({ type: 'exceeded' })
-  } else if (before >= LOW_CONTEXT && p.context < LOW_CONTEXT) {
+  } else if (crossedLowContext(before, p.context)) {
     say(game, MSG.lowContext)
   }
 }
@@ -522,7 +551,7 @@ function thinkChase(game: Game, a: Actor): void {
   }
 }
 
-/** Loops: always zig-zag in, and lunge once within reach. */
+/** Loops: always zig-zag in, and attack once within reach. */
 function thinkLoop(game: Game, a: Actor): void {
   if (a.dir === NONE) {
     chooseDodgeDir(game, a)
@@ -576,7 +605,9 @@ function rangedAttack(game: Game, a: Actor): void {
 
 function closeAttack(game: Game, a: Actor): void {
   const p = game.player
-  const reach = Math.abs(p.x - a.x) - 1 <= MIN_ACTOR_DIST && Math.abs(p.y - a.y) - 1 <= MIN_ACTOR_DIST
+  const near = Math.abs(p.x - a.x) - 1 <= MIN_ACTOR_DIST && Math.abs(p.y - a.y) - 1 <= MIN_ACTOR_DIST
+  // In reach only with a clear line at the moment it lands (no hits through walls or shut doors).
+  const reach = near && lineClear(game, a.x, a.y, p.x, p.y)
   const hit = reach && rnd(game) < 180
   game.events.push({ type: 'attack', kind: a.kind, actor: indexOf(game, a), hit })
   if (hit) hurtPlayer(game, rnd(game) >> 4, a)

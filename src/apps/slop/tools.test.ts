@@ -131,6 +131,7 @@ describe('tool effects', () => {
       const a = g.actors[0]
       a.hp = 1e9
       a.reaction = 1e9
+      a.alerted = true // the plain amounts, not doubled
       at(g, 10.5 - gap, 2.5, 0)
       fireTimes(g, 13)
       for (const e of g.events) {
@@ -164,7 +165,8 @@ describe('tool effects', () => {
     const hit = eventsOf(g, 'toolHit')[0]
     assert.ok(hit)
     assert.ok(hit.amount > 0)
-    assert.equal(a.hp, 1000 - hit.amount * 2)
+    assert.equal(hit.amount % 2, 0, 'doubled')
+    assert.equal(a.hp, 1000 - hit.amount, 'the event reports what the problem lost')
     assert.equal(a.alerted, true)
   })
 
@@ -172,6 +174,7 @@ describe('tool effects', () => {
     const g = gameOf(TARGET, { seed: 5 })
     const a = g.actors[0]
     a.reaction = 1e9
+    a.alerted = true
     a.hp = 1e9
     stepTic(g, input({ selectTool: 1 }))
     at(g, 10.5 - LINTER_RANGE + 0.2, 2.5, 0)
@@ -216,6 +219,44 @@ describe('tool pickups', () => {
     assert.equal(g.player.tokens, 14)
     assert.equal(g.message, 'EVAL SUITE INSTALLED')
     assert.deepEqual(eventsOf(g, 'pickup'), [{ type: 'pickup', item: 'tool_evals' }])
+  })
+
+  it('found mid-use: the use in flight finishes as the tool that started it, then the switch', () => {
+    const g = gameOf(withItem('e'))
+    stepTic(g, input({ selectTool: 1 }))
+    at(g, 2.9, 2.5, 0) // just short of the eval suite at (3,2)
+    stepTic(g, input({ fire: true }))
+    assert.equal(g.player.toolFrame, 0)
+    let pickedUpMidUse = false
+    while (g.player.toolFrame >= 0) {
+      stepTic(g, input({ forward: 1 }))
+      if (g.player.tools.evals && g.player.toolFrame >= 0) {
+        pickedUpMidUse = true
+        assert.equal(g.player.tool, 'linter', 'no switch while the linter is in use')
+      }
+    }
+    assert.ok(pickedUpMidUse, 'the pickup happened during the use')
+    assert.deepEqual(
+      eventsOf(g, 'toolUsed').map((e) => e.tool),
+      ['linter'],
+    )
+    assert.equal(g.player.tool, 'evals')
+    assert.equal(g.player.tokens, 14, 'no token spent by the linter use')
+  })
+
+  it('a tool already installed, found with tokens full, stays on the floor', () => {
+    const g = gameOf(withItem('e'))
+    g.player.tools.evals = true
+    g.player.tokens = 99
+    run(g, 12, { forward: 1 })
+    assert.equal(g.entities[0].active, true)
+    assert.deepEqual(eventsOf(g, 'pickup'), [])
+    assert.equal(g.message, '')
+    // With room for tokens it is taken for them.
+    g.player.tokens = 90
+    run(g, 1)
+    assert.equal(g.entities[0].active, false)
+    assert.equal(g.player.tokens, 96)
   })
 
   it('the formal verifier installs; a lesser tool found later does not replace it', () => {
