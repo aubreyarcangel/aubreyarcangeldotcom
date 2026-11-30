@@ -24,6 +24,8 @@ const PROJ = SCREEN_W / 2 / PLANE
 const MAX_STEPS = 128
 /** Sprites closer than this (in tiles, along the view) are skipped. */
 const NEAR = 0.15
+/** Walls are drawn as if at least this far away (in tiles), so a wall at distance 0 still fills its column. */
+const MIN_WALL_DIST = 1e-3
 
 const CEILING = pack('#1c2028')
 const FLOOR = pack('#3e444e')
@@ -364,6 +366,7 @@ function castWalls(frame: Surface, world: RenderWorld, art: Art, zbuf: Float64Ar
       break
     }
 
+    if (!(dist > MIN_WALL_DIST)) dist = MIN_WALL_DIST
     zbuf[x] = dist
     const lh = PROJ / dist
     const top = (VIEW_H - lh) / 2
