@@ -2,6 +2,7 @@ import {
   areaAt,
   buildAreas,
   hurtPlayer,
+  isDisguised,
   isLive,
   linkAreas,
   MIN_ACTOR_DIST,
@@ -92,7 +93,7 @@ export type WallId = (typeof WALL)[keyof typeof WALL]
 
 export type KeyId = 'approval' | 'api'
 export type Lock = KeyId | null
-export type SpawnType = 'slop' | 'hallucination' | 'loop'
+export type SpawnType = 'slop' | 'hallucination' | 'loop' | 'greenpr' | 'overthinker' | 'subagent' | 'trashmountain'
 /** The kinds of problem; same as the spawn types. */
 export type ProblemKind = SpawnType
 export type ToolId = 'linter' | 'unittest' | 'evals' | 'verifier'
@@ -120,6 +121,10 @@ export type DoorState = 'closed' | 'opening' | 'open' | 'closing'
  *        (vertical if the tiles north and south are walls, horizontal if east and west are)
  *   'a'  Approval key  'k' API key
  *   's' / 'h' / 'l'  slop / hallucination / loop problem, standing on floor
+ *   'w'  Green PR problem, disguised as a resolved file until the player is near
+ *   'o'  overthinker problem, standing on floor
+ *   'n'  sub-agent; sub-agents near each other form a pack (actors.ts packsOf)
+ *   'x'  Trash Mountain (the boss): stays put, piles out more slop
  *   't' +8 tokens     'c' context +20%   'z' compaction (context to 100%)
  *   'm' SKILL.md (faster for 30 s)       'b' sandbox (half damage for 30 s)
  *   'g' GPU (treasure) 'f' floppy backup (+500 points)
@@ -141,7 +146,7 @@ const WALL_CHARS: Record<string, WallId> = {
 }
 const DOOR_CHARS: Record<string, Lock> = { D: null, Y: 'approval', I: 'api' }
 const KEY_CHARS: Record<string, KeyId> = { a: 'approval', k: 'api' }
-const SPAWN_CHARS: Record<string, SpawnType> = { s: 'slop', h: 'hallucination', l: 'loop' }
+const SPAWN_CHARS: Record<string, SpawnType> = { s: 'slop', h: 'hallucination', l: 'loop', w: 'greenpr', o: 'overthinker', n: 'subagent', x: 'trashmountain' }
 const PICKUP_CHARS: Record<string, PickupKind> = {
   t: 'tokens',
   c: 'context',
@@ -294,7 +299,8 @@ export type Entity = KeyEntity | PickupEntity
 
 /**
  * What a problem is doing. The renderer maps (state, frame) to sprites:
- * stand, walk[0..3], attack[0..1], pain, resolving[0..2], resolved.
+ * stand, walk[0..3], attack[0..1], pain, resolving[0..2], resolved. The
+ * Overthinker's walk also has frames 4..6: standing still, thinking (ponder[0..2]).
  */
 export type ActorState = 'stand' | 'walk' | 'attack' | 'pain' | 'resolving' | 'resolved'
 
@@ -329,6 +335,18 @@ export interface Actor extends Point {
   door: number
   /** Area (see Areas) it was last in. */
   area: number
+  /** A tool it ignores has hit it, and the message saying so has been shown. */
+  checksPassed: boolean
+  /** Pack it belongs to (see `packsOf`), shared by its pack mates; -1 for problems that work alone. */
+  pack: number
+  /**
+   * Index in `Game.actors` of the problem that spawned it during play, or -1
+   * for one placed on the map. Spawned ones give no points and count for
+   * nothing in the floor's Resolved ratio.
+   */
+  parent: number
+  /** Trash Mountain: tics until it spawns its next slop. */
+  spawnTics: number
 }
 
 export interface Player extends Point {
@@ -423,6 +441,8 @@ export type GameEvent =
   | { type: 'attack'; kind: ProblemKind; actor: number; hit: boolean }
   | { type: 'pain'; kind: ProblemKind; actor: number }
   | { type: 'resolved'; kind: ProblemKind; actor: number }
+  /** Trash Mountain fell below half its starting value. */
+  | { type: 'bossHalf'; kind: ProblemKind; actor: number }
   | { type: 'hurt'; amount: number; from: number }
   | { type: 'powerupEnded'; item: 'skill' | 'sandbox' }
   /** A push wall started sliding from tile (x, y). */
@@ -468,6 +488,7 @@ export interface Game {
   floorStart: Loadout
   /** Cosmetic running cost of tokens spent, in cents. */
   costCents: number
+  /** Problems placed on the map that are resolved, and how many there are; spawned ones are not counted. */
   resolved: number
   problemsTotal: number
   gpus: number
@@ -666,7 +687,11 @@ export function tileBlocks(game: Game, tx: number, ty: number): boolean {
   return d >= 0 && game.doors[d].state !== 'open'
 }
 
-/** Would the player's box centered at (x, y) overlap anything solid (walls, closed doors, problems)? */
+/**
+ * Would the player's box centered at (x, y) overlap anything solid (walls,
+ * closed doors, problems)? A disguised Green PR is walked over, like the
+ * resolved file it passes for.
+ */
 export function blockedAt(game: Game, x: number, y: number): boolean {
   const r = PLAYER_RADIUS
   const x0 = Math.floor(x - r)
@@ -678,7 +703,7 @@ export function blockedAt(game: Game, x: number, y: number): boolean {
     if (e.active && e.blocks && Math.abs(e.x - x) < r + 0.5 && Math.abs(e.y - y) < r + 0.5) return true
   }
   for (const a of game.actors) {
-    if (isLive(a) && Math.abs(a.x - x) < MIN_ACTOR_DIST && Math.abs(a.y - y) < MIN_ACTOR_DIST) return true
+    if (isLive(a) && !isDisguised(a) && Math.abs(a.x - x) < MIN_ACTOR_DIST && Math.abs(a.y - y) < MIN_ACTOR_DIST) return true
   }
   return false
 }

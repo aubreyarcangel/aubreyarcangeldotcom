@@ -1,10 +1,11 @@
 /**
- * Slop 3D slice-2 art: the three problems, the pickups, the held tools and
+ * Slop 3D slice-2 art: the problems, the pickups, the held tools and
  * the pair-partner faces. Everything is painted by code with art.ts's Pix.
  *
  * Conventions
  * - World sprites (problems, pickups) are 64x64, 0 = transparent, standing on
- *   the bottom rows the same way the key pickups do.
+ *   the bottom rows the same way the key pickups do. Trash Mountain's frames
+ *   are drawn bigger than a tile in the world (`ProblemSprites.scale`).
  * - Tool view sprites are TOOL_W x TOOL_H (112x80), transparent, anchored
  *   bottom-center: draw at x = (320 - 112) / 2, y = 160 - 80.
  * - Tool icons are 24x12. Faces are 32x32.
@@ -12,7 +13,7 @@
 import { F3, F5, Pix, blit, hash, mix, onFloor, pack, surface } from './art.ts'
 import type { Surface } from './art.ts'
 
-export type ProblemKind = 'slop' | 'hallucination' | 'loop'
+export type ProblemKind = 'slop' | 'hallucination' | 'loop' | 'greenpr' | 'overthinker' | 'subagent' | 'trashmountain'
 export type PickupKind =
   | 'tokens'
   | 'tokens_small'
@@ -30,6 +31,8 @@ export interface ProblemSprites {
   stand: Surface
   /** 4 frames. */
   walk: Surface[]
+  /** The Overthinker only: 3 frames standing still, its thought bubble filling with dots. */
+  ponder?: Surface[]
   /** 2 frames: windup, release. */
   attack: Surface[]
   pain: Surface
@@ -37,6 +40,11 @@ export interface ProblemSprites {
   resolving: Surface[]
   /** A tidy file with a green tick, lying on the floor. */
   resolved: Surface
+  /**
+   * How many tiles the 64x64 frames span in the world, for every frame but
+   * `resolved` (always one tile). Absent: 1, like the walls.
+   */
+  scale?: number
 }
 export interface ToolSprites {
   /** TOOL_W x TOOL_H, drawn bottom-center of the view. */
@@ -204,8 +212,11 @@ function dotted(s: Surface, pts: Pt[], hex: string): void {
 
 // ---------------------------------------------------------------- resolved: the tidy file
 
-/** A document lying flat on the floor, seen in perspective. */
-function tidyFile(withTick: boolean): Surface {
+/**
+ * A document lying flat on the floor, seen in perspective. `backwards`
+ * mirrors the tick: the one tell of a Green PR in disguise.
+ */
+function tidyFile(withTick: boolean, backwards = false): Surface {
   const p = new Pix(64, 64)
   p.poly([[20, 48], [36, 48], [42, 53], [47, 62], [13, 62]], '#ebe6d6')
   p.poly([[36, 48], [36, 53], [42, 53]], '#c4bea8')
@@ -216,7 +227,10 @@ function tidyFile(withTick: boolean): Surface {
   }
   if (withTick) {
     p.ell(46, 51, 6.5, 5.5, TICK)
-    p.line(43, 51, 45, 53, '!#ffffff').line(45, 53, 49, 48, '!#ffffff').line(44, 51, 45, 52, '!#ffffff').line(45, 52, 48, 48, '!#ffffff')
+    // Mirrored about the badge's center: pixel column x and 91 - x swap.
+    const x = (v: number) => (backwards ? 91 - v : v)
+    p.line(x(43), 51, x(45), 53, '!#ffffff').line(x(45), 53, x(49), 48, '!#ffffff')
+    p.line(x(44), 51, x(45), 52, '!#ffffff').line(x(45), 52, x(48), 48, '!#ffffff')
   }
   return p.bake()
 }
@@ -513,6 +527,415 @@ function loopSprites(resolved: Surface): ProblemSprites {
   sparkle(pain, 40, 16, 1, '#ffe060')
   sparkle(pain, 32, 13, 1)
   return problem(loopBody({ rot: 0, step: 1, eyes: 'look' }), walk, [windup, lunge], pain, LOOP, resolved)
+}
+
+// ---------------------------------------------------------------- Green PR
+
+const PR_PAGE = '#eef0e4'
+const PR_FOLD = '#c8ccbc'
+const PR_LEG = '#5a6a5c'
+
+interface PrPose {
+  bob: number
+  step: number
+  lean: number
+  badge: 'worn' | 'raise' | 'fling'
+  eyes: 'smug' | 'squeeze'
+}
+
+/**
+ * A pull request on stubby legs: a page of diff with an approving tick on
+ * its chest. The added lines are green; one removed line is red and spreading.
+ */
+function greenPr(o: PrPose): Surface {
+  const p = new Pix(64, 64)
+  const y = o.bob
+  const l = o.lean
+  const lift = [[0, 2], [1, 1], [2, 0], [1, 1]][o.step & 3]
+  for (const [i, lx] of [[0, 25], [1, 36]]) {
+    const up = lift[i]
+    p.rect(lx, 53, 3, 8 - up, PR_LEG).rect(lx - 1, 60 - up, 5, 2, PR_LEG)
+  }
+  // The page, its top leaning with `lean`, and a folded corner.
+  p.poly([[19 + l, 10 + y], [40 + l, 10 + y], [46 + l, 16 + y], [45, 54], [19, 54]], PR_PAGE)
+  p.poly([[40 + l, 10 + y], [40 + l, 16 + y], [46 + l, 16 + y]], PR_FOLD)
+  p.rect(21 + l, 12 + y, 14, 2, '!#5a8ad0')
+  // The diff: green additions, gray context and one red removal with a crack.
+  const rows: [number, number, string][] = [
+    [33, 18, '#4fae5c'], [36, 12, '#4fae5c'], [39, 20, '#9aa4b4'], [42, 15, '#4fae5c'],
+    [45, 19, '#d0483c'], [48, 10, '#4fae5c'], [51, 16, '#9aa4b4'],
+  ]
+  for (const [ry, w, c] of rows) {
+    const sh = Math.round((l * (54 - ry)) / 44)
+    p.rect(22 + sh, ry + (ry < 44 ? y : 0), w, 1, '!' + c)
+  }
+  p.line(39, 45, 42, 41 + y, '!#d0483c').line(42, 41 + y, 41, 38 + y, '!#d0483c')
+  // Smug eyes: half-lidded and pleased with itself.
+  const ey = 22 + y
+  for (const ex of [26 + l, 35 + l]) {
+    if (o.eyes === 'squeeze') {
+      p.line(ex - 2, ey - 1, ex + 2, ey + 1, '!' + INK).line(ex - 2, ey + 1, ex + 2, ey - 1, '!' + INK)
+      continue
+    }
+    p.ell(ex, ey, 3, 2.5, '!#ffffff')
+    p.rect(ex - 3, ey - 2, 6, 1, '!' + INK)
+    p.rect(ex - 1, ey, 2, 2, '!' + INK)
+  }
+  for (let x = 27; x <= 35; x++) p.set(x + l, 28 + y - (x === 27 || x === 35 ? 1 : 0), '!' + INK)
+  const body = p.bake()
+
+  // The approving badge: worn on the chest, raised, or flung.
+  const b = new Pix(64, 64)
+  if (o.badge === 'worn') {
+    b.ell(15 + l, 30 + y, 6, 6, TICK)
+    tick(b, 12 + l, 30 + y, 2, '!#ffffff', 1)
+  } else if (o.badge === 'raise') {
+    b.line(19 + l, 28 + y, 12 + l, 16 + y, PR_PAGE, 3)
+    b.ell(11 + l, 11 + y, 7, 7, TICK)
+    tick(b, 7 + l, 11 + y, 3, '!#ffffff', 1)
+  } else {
+    b.line(19 + l, 28 + y, 8 + l, 30 + y, PR_PAGE, 3)
+    b.ell(32, 33, 9, 8, TICK)
+    tick(b, 27, 33, 3, '!#ffffff', 2)
+  }
+  const badge = b.bake()
+  if (o.badge === 'fling') burst(badge, 32, 33, 11, 16, '#b8f0c0')
+  return stack(body, badge)
+}
+
+function greenPrSprites(resolved: Surface): ProblemSprites {
+  const base: PrPose = { bob: 0, step: 1, lean: 0, badge: 'worn', eyes: 'smug' }
+  const walk = [
+    { bob: 0, step: 0, lean: -1 },
+    { bob: -1, step: 1, lean: 0 },
+    { bob: 0, step: 2, lean: 1 },
+    { bob: -1, step: 3, lean: 0 },
+  ].map((w) => greenPr({ ...base, ...w }))
+  const attack = [greenPr({ ...base, lean: -2, badge: 'raise' }), greenPr({ ...base, lean: 2, badge: 'fling' })]
+  const pain = tint(greenPr({ ...base, eyes: 'squeeze', lean: -1 }), '#ff8a7a', 0.3)
+  const set = problem(greenPr(base), walk, attack, pain, TICK, resolved)
+  // It stands as a resolved file with its tick on backwards, until it is found out.
+  return { ...set, stand: tidyFile(true, true) }
+}
+
+// ---------------------------------------------------------------- Overthinker
+
+const OT = '#6f7d92'
+const OT_DK = '#4e5a6c'
+const OT_SCREEN = '#2e2210'
+const OT_GLOW = '#ffc060'
+const OT_AMBER = '#f0b030'
+
+interface OtPose {
+  bob: number
+  step: number
+  /** Rotation of the tape reels, in eighths of a turn. */
+  reel: number
+  arms: 'down' | 'raise' | 'slam'
+  eyes: 'look' | 'up' | 'strain' | 'wince'
+  /** Dots in the thought bubble, or -1 for no bubble. */
+  dots: number
+}
+
+/** A fan-fold printout seen edge on: cream sheets with the folds marked. */
+function printout(p: Pix, x: number, y: number, w: number, h: number): void {
+  p.rect(x, y, w, h, CREAM)
+  for (let j = y + 1; j < y + h; j += 2) p.rect(x + 1, j, w - 2, 1, '!' + (j & 2 ? '#d8d0b8' : '#e8e2cc'))
+  for (let j = y; j < y + h; j += 4) p.set(x, j, '!#9aa4b4').set(x + w - 1, j + 2, '!#9aa4b4')
+}
+
+/**
+ * A big hunched mainframe on stubby feet, its screen-face frowning in thought,
+ * tape reels turning slowly, a thought bubble when it stops to think.
+ */
+function overthinker(o: OtPose): Surface {
+  const p = new Pix(64, 64)
+  const crouch = o.arms === 'raise' ? 6 : o.arms === 'slam' ? 3 : 0
+  const y = o.bob + crouch
+  const lift = [[0, 2], [1, 1], [2, 0], [1, 1]][o.step & 3]
+  p.rect(13, 57 - lift[0], 11, 5, OT_DK).rect(38, 57 - lift[1], 11, 5, OT_DK)
+  // The cabinet, wider at the base, and the screen-head hunched forward on top.
+  p.poly([[10, 26 + y], [52, 22 + y], [56, 59], [6, 59]], OT)
+  p.poly([[6, 10 + y], [42, 6 + y], [46, 27 + y], [9, 29 + y]], OT_DK)
+  p.rect(11, 12 + y, 30, 13, '!' + OT_SCREEN)
+  // Tape reels.
+  for (const cx of [20, 40]) {
+    p.ell(cx, 38 + y / 2, 6.5, 6.5, '#c8ccd4').ell(cx, 38 + y / 2, 2, 2, '!#2a2f3a')
+    for (let k = 0; k < 3; k++) {
+      const a = ((o.reel + (cx > 30 ? 1 : 0)) * Math.PI) / 4 + (k * 2 * Math.PI) / 3
+      p.line(cx + Math.cos(a) * 2.5, 38 + y / 2 + Math.sin(a) * 2.5, cx + Math.cos(a) * 5, 38 + y / 2 + Math.sin(a) * 5, '!#3a404c')
+    }
+  }
+  // Status lights: amber while it works something out, all red on the wind-up.
+  for (let k = 0; k < 7; k++) {
+    const on = o.arms === 'raise' ? '!#e85040' : (k + o.reel) % 3 === 0 ? '!' + OT_AMBER : '!#3a404c'
+    p.rect(13 + k * 6, 48 + Math.round(y / 3), 3, 2, on)
+  }
+  for (const vy of [52, 54]) p.rect(12, vy + Math.round(y / 4), 40, 1, '!' + OT_DK)
+
+  // The face on the screen.
+  const g = '!' + OT_GLOW
+  const ey = 17 + y
+  if (o.eyes === 'wince') {
+    for (const ex of [19, 32]) p.line(ex - 2, ey - 2, ex + 2, ey, g).line(ex + 2, ey, ex - 2, ey + 2, g)
+  } else if (o.eyes === 'strain') {
+    for (const ex of [19, 32]) p.rect(ex - 3, ey, 7, 2, g)
+    p.line(15, ey - 4, 22, ey - 1, g).line(36, ey - 4, 29, ey - 1, g)
+  } else {
+    const up = o.eyes === 'up'
+    for (const ex of [19, 32]) {
+      p.rect(ex - 2, ey - 1, 5, 4, g).rect(ex + (up ? 1 : 0), ey + (up ? -1 : 0), 2, 2, '!' + OT_SCREEN)
+    }
+    // A furrowed brow, heavier on one side: considering it.
+    p.line(15, ey - 4, 22, ey - 3, g).line(29, ey - 3, 36, ey - 5, g)
+  }
+  p.rect(22, ey + 5, 7, 1, g)
+
+  // Cable arms.
+  if (o.arms === 'down') {
+    p.line(9, 30 + y, 4, 48 + y, OT_DK, 4).ell(4, 50 + y, 3.5, 3, OT)
+    p.line(53, 27 + y, 59, 46 + y, OT_DK, 4).ell(59, 48 + y, 3.5, 3, OT)
+  } else if (o.arms === 'raise') {
+    p.line(9, 30 + y, 6, 8, OT_DK, 4).ell(7, 6, 3.5, 3, OT)
+    p.line(53, 27 + y, 56, 8, OT_DK, 4).ell(56, 6, 3.5, 3, OT)
+  } else {
+    p.line(9, 30 + y, 14, 42, OT_DK, 4).line(53, 27 + y, 48, 42, OT_DK, 4)
+  }
+  const body = p.bake()
+
+  const top = new Pix(64, 64)
+  if (o.arms === 'raise') printout(top, 8, 0, 48, 9)
+  if (o.arms === 'slam') {
+    // The whole reasoning trace at once, unfolding toward the viewer.
+    top.poly([[16, 40], [48, 40], [62, 63], [2, 63]], CREAM)
+    for (let j = 43; j < 63; j += 3) {
+      const half = 16 + ((j - 40) * 14) / 23
+      top.rect(Math.round(32 - half) + 2, j, Math.round(half * 2) - 4, 1, '!' + (j & 1 ? '#9aa4b4' : '#c8c2b0'))
+    }
+    top.ell(14, 42, 3.5, 3, OT).ell(49, 42, 3.5, 3, OT)
+  }
+  const out = stack(body, top.bake())
+  if (o.arms === 'slam') burst(out, 32, 50, 20, 27)
+  if (o.dots >= 0) {
+    // The thought bubble, top right, with a trail of puffs down to the head.
+    const b = new Pix(64, 64)
+    b.ell(52, 7, 11, 6.5, '#ffffff').ell(41, 15, 2, 2, '#ffffff').ell(38, 19 + y, 1.5, 1.5, '#ffffff')
+    for (let k = 0; k < o.dots; k++) b.rect(45 + k * 5, 7, 3, 3, '!' + INK)
+    return stack(out, b.bake())
+  }
+  return out
+}
+
+function overthinkerSprites(resolved: Surface): ProblemSprites {
+  const base: OtPose = { bob: 0, step: 1, reel: 0, arms: 'down', eyes: 'look', dots: -1 }
+  const walk = [0, 1, 2, 3].map((f) => overthinker({ ...base, bob: f & 1, step: f, reel: f }))
+  const ponder = [1, 2, 3].map((dots) => overthinker({ ...base, eyes: 'up', dots }))
+  const attack = [
+    overthinker({ ...base, arms: 'raise', eyes: 'strain' }),
+    overthinker({ ...base, arms: 'slam', eyes: 'strain', step: 0 }),
+  ]
+  const pain = tint(overthinker({ ...base, eyes: 'wince' }), '#ffffff', 0.3)
+  const set = problem(overthinker({ ...base, eyes: 'up', dots: 3 }), walk, attack, pain, OT_GLOW, resolved)
+  return { ...set, ponder }
+}
+
+// ---------------------------------------------------------------- Sub-agent
+
+const SUB = '#7cc4a4'
+const SUB_DK = '#4f8f74'
+const SUB_SCREEN = '#14302a'
+const SUB_GLOW = '#b8ffd8'
+const TAG_STRING = '#d04a4a'
+
+interface SubPose {
+  /** Which leg is up: 0 none, 1 left, 2 right. */
+  step: 0 | 1 | 2
+  bob: number
+  face: 'eager' | 'busy' | 'beam' | 'dazed'
+  /** The task tag swings: -1 left, 0 hanging, 1 right. */
+  swing: number
+}
+
+/** The task tag: a little card with an empty checkbox and two lines, on a string. */
+function taskTag(p: Pix, x: number, y: number, swing: number): void {
+  const tx = x + 4 + swing * 2
+  const ty = y + 3
+  p.line(x, y, tx + 2, ty, '!' + TAG_STRING)
+  p.poly([[tx, ty + 1], [tx + 2, ty - 1], [tx + 9, ty - 1], [tx + 9, ty + 8], [tx, ty + 8]], '#f4ecd0')
+  p.set(tx + 2, ty + 1, '!' + TAG_STRING)
+  p.rect(tx + 2, ty + 3, 3, 3, '!' + INK).rect(tx + 3, ty + 4, 1, 1, '!#f4ecd0')
+  p.rect(tx + 6, ty + 3, 2, 1, '!#8a94a8').rect(tx + 6, ty + 5, 2, 1, '!#8a94a8')
+}
+
+/** A little terminal on legs with a task tag on its antenna: delegated, and keen about it. */
+function subagent(o: SubPose): Surface {
+  const p = new Pix(64, 64)
+  const y = o.bob
+  // Legs and feet.
+  for (const [i, lx] of [[1, 26], [2, 35]] as const) {
+    const up = o.step === i ? 2 : 0
+    p.rect(lx, 50 + y, 3, 10 - up - y, SUB_DK).rect(lx - 1, 59 - up, 5, 3, SUB_DK)
+  }
+  // The case, a keyboard ledge and the screen.
+  p.rect(20, 30 + y, 24, 20, SUB)
+  p.rect(18, 46 + y, 28, 4, SUB_DK)
+  for (let x = 20; x < 44; x += 3) p.set(x, 47 + y, '!#a8dcc4')
+  p.rect(23, 33 + y, 18, 11, SUB_SCREEN)
+  const g = '!' + SUB_GLOW
+  if (o.face === 'eager') {
+    p.rect(27, 36 + y, 2, 2, g).rect(35, 36 + y, 2, 2, g).rect(30, 41 + y, 4, 1, g)
+  } else if (o.face === 'busy') {
+    // Eyes up at the next task, cursor blinking.
+    p.rect(27, 35 + y, 2, 2, g).rect(35, 35 + y, 2, 2, g).rect(30, 41 + y, 2, 1, g)
+  } else if (o.face === 'beam') {
+    for (const ex of [26, 34]) p.line(ex, 37 + y, ex + 1, 36 + y, g).line(ex + 2, 36 + y, ex + 3, 37 + y, g)
+    p.rect(29, 40 + y, 6, 1, g).rect(30, 41 + y, 4, 1, g)
+  } else {
+    for (const ex of [26, 35]) p.line(ex, 35 + y, ex + 2, 37 + y, g).line(ex + 2, 35 + y, ex, 37 + y, g)
+    p.rect(30, 41 + y, 4, 1, g)
+  }
+  // Antenna with the task tag on it.
+  p.rect(31, 19 + y, 2, 11, SUB_DK).ell(32, 18 + y, 2, 2, '#e8d070')
+  taskTag(p, 33, 18 + y, o.swing)
+  return p.bake()
+}
+
+function subSprites(resolved: Surface): ProblemSprites {
+  const base: SubPose = { step: 0, bob: 0, face: 'eager', swing: 0 }
+  const walk = (
+    [
+      { step: 1, bob: 0, swing: -1 },
+      { step: 0, bob: -1, swing: 0 },
+      { step: 2, bob: 0, swing: 1 },
+      { step: 0, bob: -1, swing: 0 },
+    ] as const
+  ).map((w) => subagent({ ...base, ...w }))
+  const windup = subagent({ ...base, face: 'busy', bob: -1, swing: -1 })
+  sparkle(windup, 32, 14, 1, '#fff2a0')
+  const send = subagent({ ...base, face: 'beam', swing: 1 })
+  // The task, delegated onward: a flash off the antenna.
+  burst(send, 32, 18, 4, 8, '#fff2a0')
+  sparkle(send, 32, 6, 2)
+  const pain = tint(subagent({ ...base, face: 'dazed', bob: 1, swing: 1 }), '#ffffff', 0.3)
+  sparkle(pain, 22, 22, 1, '#fff2a0')
+  sparkle(pain, 44, 28, 1)
+  return problem(subagent(base), walk, [windup, send], pain, SUB_GLOW, resolved)
+}
+
+// ---------------------------------------------------------------- Trash Mountain
+
+/** World size of Trash Mountain's frames: 64 texels span this many tiles. */
+export const TRASH_SCALE = 1.75
+
+const PAPER = ['#f2ecd8', '#f8f6ee', '#dfe6ee', '#e6dcbc', '#d9b86a', '#d4e4c8', '#ece0d0']
+const HEAP_SHADE = '#6e6a5c'
+const HEAP_INK = '#5a6070'
+
+interface TrashPose {
+  /** 0..3: which way the loose sheets on top have settled. */
+  shift: number
+  arms: 'rest' | 'lift' | 'throw'
+  eyes: 'look' | 'glare'
+}
+
+/** One sheet of generated paper: a slightly skewed page with a few lines of text on it. */
+function sheet(p: Pix, x: number, y: number, w: number, h: number, skew: number, k: number): void {
+  const base = PAPER[hash(k, 3) % PAPER.length]
+  const col = mix(base, '#ffffff', (hash(k, 5) % 5) / 40)
+  p.poly([[x + skew, y], [x + w + skew, y], [x + w, y + h], [x, y + h]], col)
+  const lines = Math.min(3, (h - 1) >> 1)
+  for (let j = 0; j < lines; j++) {
+    const lw = Math.max(2, w - 3 - (hash(k, 11 + j) % 4))
+    p.rect(Math.round(x + 1 + skew / 2), y + 1 + j * 2, lw, 1, '!' + (base === '#d9b86a' ? '#8a6a2a' : '#9aa0ae'))
+  }
+}
+
+/** Continuous-feed printout folding down the side, with its row of sprocket holes. */
+function feedPrintout(p: Pix, x: number, y0: number, y1: number, w: number): void {
+  for (let y = y0, k = 0; y < y1; y += 5, k++) {
+    const dx = k & 1 ? 2 : 0
+    p.poly([[x + dx, y], [x + w + dx, y], [x + w + 2 - dx, y + 5], [x + 2 - dx, y + 5]], k & 1 ? '#e2ecd8' : '#eef4e6')
+    p.rect(x + dx + 1, y + 2, 1, 1, '!#9aa49a').rect(x + w + dx - 2, y + 2, 1, 1, '!#9aa49a')
+    p.rect(x + dx + 3, y + 2, w - 6, 1, '!#8fb48a')
+  }
+}
+
+/** A mountain of unreviewed generated files with a pair of eyes somewhere in the middle. */
+function trashHeap(o: TrashPose): Surface {
+  const p = new Pix(64, 64)
+  // The pile: lumpy, wide at the base, narrowing to a peak.
+  const edge: Pt[] = []
+  for (let y = 60; y >= 7; y -= 3) edge.push([31 - (3 + ((y - 6) * 26) / 54) - (hash(y, 1) % 3), y])
+  edge.push([29, 5], [34, 5])
+  for (let y = 7; y <= 60; y += 3) edge.push([33 + 3 + ((y - 6) * 26) / 54 + (hash(y, 2) % 3), y])
+  p.ell(32, 60, 29, 3.5, '#565246')
+  p.poly(edge, HEAP_SHADE)
+
+  // Sheets, back to front: lower rows first, so the top of the pile sits on them.
+  let k = 0
+  for (let y = 54; y >= 8; y -= 4) {
+    const half = 3 + ((y - 6) * 24) / 54
+    const n = Math.max(1, Math.ceil((2 * half) / 9))
+    for (let i = 0; i < n; i++, k++) {
+      const w = 8 + (hash(k, 7) % 5)
+      const h = 5 + (hash(k, 9) % 3)
+      const x = Math.round(32 - half + (2 * half * (i + 0.5)) / n - w / 2 + (hash(k, 13) % 3) - 1)
+      // The loose sheets near the top shuffle from frame to frame.
+      const loose = y < 22 ? ((o.shift + i) & 1 ? 1 : -1) : 0
+      sheet(p, x + loose, y - (hash(k, 17) % 2), w, h, (hash(k, 19) % 5) - 2, k)
+    }
+  }
+  feedPrintout(p, 9, 30, 58, 7)
+
+  // A few labels nobody will read.
+  p.rect(36, 44, 13, 7, '#d9b86a').txt('TODO', 37, 45, '!#5a3a10', F3)
+  p.rect(13, 22 + (o.shift & 1), 16, 7, '#f8f6ee').txt('FINAL', 14, 23 + (o.shift & 1), '!' + HEAP_INK, F3)
+  p.rect(41, 26, 9, 7, '#dfe6ee').txt('V2', 42, 27, '!' + HEAP_INK, F3)
+
+  // Eyes in a gap between the sheets.
+  p.ell(30, 36, 9, 4.5, '!#2a2620')
+  const W = '!#f4f0e2'
+  for (const ex of [26, 34]) {
+    p.ell(ex, 36, 2.6, 2.6, W)
+    p.rect(ex, 36, 2, 2, '!#141210')
+    if (o.eyes === 'glare') p.line(ex - 3, ex < 30 ? 32 : 34, ex + 2, ex < 30 ? 34 : 32, '!#2a2620')
+    else p.rect(ex - 2, 33, 5, 1, '!#2a2620')
+  }
+
+  // Arms of folded printout: resting on the pile, gathering an armful, flinging it.
+  if (o.arms === 'rest') {
+    p.line(12, 42, 6, 52, '#e2ecd8', 3).line(52, 42, 58, 52, '#e2ecd8', 3)
+  } else if (o.arms === 'lift') {
+    p.line(14, 38, 12, 22, '#e2ecd8', 3).line(12, 22, 16, 12, '#e2ecd8', 3)
+    p.line(50, 38, 52, 22, '#e2ecd8', 3).line(52, 22, 48, 12, '#e2ecd8', 3)
+    for (let j = 0; j < 4; j++) sheet(p, 14 + j * 2, 4 + j * 2, 34 - j * 4, 5, j - 1, 90 + j)
+  } else {
+    p.line(14, 36, 6, 30, '#e2ecd8', 3).line(50, 36, 58, 30, '#e2ecd8', 3)
+  }
+  const heap = p.bake()
+  if (o.arms !== 'throw') return heap
+
+  // The armful on its way: pages spread toward the viewer.
+  const t = new Pix(64, 64)
+  const flying: [number, number, number][] = [[4, 10, -2], [20, 4, 1], [38, 8, -1], [50, 16, 2], [8, 24, 1], [44, 28, -2]]
+  flying.forEach(([x, y, sk], i) => sheet(t, x, y, 11, 7, sk, 70 + i))
+  const pages = t.bake()
+  burst(pages, 32, 22, 8, 13)
+  return stack(heap, pages)
+}
+
+function trashSprites(resolved: Surface): ProblemSprites {
+  const base: TrashPose = { shift: 0, arms: 'rest', eyes: 'look' }
+  const stand = trashHeap(base)
+  const walk = [0, 1, 2, 3].map((shift) => trashHeap({ ...base, shift }))
+  const attack = [trashHeap({ ...base, arms: 'lift', eyes: 'glare' }), trashHeap({ ...base, arms: 'throw', eyes: 'glare' })]
+  const pain = tint(trashHeap({ ...base, eyes: 'glare' }), '#ffffff', 0.3)
+  const set = problem(stand, walk, attack, pain, '#d9b86a', resolved)
+  // The pile is drawn big; as it settles into the tidy file it shrinks back to one tile.
+  const k = 1 / TRASH_SCALE
+  set.resolving = set.resolving.map((f, i) => (i === 0 ? f : rescale(f, k, k)))
+  set.scale = TRASH_SCALE
+  return set
 }
 
 // ---------------------------------------------------------------- pickups (32x32, placed on the floor)
@@ -841,7 +1264,15 @@ export function getSprites(): Sprites {
   if (sprites) return sprites
   const resolved = tidyFile(true)
   sprites = {
-    problems: { slop: slopSprites(resolved), hallucination: halSprites(resolved), loop: loopSprites(resolved) },
+    problems: {
+      slop: slopSprites(resolved),
+      hallucination: halSprites(resolved),
+      loop: loopSprites(resolved),
+      greenpr: greenPrSprites(resolved),
+      overthinker: overthinkerSprites(resolved),
+      subagent: subSprites(resolved),
+      trashmountain: trashSprites(resolved),
+    },
     pickups: {
       tokens: onFloor(pkTokens()),
       tokens_small: onFloor(pkTokensSmall()),

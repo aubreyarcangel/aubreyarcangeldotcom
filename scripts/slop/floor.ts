@@ -4,12 +4,13 @@
  * route bot's decisions (which tool, which problem, where to walk). The two
  * scripts differ only in how they turn a decision into input.
  */
-import { isLive, lineClear, playerSees } from '../../src/apps/slop/actors.ts'
+import { IGNORES, isDisguised, isLive, lineClear, playerSees } from '../../src/apps/slop/actors.ts'
 import { TAU } from '../../src/apps/slop/common.ts'
 import { DIRS } from '../../src/apps/slop/rules.ts'
 import type { Actor, Entity, Game, KeyId, Level, Player } from '../../src/apps/slop/rules.ts'
 import { LEVEL1 } from '../../src/apps/slop/level1.ts'
 import { LEVEL2 } from '../../src/apps/slop/level2.ts'
+import { TOOL_SLOTS } from '../../src/apps/slop/tools.ts'
 
 
 /** Angle wrapped to -PI..PI. */
@@ -110,7 +111,8 @@ export const bestToolSlot = (p: Player): 1 | 2 | 3 | 4 => (p.tokens > 0 ? (p.too
 
 /**
  * The nearest live problem the bot reacts to: one in view within `range`
- * tiles, or one within `touch` tiles with a clear line (behind or beside it).
+ * tiles, or one within `touch` tiles with a clear line (behind or beside it),
+ * leaving out a disguised Green PR and any its best tool would not affect.
  * Returns the actor and its distance, or null.
  */
 export function nearestProblem(g: Game, range: number, touch: number): { actor: Actor; dist: number } | null {
@@ -118,7 +120,8 @@ export function nearestProblem(g: Game, range: number, touch: number): { actor: 
   let best: Actor | null = null
   let bd = 1e9
   for (const a of g.actors) {
-    if (!isLive(a)) continue
+    // A disguised Green PR goes unnoticed, and one its best tool cannot touch is left alone.
+    if (!isLive(a) || isDisguised(a) || IGNORES[a.kind]?.includes(TOOL_SLOTS[bestToolSlot(p) - 1])) continue
     const d = Math.hypot(a.x - p.x, a.y - p.y)
     if (d > range || d >= bd) continue
     if (!(playerSees(g, a) || (d < touch && lineClear(g, p.x, p.y, a.x, a.y)))) continue

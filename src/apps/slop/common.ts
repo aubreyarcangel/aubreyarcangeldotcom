@@ -37,6 +37,10 @@ export const MSG = {
   lowContext: 'LOW CONTEXT',
   outOfTokens: 'OUT OF TOKENS',
   secret: 'UNDOCUMENTED FEATURE FOUND',
+  /** The Linter or Unit Test hits a Green PR: it ignores them. */
+  checksPass: 'CHECKS PASS. STILL WRONG',
+  /** Trash Mountain resolved. */
+  backlogCleared: 'BACKLOG CLEARED',
   /** Also the title footer's words and the phone SOUND button's label. */
   soundOn: 'SOUND ON',
   soundOff: 'SOUND OFF',

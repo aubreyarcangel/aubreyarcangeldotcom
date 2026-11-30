@@ -16,6 +16,7 @@ import type { Hud, ViewExtras, WorldSprite } from '../../src/apps/slop/render.ts
 import { idleInput, newGame, stepTic, PUSH_TICS } from '../../src/apps/slop/rules.ts'
 import { drawTitle, drawExceeded, drawPaused } from '../../src/apps/slop/screens.ts'
 import { getSprites } from '../../src/apps/slop/sprites.ts'
+import { buildExtras, createViewUi } from '../../src/apps/slop/view.ts'
 import { cliArgs, outDir, positiveInt, rel, usageError, writePng } from './lib.ts'
 
 const { flags } = cliArgs(['scale'])
@@ -56,14 +57,14 @@ interface View {
   over?: (frame: Surface) => void
   /** Door opening, 0 (closed) .. 64 (open), for every door. */
   doors?: number
-  /** Floor 2 instead of floor 1. */
+  /** Floor 2 instead of floor 1, drawn with its own problems and pickups unless `sprites` is given. */
   floor2?: boolean
 }
 function view(v: View) {
   const g = v.floor2 ? game2 : game
   ;[g.player.x, g.player.y, g.player.angle] = v.at
   for (const d of g.doors) d.steps = v.doors ?? 0
-  const ex: ViewExtras = { sprites: v.sprites ?? [], toolView: sp.tools.unittest.idle, hurtFlash: 0, pickupFlash: 0, hud: hud(v.hud), ...v.extras }
+  const ex: ViewExtras = { sprites: v.sprites ?? (v.floor2 ? buildExtras(g, createViewUi(2)).sprites : []), toolView: sp.tools.unittest.idle, hurtFlash: 0, pickupFlash: 0, hud: hud(v.hud), ...v.extras }
   painter.paint(frame, g, ex, { kind: 'none' })
   v.over?.(frame)
   save(frame, v.name)
@@ -146,6 +147,10 @@ view({ name: 'view-f2-build-hall', floor2: true, at: [33.5, 46.5, 150 * DEG], hu
 view({ name: 'view-f2-qa-lab', floor2: true, at: [33.5, 28.5, -45 * DEG], hud: { floor: 2 } })
 view({ name: 'view-f2-assembly', floor2: true, at: [4.5, 47.5, -60 * DEG], hud: { floor: 2 } })
 view({ name: 'view-f2-release-room', floor2: true, at: [44.5, 11.5, -60 * DEG], hud: { floor: 2 } })
+view({ name: 'view-f2-boss', floor2: true, at: [41.5, 9.5, 10 * DEG], hud: { floor: 2 } })
+view({ name: 'view-f2-pack', floor2: true, at: [38.5, 44.5, -90 * DEG], hud: { floor: 2 } })
+view({ name: 'view-f2-overthinker', floor2: true, at: [33.5, 22.5, 0], hud: { floor: 2 } })
+view({ name: 'view-f2-green-pr', floor2: true, at: [10.5, 20.5, -60 * DEG], hud: { floor: 2 } })
 
 // ---- the kitchenette's secret wall (20,53), pushed east from (19,53) by the real rules, caught mid-slide.
 {

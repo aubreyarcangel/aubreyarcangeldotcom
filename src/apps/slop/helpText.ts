@@ -99,6 +99,26 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
             description: 'Fast, low to the ground, and keeps coming back for another turn.',
             sprite: 'problem:loop',
           },
+          {
+            name: 'Green PR',
+            description: 'Looks fine. Passes the checks it was shown. Is not fine. Needs better evals.',
+            sprite: 'problem:greenpr',
+          },
+          {
+            name: 'Overthinker',
+            description: 'Slow, and takes a lot of tool calls to resolve. Considering its options.',
+            sprite: 'problem:overthinker',
+          },
+          {
+            name: 'Sub-agent',
+            description: 'Never works alone. Arrives in packs, each one sure it was delegated.',
+            sprite: 'problem:subagent',
+          },
+          {
+            name: 'Trash Mountain',
+            description: 'The boss. A backlog of unreviewed generated files, folded into one very large pile.',
+            sprite: 'problem:trashmountain',
+          },
         ],
       },
     ],
@@ -215,8 +235,11 @@ export function spriteSurface(key: SpriteKey): Surface | undefined {
   const sprites = getSprites()
   const art = getArt()
   switch (group) {
-    case 'problem':
-      return (sprites.problems as Record<string, { stand: Surface } | undefined>)[name]?.stand
+    case 'problem': {
+      const set = (sprites.problems as Record<string, { stand: Surface; walk: Surface[] } | undefined>)[name]
+      // A Green PR stands disguised as a resolved file; help shows it found out, so the tell is left to find.
+      return name === 'greenpr' ? set?.walk[0] : set?.stand
+    }
     case 'tool':
       return (sprites.tools as Record<string, { icon: Surface } | undefined>)[name]?.icon
     case 'pickup':

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { isLive } from './actors.ts'
+import { buildAreas, isLive, lineClear, packsOf } from './actors.ts'
 import { TIC_RATE, wrapAngle } from './common.ts'
 import { FLOORS } from './floors.ts'
 import { LEVEL1 } from './level1.ts'
@@ -185,13 +185,33 @@ describe('level 2 layout', () => {
       [10, 6, 1, 1, 1, 5, 1, 1, 1],
     )
     assert.equal(lv.secrets.length, 2)
-    assert.equal(lv.parSeconds, 135)
+    assert.equal(lv.parSeconds, 140)
   })
 
   it('everything is reachable with the keys; the floppy disk and SKILL.md only by pushing walls', () => {
     for (const p of [...lv.pickups, ...lv.keys, ...lv.spawns]) assert.equal(all[idx(p)], 1, `${p.x},${p.y}`)
     assert.deepEqual(lv.pickups.filter(inSecret).map((p) => p.item).sort(), ['floppy', 'skill'])
     for (const s of lv.spawns) assert.ok(!inSecret(s), 'no problems in secrets')
+  })
+
+  it('places the new problems: two packs of three, an Overthinker, two Green PRs and Trash Mountain', () => {
+    const kinds: Record<string, number> = {}
+    for (const sp of lv.spawns) kinds[sp.type] = (kinds[sp.type] ?? 0) + 1
+    assert.deepEqual([kinds.subagent, kinds.overthinker, kinds.greenpr, kinds.trashmountain], [6, 1, 2, 1])
+    const packs = packsOf(lv, buildAreas(lv)).filter((k) => k >= 0)
+    assert.deepEqual(
+      [...new Set(packs)].map((k) => packs.filter((x) => x === k).length),
+      [3, 3],
+    )
+  })
+
+  it('Trash Mountain stands in the release room, in view from the API-key door, with open floor around it', () => {
+    const boss = lv.spawns.find((sp) => sp.type === 'trashmountain')!
+    const door = lv.doors.find((d) => d.lock === 'api')!
+    const g = newGame(lv)
+    assert.ok(lineClear(g, door.x + 0.5, door.y + 0.5, boss.x, boss.y), 'seen from the door')
+    for (let y = Math.floor(boss.y) - 1; y <= Math.floor(boss.y) + 1; y++)
+      for (let x = Math.floor(boss.x) - 1; x <= Math.floor(boss.x) + 1; x++) assert.equal(lv.walls[y * n + x], 0, `wall at ${x},${y}`)
   })
 
   it('the eval suite is early: in reach of the start with no keys', () => {

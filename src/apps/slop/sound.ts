@@ -108,12 +108,26 @@ const PICKUP: Record<PickupKind, SfxName> = {
   tool_evals: 'pickupTool',
   tool_verifier: 'pickupTool',
 }
-/** null: a hallucination is silent when it notices you, by design. */
-const ALERT: Record<ProblemKind, SfxName | null> = { slop: 'slopAlert', hallucination: null, loop: 'loopAlert' }
+/** null: a hallucination is silent when it notices you, by design. Sub-agents share the loop's beeps. */
+const ALERT: Record<ProblemKind, SfxName | null> = {
+  slop: 'slopAlert',
+  hallucination: null,
+  loop: 'loopAlert',
+  // A Green PR dropping its disguise borrows the slop's groan.
+  greenpr: 'slopAlert',
+  overthinker: 'slopAlert',
+  subagent: 'loopAlert',
+  trashmountain: 'slopAlert',
+}
 const ATTACK: Record<ProblemKind, SfxName> = {
   slop: 'slopAttack',
   hallucination: 'hallucinationAttack',
   loop: 'loopAttack',
+  greenpr: 'slopAttack',
+  overthinker: 'slopAttack',
+  subagent: 'loopAttack',
+  // Trash Mountain flings files the way slop does, only more of them.
+  trashmountain: 'slopAttack',
 }
 /** The floor-complete jingle starts this long after the DEPLOY switch. */
 const JINGLE_DELAY = 0.45
@@ -166,6 +180,9 @@ export function cuesFor(e: GameEvent, scene: Scene): Cue[] {
       return atActor('problemPain', e.actor, 0.3)
     case 'resolved':
       return atActor('problemResolved', e.actor, 0.6)
+    // Trash Mountain below half: it shudders, never faint.
+    case 'bossHalf':
+      return atActor('problemPain', e.actor, 0.6)
     case 'hurt':
       return own('hurt', Math.min(1, 0.6 + e.amount / 25))
     case 'powerupEnded':

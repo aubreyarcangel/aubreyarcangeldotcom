@@ -35,7 +35,7 @@ import { LEVEL1 } from '../../src/apps/slop/level1.ts'
 import { newGame, POWERUP_TICS } from '../../src/apps/slop/rules.ts'
 import type { Actor, Door, Entity, Game, Player } from '../../src/apps/slop/rules.ts'
 import { getSprites } from '../../src/apps/slop/sprites.ts'
-import { aimTarget, toolSlot } from '../../src/apps/slop/tools.ts'
+import { aimTarget, aimTargets, toolSlot } from '../../src/apps/slop/tools.ts'
 import { launchChrome, sleep } from './cdp.ts'
 import type { Box, Chrome, Page } from './cdp.ts'
 import { bearing, bestToolSlot, navigate, nearestProblem, newNav, roomOf } from './floor.ts'
@@ -371,7 +371,8 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       const diff = bearing(g, target.x, target.y)
       if (Math.abs(diff) > 20 * DEG) want.add(diff > 0 ? 'ArrowRight' : 'ArrowLeft').add('ShiftLeft')
       else if (Math.abs(diff) > 2 * DEG) want.add(diff > 0 ? 'ArrowRight' : 'ArrowLeft')
-      if (aimTarget(g)) {
+      // Only at its own target: a disguised Green PR in the cone is a resolved file to the bot.
+      if (aimTargets(g).some((t) => t.actor === target)) {
         if (p.tool === 'evals' || p.tool === 'verifier') fire = true
         else fire = fireToggle = !fireToggle
       }

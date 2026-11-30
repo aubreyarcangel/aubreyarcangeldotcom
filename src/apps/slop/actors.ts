@@ -5,11 +5,12 @@
  * Each problem stands still until it notices the player (sight within its
  * field of view, or hearing a token-using tool in a connected area), then
  * works toward the player tile by tile, opening plain doors on the way, and
- * attacks the player's context. All timings are in 70 Hz tics and distances
- * in tiles.
+ * attacks the player's context. Sub-agents come in packs that notice
+ * together. Trash Mountain, the boss, stays put instead and spawns slop of
+ * its own. All timings are in 70 Hz tics and distances in tiles.
  */
-import { MSG, rnd, say, tileGap, wrapAngle } from './common.ts'
-import type { Actor, ActorState, Game, Level, ProblemKind } from './rules.ts'
+import { MSG, rnd, say, TIC_RATE, tileGap, wrapAngle } from './common.ts'
+import type { Actor, ActorState, Game, Level, ProblemKind, ToolId } from './rules.ts'
 
 // ---------------------------------------------------------------- constants
 
@@ -37,35 +38,97 @@ export const PROBLEM_SPECS: Record<
   slop: { hp: 25, chaseSpeed: 1536 * SPEED, points: 100, dropsTokens: true, opensDoors: true, feelsPain: true },
   hallucination: { hp: 50, chaseSpeed: 2560 * SPEED, points: 400, dropsTokens: true, opensDoors: true, feelsPain: true },
   loop: { hp: 1, chaseSpeed: 3000 * SPEED, points: 200, dropsTokens: false, opensDoors: false, feelsPain: false },
+  greenpr: { hp: 40, chaseSpeed: 2048 * SPEED, points: 300, dropsTokens: true, opensDoors: true, feelsPain: true },
+  // Half Slop's pace, and it does not flinch: a tool hit never cuts its wind-up short.
+  overthinker: { hp: 150, chaseSpeed: 768 * SPEED, points: 500, dropsTokens: true, opensDoors: true, feelsPain: false },
+  // Drops tokens only as the last of its pack to be resolved (see damageProblem).
+  subagent: { hp: 15, chaseSpeed: 2048 * SPEED, points: 100, dropsTokens: true, opensDoors: true, feelsPain: true },
+  trashmountain: { hp: 600, chaseSpeed: 0, points: 5000, dropsTokens: true, opensDoors: false, feelsPain: false },
 }
+/**
+ * Sub-agents whose spawn tiles are at most this many tiles apart on both
+ * axes, in the same area, are one pack (and so is anyone near any of them).
+ */
+export const PACK_RANGE = 3
+
+/** Tools that do nothing to a kind of problem (the hit still costs its token). */
+export const IGNORES: Partial<Record<ProblemKind, readonly ToolId[]>> = { greenpr: ['linter', 'unittest'] }
+/** A disguised Green PR shows itself when the player comes within this many tiles. */
+export const REVEAL_TILES = 2
+
+/** Context the Overthinker's one heavy hit takes, when it lands. */
+export const OVERTHINK_HIT = 25
+
+/** Trash Mountain spawns a slop this often (tics) from half its starting value up... */
+export const BOSS_SPAWN_TICS = 6 * TIC_RATE
+/** ...and this often below half, when it also throws files. */
+export const BOSS_SPAWN_TICS_HALF = 4 * TIC_RATE
+/** Most slop of its own it keeps alive at once. */
+export const BOSS_MAX_SPAWNED = 4
+/** Chance (of 256) per thinking tic below half that it throws files when it has a clear line. */
+export const BOSS_THROW_CHANCE = 3
+/** Context a thrown file takes: this plus 0..7. */
+export const BOSS_THROW_DAMAGE = 6
+/**
+ * Half the width, in tiles, of a problem drawn wider than one tile (Trash
+ * Mountain is drawn TRASH_SCALE tiles wide): aiming anywhere on its body counts.
+ */
+export const BODY_HALF_WIDTH: Partial<Record<ProblemKind, number>> = { trashmountain: 0.8 }
 
 /** One frame of a problem's animation. `act` fires as the step ends. */
 interface Step {
   frame: number
   tics: number
   think: boolean
-  act?: 'ranged' | 'close'
+  act?: 'ranged' | 'close' | 'heavy' | 'throw'
 }
 const st = (frame: number, tics: number, think = false, act?: Step['act']): Step => ({ frame, tics, think, act })
 
 /** The walk cycle: four frames with a short pause after the first and third. */
 const WALK: readonly Step[] = [st(0, 10, true), st(0, 3), st(1, 8, true), st(2, 10, true), st(2, 3), st(3, 8, true)]
+/**
+ * The Overthinker walks four cycles (168 tics), then stands still for 72
+ * tics (about 1 s) on walk frames 4 to 6, its thought bubble filling with
+ * dots, and walks on.
+ */
+export const PONDER_FRAME = 4
+const OVERTHINK_WALK: readonly Step[] = [
+  ...WALK,
+  ...WALK,
+  ...WALK,
+  ...WALK,
+  st(PONDER_FRAME, 24),
+  st(PONDER_FRAME + 1, 24),
+  st(PONDER_FRAME + 2, 24),
+]
+const walkFor = (a: Actor) => (a.kind === 'overthinker' ? OVERTHINK_WALK : WALK)
 const PAIN: readonly Step[] = [st(0, 10)]
 const ATTACK: Record<ProblemKind, readonly Step[]> = {
   slop: [st(0, 20), st(1, 20, false, 'ranged'), st(0, 20)],
   hallucination: [st(0, 6), st(1, 20, false, 'ranged'), st(0, 10)],
   loop: [st(0, 10), st(1, 10, false, 'close'), st(1, 10), st(0, 10), st(0, 10)],
+  greenpr: [st(0, 12), st(1, 16, false, 'ranged'), st(0, 12)],
+  // A 100-tic wind-up (about 1.4 s) in plain view; the hit lands as it ends, then a long follow-through.
+  overthinker: [st(0, 100, false, 'heavy'), st(1, 40)],
+  subagent: [st(0, 10), st(1, 16, false, 'ranged'), st(0, 14)],
+  trashmountain: [st(0, 20), st(1, 16, false, 'throw'), st(1, 10), st(0, 14)],
 }
+/** Extra halvings of a ranged attack's damage, for problems with a light touch. */
+const RANGED_SOFTEN: Partial<Record<ProblemKind, number>> = { subagent: 2 }
 const RESOLVING: Record<ProblemKind, readonly Step[]> = {
   slop: [st(0, 15), st(1, 15), st(2, 15)],
   hallucination: [st(0, 11), st(1, 11), st(2, 11)],
   loop: [st(0, 15), st(1, 15), st(2, 15)],
+  greenpr: [st(0, 15), st(1, 15), st(2, 15)],
+  overthinker: [st(0, 18), st(1, 18), st(2, 18)],
+  subagent: [st(0, 10), st(1, 10), st(2, 10)],
+  trashmountain: [st(0, 24), st(1, 24), st(2, 24)],
 }
 
 function stepsFor(a: Actor): readonly Step[] | null {
   switch (a.state) {
     case 'walk':
-      return WALK
+      return walkFor(a)
     case 'attack':
       return ATTACK[a.kind]
     case 'pain':
@@ -96,6 +159,13 @@ function between(a: number, b: number): number {
 
 /** Is this problem still in play (blocking, targetable, thinking)? */
 export const isLive = (a: Actor) => a.state !== 'resolving' && a.state !== 'resolved'
+
+/**
+ * Is this a Green PR still passing for a resolved file? It stands still,
+ * neither sees nor hears, and does not block the player, until the player
+ * comes near or a tool that works on it lands.
+ */
+export const isDisguised = (a: Actor) => a.kind === 'greenpr' && !a.alerted && isLive(a)
 
 // ---------------------------------------------------------------- areas
 
@@ -264,11 +334,35 @@ export function playerSees(game: Game, a: Actor): boolean {
 
 // ---------------------------------------------------------------- spawn
 
+/**
+ * Pack per spawn: sub-agents in the same area within PACK_RANGE of a pack
+ * mate share a pack, numbered by its first spawn in map order; -1 for every
+ * other kind. A lone sub-agent is a pack of one.
+ */
+export function packsOf(level: Level, areas: Areas): number[] {
+  const n = level.size
+  const area = (s: Level['spawns'][number]) => areas.of[Math.floor(s.y) * n + Math.floor(s.x)]
+  const pack = level.spawns.map((s, i) => (s.type === 'subagent' ? i : -1))
+  const root = (i: number): number => (pack[i] === i ? i : (pack[i] = root(pack[i])))
+  level.spawns.forEach((s, i) => {
+    if (s.type !== 'subagent') return
+    for (let j = 0; j < i; j++) {
+      const o = level.spawns[j]
+      if (o.type !== 'subagent' || area(o) !== area(s)) continue
+      if (tileGap(Math.floor(s.x), Math.floor(s.y), Math.floor(o.x), Math.floor(o.y)) > PACK_RANGE) continue
+      const [a, b] = [root(i), root(j)]
+      pack[Math.max(a, b)] = Math.min(a, b)
+    }
+  })
+  return pack.map((p, i) => (p < 0 ? -1 : root(i)))
+}
+
 /** A problem standing at each spawn, facing down its longest open line of floor. */
 export function spawnProblems(level: Level, areas: Areas): Actor[] {
   const n = level.size
   const floor = (x: number, y: number) => level.walls[y * n + x] === 0 && level.doorAt[y * n + x] < 0
-  return level.spawns.map((s): Actor => {
+  const packs = packsOf(level, areas)
+  return level.spawns.map((s, i): Actor => {
     const tx = Math.floor(s.x)
     const ty = Math.floor(s.y)
     let dir = E
@@ -298,6 +392,10 @@ export function spawnProblems(level: Level, areas: Areas): Actor[] {
       dist: 0,
       door: -1,
       area: areas.of[ty * n + tx],
+      checksPassed: false,
+      pack: packs[i],
+      parent: -1,
+      spawnTics: BOSS_SPAWN_TICS,
     }
   })
 }
@@ -315,7 +413,11 @@ export function enter(a: Actor, state: ActorState): void {
 
 const indexOf = (game: Game, a: Actor) => game.actors.indexOf(a)
 
-/** The problem has noticed the player: start working toward them. */
+/** Live problems in `a`'s pack, other than `a` itself. */
+const packMates = (game: Game, a: Actor) =>
+  a.pack < 0 ? [] : game.actors.filter((o) => o !== a && o.pack === a.pack && isLive(o))
+
+/** The problem has noticed the player: start working toward them. Its whole pack notices too. */
 export function notice(game: Game, a: Actor): void {
   if (a.alerted) return
   a.alerted = true
@@ -329,23 +431,33 @@ export function notice(game: Game, a: Actor): void {
   enter(a, 'walk')
   // Hallucinations are confident and quiet about it.
   if (a.kind !== 'hallucination') game.events.push({ type: 'alerted', kind: a.kind, actor: indexOf(game, a) })
+  for (const o of packMates(game, a)) notice(game, o)
 }
 
 /** What a tool's effect of `amount` takes from a problem: unalerted problems take double. */
 export const effectOn = (a: Actor, amount: number) => (a.alerted ? amount : amount * 2)
 
-/** Apply a tool's effect (see `effectOn`). Returns true if resolved. */
-export function damageProblem(game: Game, a: Actor, amount: number): boolean {
+/**
+ * Apply a tool's effect (see `effectOn`). `lost` overrides what the problem
+ * loses, for a tool that worked out every target's share before any landed.
+ * Returns true if resolved.
+ */
+export function damageProblem(game: Game, a: Actor, amount: number, lost = effectOn(a, amount)): boolean {
   if (!isLive(a)) return false
-  a.hp -= effectOn(a, amount)
+  const before = a.hp
+  a.hp -= lost
   const actor = indexOf(game, a)
+  const spec = PROBLEM_SPECS[a.kind]
   if (a.hp <= 0) {
-    const spec = PROBLEM_SPECS[a.kind]
     enter(a, 'resolving')
     a.door = -1
-    game.score += spec.points
-    game.resolved++
-    if (spec.dropsTokens) {
+    // Spawned in play: tokens as usual, but no points and no part in the Resolved ratio.
+    if (a.parent < 0) {
+      game.score += spec.points
+      game.resolved++
+    }
+    // A pack drops its tokens once, from the last of it to go.
+    if (spec.dropsTokens && !packMates(game, a).length) {
       game.entities.push({
         kind: 'pickup',
         item: 'tokens_drop',
@@ -356,7 +468,16 @@ export function damageProblem(game: Game, a: Actor, amount: number): boolean {
       })
     }
     game.events.push({ type: 'resolved', kind: a.kind, actor })
+    if (a.kind === 'trashmountain') {
+      say(game, MSG.backlogCleared)
+      resolveSpawned(game, actor)
+    }
     return true
+  }
+  if (a.kind === 'trashmountain' && before * 2 >= spec.hp && a.hp * 2 < spec.hp) {
+    game.events.push({ type: 'bossHalf', kind: a.kind, actor })
+    // Below half it spawns faster from now, not from after the next spawn.
+    a.spawnTics = Math.min(a.spawnTics, BOSS_SPAWN_TICS_HALF)
   }
   notice(game, a)
   if (PROBLEM_SPECS[a.kind].feelsPain) {
@@ -364,6 +485,15 @@ export function damageProblem(game: Game, a: Actor, amount: number): boolean {
     game.events.push({ type: 'pain', kind: a.kind, actor })
   }
   return false
+}
+
+/** Everything problem `parent` spawned goes with it: resolved, with no tokens, points or events. */
+function resolveSpawned(game: Game, parent: number): void {
+  for (const o of game.actors) {
+    if (o.parent !== parent || !isLive(o)) continue
+    enter(o, 'resolving')
+    o.door = -1
+  }
 }
 
 /** Take context from the player. `from` is the problem responsible. */
@@ -512,7 +642,7 @@ function settle(game: Game, a: Actor): void {
   a.area = areaAt(game, a.x, a.y, a.area)
 }
 
-/** Slop and hallucinations: attack when there is a clear line, otherwise close in. */
+/** Slop, hallucinations, overthinkers and sub-agents: attack when there is a clear line, otherwise close in. */
 function thinkChase(game: Game, a: Actor): void {
   const p = game.player
   let dodge = false
@@ -576,8 +706,20 @@ function thinkLoop(game: Game, a: Actor): void {
   }
 }
 
+/** A disguised Green PR shows itself the moment the player is near, with a clear line. */
+function thinkDisguised(game: Game, a: Actor): void {
+  if (!game.areaLinked[a.area]) return
+  const p = game.player
+  if (tileGap(a.tx, a.ty, Math.floor(p.x), Math.floor(p.y)) > REVEAL_TILES) return
+  if (lineClear(game, a.x, a.y, p.x, p.y)) notice(game, a)
+}
+
 /** A standing problem watches and listens, then reacts after a short delay. */
 function thinkStand(game: Game, a: Actor): void {
+  if (isDisguised(a)) {
+    thinkDisguised(game, a)
+    return
+  }
   if (a.reaction > 0) {
     if (--a.reaction > 0) return
     notice(game, a)
@@ -586,6 +728,84 @@ function thinkStand(game: Game, a: Actor): void {
   if (!game.areaLinked[a.area]) return
   if (!game.noise && !problemSees(game, a)) return
   a.reaction = a.kind === 'slop' ? 1 + (rnd(game) >> 2) : a.kind === 'hallucination' ? 2 : 1 + (rnd(game) >> 3)
+}
+
+// ---------------------------------------------------------------- Trash Mountain
+
+/** Below half its starting value: spawns faster and throws files. */
+const bossHalf = (a: Actor) => a.hp * 2 < PROBLEM_SPECS[a.kind].hp
+
+/**
+ * Put a fresh slop, already after the player, on a free floor tile next to
+ * problem `a`. False if there is no room.
+ */
+function spawnSlop(game: Game, a: Actor): boolean {
+  const lv = game.level
+  const n = lv.size
+  const p = game.player
+  const floor = (x: number, y: number) =>
+    x >= 0 && y >= 0 && x < n && y < n && lv.walls[y * n + x] === 0 && lv.doorAt[y * n + x] < 0
+  const first = rnd(game) & 7
+  for (let k = 0; k < 8; k++) {
+    const d = (first + k) & 7
+    const x = a.tx + DX[d]
+    const y = a.ty + DY[d]
+    if (!floor(x, y) || claimed(game, a, x, y)) continue
+    // Nor where a problem still stands while walking out of the tile.
+    if (game.actors.some((o) => isLive(o) && Math.floor(o.x) === x && Math.floor(o.y) === y)) continue
+    // No squeezing out between two walls on a diagonal.
+    if (d & 1 && (!floor(x, a.ty) || !floor(a.tx, y))) continue
+    if (Math.abs(x + 0.5 - p.x) < MIN_ACTOR_DIST && Math.abs(y + 0.5 - p.y) < MIN_ACTOR_DIST) continue
+    const slop: Actor = {
+      kind: 'slop',
+      x: x + 0.5,
+      y: y + 0.5,
+      facing: Math.atan2(p.y - y - 0.5, p.x - x - 0.5),
+      state: 'stand',
+      frame: 0,
+      hp: PROBLEM_SPECS.slop.hp,
+      alerted: false,
+      firstMove: false,
+      reaction: 0,
+      step: 0,
+      tics: 0,
+      speed: 0,
+      dir: NONE,
+      tx: x,
+      ty: y,
+      dist: 0,
+      door: -1,
+      area: areaAt(game, x + 0.5, y + 0.5, a.area),
+      checksPassed: false,
+      pack: -1,
+      parent: indexOf(game, a),
+      spawnTics: 0,
+    }
+    game.actors.push(slop)
+    notice(game, slop)
+    return true
+  }
+  return false
+}
+
+/** Every tic once it has noticed the player: turn to face them and keep the slop coming. */
+function bossTic(game: Game, a: Actor): void {
+  const p = game.player
+  a.facing = Math.atan2(p.y - a.y, p.x - a.x)
+  a.dir = (Math.round(a.facing / (Math.PI / 4)) + 8) & 7
+  if (--a.spawnTics > 0) return
+  const self = indexOf(game, a)
+  let live = 0
+  for (const o of game.actors) if (o.parent === self && isLive(o)) live++
+  if (live < BOSS_MAX_SPAWNED) spawnSlop(game, a)
+  a.spawnTics = bossHalf(a) ? BOSS_SPAWN_TICS_HALF : BOSS_SPAWN_TICS
+}
+
+/** Trash Mountain never moves; below half it throws files when it has a clear line. */
+function thinkBoss(game: Game, a: Actor): void {
+  if (!bossHalf(a) || !game.areaLinked[a.area]) return
+  const p = game.player
+  if (lineClear(game, a.x, a.y, p.x, p.y) && rnd(game) < BOSS_THROW_CHANCE) enter(a, 'attack')
 }
 
 // ---------------------------------------------------------------- attacks
@@ -600,7 +820,33 @@ function rangedAttack(game: Game, a: Actor): void {
   const chance = (running ? 160 : 256) - gap * (playerSees(game, a) ? 16 : 8)
   const hit = rnd(game) < chance
   game.events.push({ type: 'attack', kind: a.kind, actor: indexOf(game, a), hit })
-  if (hit) hurtPlayer(game, rnd(game) >> (gap < 2 ? 2 : gap < 4 ? 3 : 4), a)
+  if (hit) hurtPlayer(game, rnd(game) >> ((gap < 2 ? 2 : gap < 4 ? 3 : 4) + (RANGED_SOFTEN[a.kind] ?? 0)), a)
+}
+
+/**
+ * The Overthinker's hit, at the end of its wind-up: it always lands if the
+ * problem still has a clear line to the player at that moment, at any range,
+ * and never through a wall or a shut door.
+ */
+function heavyAttack(game: Game, a: Actor): void {
+  const p = game.player
+  const hit = game.areaLinked[a.area] === 1 && lineClear(game, a.x, a.y, p.x, p.y)
+  game.events.push({ type: 'attack', kind: a.kind, actor: indexOf(game, a), hit })
+  if (hit) hurtPlayer(game, OVERTHINK_HIT, a)
+}
+
+/** A thrown armful of files: falls off less with distance than slop's, and hits harder. */
+function throwFiles(game: Game, a: Actor): void {
+  if (!game.areaLinked[a.area]) return
+  const p = game.player
+  if (!lineClear(game, a.x, a.y, p.x, p.y)) return
+  const [px, py] = playerTile(game)
+  const gap = tileGap(a.tx, a.ty, px, py)
+  const running = p.thrust >= RUN_THRESHOLD
+  const chance = (running ? 176 : 256) - gap * (playerSees(game, a) ? 8 : 4)
+  const hit = rnd(game) < chance
+  game.events.push({ type: 'attack', kind: a.kind, actor: indexOf(game, a), hit })
+  if (hit) hurtPlayer(game, BOSS_THROW_DAMAGE + (rnd(game) >> 5), a)
 }
 
 function closeAttack(game: Game, a: Actor): void {
@@ -621,12 +867,15 @@ function updateProblem(game: Game, a: Actor): void {
     return
   }
   if (a.state === 'resolved') return
+  if (a.kind === 'trashmountain' && a.state !== 'resolving') bossTic(game, a)
   let steps = stepsFor(a)!
   a.tics--
   while (a.tics <= 0) {
     const act = steps[a.step].act
     if (act === 'ranged') rangedAttack(game, a)
     else if (act === 'close') closeAttack(game, a)
+    else if (act === 'heavy') heavyAttack(game, a)
+    else if (act === 'throw') throwFiles(game, a)
     if (++a.step >= steps.length) {
       if (a.state === 'resolving') {
         enter(a, 'resolved')
@@ -635,13 +884,14 @@ function updateProblem(game: Game, a: Actor): void {
       // Attacks and pain both go back to working the problem.
       a.state = 'walk'
       a.step = 0
-      steps = WALK
+      steps = walkFor(a)
     }
     a.tics += steps[a.step].tics
     a.frame = steps[a.step].frame
   }
   if (steps[a.step].think) {
     if (a.kind === 'loop') thinkLoop(game, a)
+    else if (a.kind === 'trashmountain') thinkBoss(game, a)
     else thinkChase(game, a)
   }
 }
