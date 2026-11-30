@@ -222,4 +222,19 @@ describe('sfx player', () => {
     assert.notEqual(ctx(), first)
     assert.ok(play().length > 0)
   })
+
+  it("a closed context's resume() settling late leaves the new context's resume alone", async () => {
+    const { sfx, ctx } = setUp('suspended')
+    sfx.unlock()
+    const first = ctx()
+    first.state = 'closed'
+    sfx.unlock()
+    const second = ctx()
+    assert.notEqual(second, first)
+    assert.equal(second.resumes, 1)
+    first.settle(true)
+    await settled()
+    sfx.unlock()
+    assert.equal(second.resumes, 1, 'its own resume is still pending')
+  })
 })

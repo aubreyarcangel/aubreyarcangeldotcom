@@ -414,10 +414,12 @@ export function createSfx(Ctor?: AudioCtor): SfxPlayer {
       // 'interrupted' is Safari's word for a context paused by the system.
       if (ctx.state !== 'running' && !resuming) {
         resuming = true
-        ctx.resume().then(
-          () => (resuming = false),
-          () => (resuming = false),
-        )
+        const c = ctx
+        // Only for this context: a replaced one settling late changes nothing.
+        const settled = () => {
+          if (ctx === c) resuming = false
+        }
+        c.resume().then(settled, settled)
       }
     },
     play(name, opts) {
