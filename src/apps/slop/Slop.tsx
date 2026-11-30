@@ -815,8 +815,7 @@ function TouchControls({ on, soundOn }: { on: ControlHandlers; soundOn: boolean 
         <button
           type='button'
           tabIndex={-1}
-          className='slop-btn'
-          style={{ minHeight: 28, fontSize: 11 }}
+          className='slop-btn slop-btn--sound'
           aria-pressed={soundOn}
           onPointerDown={(e) => {
             e.preventDefault()

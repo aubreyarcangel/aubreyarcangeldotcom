@@ -186,6 +186,12 @@
   min-height: 52px;
 }
 
+/* The SOUND switch: a short, small-print button in every layout (two classes so it beats the overlay size). */
+.slop-btn.slop-btn--sound {
+  min-height: 28px;
+  font-size: 11px;
+}
+
 /* ---- floor-complete dialog, centered over the 3D view (the top 160 of 200 canvas lines; the status bar stays visible) ---- */
 
 .slop-tally {
