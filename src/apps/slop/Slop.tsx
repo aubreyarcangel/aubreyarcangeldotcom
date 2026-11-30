@@ -223,6 +223,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       for (const e of g.events) {
         if (e.type === 'resolved') cue('resolved')
         else if (e.type === 'hurt') cue('hurt')
+        else if (e.type === 'secret') cue('secret')
         else if (e.type === 'exceeded') {
           s.exceededAt = performance.now()
           clearInput()

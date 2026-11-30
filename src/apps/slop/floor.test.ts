@@ -88,11 +88,10 @@ describe('level 1 pickups', () => {
   const lv = LEVEL1
   const count = (item: PickupKind) => lv.pickups.filter((p) => p.item === item).length
   const idx = (p: Point) => Math.floor(p.y) * lv.size + Math.floor(p.x)
-  const inSecret = (p: Point) => {
-    // The two secret rooms sit behind the push walls; flood from each.
-    const open = reachable(lv, lv.start, { approval: true, api: true })
-    return !open[idx(p)]
-  }
+  const all = reachable(lv, lv.start, { approval: true, api: true })
+  // The two secret rooms sit behind the push walls: shut while the walls stay put.
+  const sealed = reachable(lv, lv.start, { approval: true, api: true }, { pushWalls: false })
+  const inSecret = (p: Point) => !sealed[idx(p)]
 
   it('has the planned counts', () => {
     assert.deepEqual(
@@ -107,7 +106,8 @@ describe('level 1 pickups', () => {
     assert.equal(g.problemsTotal, lv.spawns.length)
   })
 
-  it('everything is reachable with the keys except what the two secret rooms hold', () => {
+  it('everything is reachable with the keys; the two secret rooms only by pushing their walls', () => {
+    for (const p of lv.pickups) assert.equal(all[idx(p)], 1, `${p.item} at ${p.x},${p.y}`)
     const hidden = lv.pickups.filter(inSecret)
     assert.deepEqual(hidden.map((p) => p.item).sort(), ['gpu', 'tool_verifier'])
     // ...and the two hidden items are in different secret rooms, each next to a push wall.
