@@ -18,7 +18,11 @@
     "lint": "oxlint",
     "test": "node --test 'src/**/*.test.ts'",
     "check": "tsc -b && oxlint --deny-warnings && npm test",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "slop:frames": "node scripts/slop/frames.ts",
+    "slop:sprites": "node scripts/slop/sheet.ts",
+    "slop:balance": "node scripts/slop/balance.ts",
+    "slop:browser": "node scripts/slop/browser.ts"
   },
   "dependencies": {
     "@react95/core": "^10.4.8",

@@ -4,6 +4,9 @@ node_modules
 # production
 dist
 
+# script output (npm run slop:*)
+.artifacts
+
 # misc
 .DS_Store
 *.log
