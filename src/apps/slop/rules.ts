@@ -395,10 +395,8 @@ export interface PushWall {
   dy: number
   /** Tiles it travels in all: 1 or 2 (PUSH_DIST). */
   dist: number
-  /** Tics moved so far. */
+  /** Tics moved so far; tics / PUSH_TICS is how many tiles along from (x, y) the block sits. */
   tics: number
-  /** Tiles moved so far (tics / PUSH_TICS): the block sits this far along from (x, y). */
-  offset: number
   /** Wall id (texture) it carries. */
   wall: number
 }
@@ -810,7 +808,7 @@ function pushSecret(game: Game, x: number, y: number): void {
   const wall = lv.walls[y * lv.size + x]
   // The tile it is entering blocks from the start, like the one it is leaving.
   lv.walls[(y + dy) * lv.size + x + dx] = wall
-  game.pushwall = { x, y, dx, dy, dist, tics: 0, offset: 0, wall }
+  game.pushwall = { x, y, dx, dy, dist, tics: 0, wall }
   game.secretsPushed[k] = 1
   game.secretsFound++
   say(game, MSG.secret)
@@ -836,7 +834,6 @@ function updatePushwall(game: Game): void {
   const at = w.tics / PUSH_TICS
   if (at > 0 && Number.isInteger(at) && !lv.walls[ahead(at)] && !enter(at)) return
   w.tics++
-  w.offset = w.tics / PUSH_TICS
   if (w.tics % PUSH_TICS) return
   const k = w.tics / PUSH_TICS
   // Fully into tile k: the tile behind it is open floor now.

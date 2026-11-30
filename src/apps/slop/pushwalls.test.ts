@@ -309,7 +309,6 @@ describe('push wall rendering', () => {
       at(g, 3.5, 3.5, 0)
       use(g)
       g.pushwall!.tics = 0
-      g.pushwall!.offset = 0
       at(g, 1.5, 3.2, deg)
       const after = frame()
       painter.paint(after, g, extras(), { kind: 'none' })

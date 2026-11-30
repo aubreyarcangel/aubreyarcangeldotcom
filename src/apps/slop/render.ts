@@ -11,7 +11,7 @@
  */
 import { KEY_COLORS, getArt, measure, pack, raised, sunken, surface, fillRect, F3, F5 } from './art.ts'
 import type { Art, Font, Surface } from './art.ts'
-import { WALL } from './rules.ts'
+import { PUSH_TICS, WALL } from './rules.ts'
 
 export const SCREEN_W = 320
 export const SCREEN_H = 200
@@ -64,10 +64,11 @@ export interface RenderWorld {
   player: { x: number; y: number; angle: number }
   /**
    * The wall sliding right now, if any: the tile it started from, its
-   * direction (a unit step on one axis) and how far it has moved, in tiles.
-   * `level.walls` marks every tile it spans (rules.ts keeps it that way).
+   * direction (a unit step on one axis) and how far it has moved, in tics
+   * (PUSH_TICS a tile). `level.walls` marks every tile it spans (rules.ts
+   * keeps it that way).
    */
-  pushwall?: { x: number; y: number; dx: number; dy: number; offset: number } | null
+  pushwall?: { x: number; y: number; dx: number; dy: number; tics: number } | null
 }
 
 /** One billboard in the world. */
@@ -264,10 +265,12 @@ function castWalls(frame: Surface, world: RenderWorld, art: Art, zbuf: Float64Ar
   const dirY = Math.sin(p.angle)
   const planeX = -dirY * PLANE
   const planeY = dirX * PLANE
-  // A sliding wall is a one-tile block at (pbx, pby), off the tile grid along its axis.
-  const pw = world.pushwall ?? null
-  const pbx = pw ? pw.x + pw.dx * pw.offset : 0
-  const pby = pw ? pw.y + pw.dy * pw.offset : 0
+  // A sliding wall is a one-tile block with its corner at (blockX, blockY),
+  // `moved` tiles along from where it started, off the tile grid along its axis.
+  const slide = world.pushwall ?? null
+  const moved = slide ? slide.tics / PUSH_TICS : 0
+  const blockX = slide ? slide.x + slide.dx * moved : 0
+  const blockY = slide ? slide.y + slide.dy * moved : 0
 
   for (let x = 0; x < SCREEN_W; x++) {
     const cam = (2 * (x + 0.5)) / SCREEN_W - 1
@@ -306,15 +309,18 @@ function castWalls(frame: Surface, world: RenderWorld, art: Art, zbuf: Float64Ar
       }
       const i = my * n + mx
       const w = lv.walls[i]
-      // Tiles along the slide: k = 0 is where it started. It spans tiles floor(offset) and the next.
-      const k = pw ? (pw.dx ? (my === pw.y ? (mx - pw.x) * pw.dx : -1) : mx === pw.x ? (my - pw.y) * pw.dy : -1) : -1
-      if (w && pw && k >= 0 && k <= Math.floor(pw.offset) + 1) {
+      // This tile's place along the slide: 0 is where it started, -1 is off its
+      // path. The block spans tiles floor(moved) and the next.
+      let along = -1
+      if (slide?.dx && my === slide.y) along = (mx - slide.x) * slide.dx
+      else if (slide?.dy && mx === slide.x) along = (my - slide.y) * slide.dy
+      if (w && slide && along >= 0 && along <= Math.floor(moved) + 1) {
         // A tile the sliding wall spans: hit the block itself (slab test), or
         // carry on through the part of the tile it has left, like a door.
-        const t0x = rx === 0 ? (posX >= pbx && posX <= pbx + 1 ? -Infinity : Infinity) : Math.min((pbx - posX) / rx, (pbx + 1 - posX) / rx)
-        const t1x = rx === 0 ? (posX >= pbx && posX <= pbx + 1 ? Infinity : -Infinity) : Math.max((pbx - posX) / rx, (pbx + 1 - posX) / rx)
-        const t0y = ry === 0 ? (posY >= pby && posY <= pby + 1 ? -Infinity : Infinity) : Math.min((pby - posY) / ry, (pby + 1 - posY) / ry)
-        const t1y = ry === 0 ? (posY >= pby && posY <= pby + 1 ? Infinity : -Infinity) : Math.max((pby - posY) / ry, (pby + 1 - posY) / ry)
+        const t0x = rx === 0 ? (posX >= blockX && posX <= blockX + 1 ? -Infinity : Infinity) : Math.min((blockX - posX) / rx, (blockX + 1 - posX) / rx)
+        const t1x = rx === 0 ? (posX >= blockX && posX <= blockX + 1 ? Infinity : -Infinity) : Math.max((blockX - posX) / rx, (blockX + 1 - posX) / rx)
+        const t0y = ry === 0 ? (posY >= blockY && posY <= blockY + 1 ? -Infinity : Infinity) : Math.min((blockY - posY) / ry, (blockY + 1 - posY) / ry)
+        const t1y = ry === 0 ? (posY >= blockY && posY <= blockY + 1 ? Infinity : -Infinity) : Math.max((blockY - posY) / ry, (blockY + 1 - posY) / ry)
         const t = Math.max(t0x, t0y)
         const exit = sdx < sdy ? sdx : sdy
         if (t > Math.min(t1x, t1y) || t < entry - 1e-9 || t > exit + 1e-9) continue
@@ -322,7 +328,7 @@ function castWalls(frame: Surface, world: RenderWorld, art: Art, zbuf: Float64Ar
         side = t0x > t0y ? 0 : 1
         dark = side === 1
         tex = art.walls[w]
-        const f = side === 0 ? posY + t * ry - pby : posX + t * rx - pbx
+        const f = side === 0 ? posY + t * ry - blockY : posX + t * rx - blockX
         const wx = f < 0 ? 0 : f > 1 ? 1 : f
         u = (side === 0 && rx < 0) || (side === 1 && ry > 0) ? 1 - wx : wx
         break
