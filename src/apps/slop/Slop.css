@@ -201,3 +201,40 @@
 .slop-tally > * {
   pointer-events: auto;
 }
+
+/* ---- help button (top right corner of the view) and no-canvas message ---- */
+
+.slop-helpbtn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font: bold 12px/1 'MS Sans Serif', Tahoma, sans-serif;
+  color: #000;
+  background: #c0c0c0;
+  box-shadow: inset -1px -1px #000, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf;
+  opacity: 0.85;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.slop-helpbtn:active {
+  box-shadow: inset 1px 1px #000, inset -1px -1px #fff, inset 2px 2px #808080, inset -2px -2px #dfdfdf;
+}
+
+.slop--narrow .slop-helpbtn {
+  width: 28px;
+  height: 28px;
+}
+
+.slop-nocanvas {
+  margin: 0;
+  padding: 16px;
+  color: #c0c0c0;
+  font: 14px/1.4 monospace;
+  text-align: center;
+}

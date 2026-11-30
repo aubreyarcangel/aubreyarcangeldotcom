@@ -6,6 +6,8 @@ import { NARROW_QUERY } from '../../wm/placement.ts'
 import type { AppComponentProps, AppPropsMap } from '../types.ts'
 import { LOW_CONTEXT } from './actors.ts'
 import { trackFloorComplete } from './analytics.ts'
+import { HelpPanel } from './HelpPanel.tsx'
+import { NO_CANVAS_MESSAGE } from './helpText.ts'
 import { LEVEL1 } from './level1.ts'
 import { createPartner } from './partner.ts'
 import type { Partner, PartnerCue } from './partner.ts'
@@ -99,6 +101,8 @@ interface Session {
   lastInputAt: number
   /** The floor-complete dialog is up: game input is ignored. */
   tallyOpen: boolean
+  /** The help panel is up: the game is paused and game input is ignored. */
+  helpOpen: boolean
   /** Wake the loop, or redraw once if paused. */
   kick: () => void
   /** Leave the title, or retry after the context window was exceeded. */
@@ -122,6 +126,8 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
   const portrait = useMedia('(orientation: portrait)')
   const overlayControls = touch && !portrait
   const [tally, setTally] = useState<TallyView | null>(null)
+  const [help, setHelp] = useState(false)
+  const [noCanvas, setNoCanvas] = useState(false)
 
   useLayoutEffect(() => {
     touchRef.current = touch
@@ -137,7 +143,10 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     const root = rootRef.current!
     const canvas = canvasRef.current!
     const ctx = canvas.getContext('2d')
-    if (!ctx) return
+    if (!ctx) {
+      setNoCanvas(true)
+      return
+    }
     const renderer = createRenderer(ctx)
     const input = idleInput()
     const fresh = () => {
@@ -162,6 +171,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       exceededAt: 0,
       lastInputAt: performance.now(),
       tallyOpen: false,
+      helpOpen: false,
       kick: () => {},
       advance: () => {},
       retry: () => {},
@@ -173,7 +183,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     let minimized = false
     let raf = 0
     let last = 0
-    const paused = () => !focused || !modalActive || minimized || document.hidden
+    const paused = () => !focused || !modalActive || minimized || document.hidden || s.helpOpen
     const none: Overlay = { kind: 'none' }
 
     const cue = (c: PartnerCue) => s.partner.cue(c, partnerNow())
@@ -437,6 +447,23 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
   /** True if the session is on a screen where any key or tap moves on. */
   const waiting = (s: Session) => s.mode === 'title' || s.game.phase === 'exceeded'
 
+  const focusRoot = () => rootRef.current?.focus({ preventScroll: true })
+
+  const openHelp = () => {
+    const s = sessionRef.current
+    if (!s || s.tallyOpen || s.helpOpen) return
+    s.helpOpen = true
+    setHelp(true)
+    s.kick()
+  }
+  const closeHelp = () => {
+    const s = sessionRef.current
+    if (s) s.helpOpen = false
+    setHelp(false)
+    focusRoot()
+    s?.kick()
+  }
+
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const s = sessionRef.current
     if (e.code === 'Escape') {
@@ -444,10 +471,15 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       if (document.pointerLockElement || performance.now() - unlockedAt.current < 300) e.preventDefault()
       return
     }
-    // The tally dialog's buttons need Enter, Space and Tab.
-    if (!s || s.tallyOpen) return
+    // The tally dialog's buttons need Enter, Space and Tab; the help panel owns the keys while it is up.
+    if (!s || s.tallyOpen || s.helpOpen) return
     // Modifier shortcuts (Ctrl+F, Cmd+W, ...) belong to the browser.
     if (e.ctrlKey || e.altKey || e.metaKey) return
+    if (e.code === 'F1' || e.code === 'KeyH') {
+      e.preventDefault()
+      if (!e.repeat) openHelp()
+      return
+    }
     s.lastInputAt = performance.now()
     if (waiting(s)) {
       if (PASS_CODES.has(e.code)) return
@@ -474,11 +506,9 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     sessionRef.current?.keys.delete(e.code)
   }
 
-  const focusRoot = () => rootRef.current?.focus({ preventScroll: true })
-
   const onViewPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     const s = sessionRef.current
-    if (!s || s.tallyOpen) return
+    if (!s || s.tallyOpen || s.helpOpen) return
     s.lastInputAt = performance.now()
     if (waiting(s)) {
       if (e.pointerType !== 'mouse' || e.button === 0) s.advance()
@@ -510,7 +540,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
   /** Touch buttons: on the title or retry screen any of them moves on. */
   const withSession = (act: (s: Session) => void) => () => {
     const s = sessionRef.current
-    if (!s || s.tallyOpen) return
+    if (!s || s.tallyOpen || s.helpOpen) return
     s.lastInputAt = performance.now()
     if (waiting(s)) s.advance()
     else act(s)
@@ -562,7 +592,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       onBlur={() => sessionRef.current?.keys.clear()}
       onPointerDown={(e) => {
         // Clicks inside the tally dialog keep their own focus.
-        if (!(e.target instanceof Element && e.target.closest('.slop-tally'))) focusRoot()
+        if (!(e.target instanceof Element && e.target.closest('.slop-tally, .slop-help'))) focusRoot()
       }}
       role='application'
       aria-label='Slop 3D. Arrow keys or W A S D move, Shift runs, F or click uses the tool in hand, 1 to 4 pick a tool, Space or E opens doors and flips switches.'
@@ -576,6 +606,19 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
           onPointerUp={onViewPointerUp}
           onPointerCancel={onViewPointerUp}
         />
+        {noCanvas && <p className='slop-nocanvas'>{NO_CANVAS_MESSAGE}</p>}
+        {!tally && !help && (
+          <button
+            type='button'
+            tabIndex={-1}
+            className='slop-helpbtn'
+            aria-label='Help'
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={openHelp}
+          >
+            ?
+          </button>
+        )}
         {tally && (
           <div className='slop-tally'>
             <TallyDialog tally={tally} hasNextFloor={false} onNext={() => {}} onRetry={onRetry} />
@@ -583,6 +626,11 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
         )}
       </div>
       {touch && <TouchControls on={controls} />}
+      {help && (
+        <div className='slop-help'>
+          <HelpPanel onClose={closeHelp} />
+        </div>
+      )}
     </div>
   )
 }

@@ -1,0 +1,221 @@
+/* In-game help. The host dims and covers the game window; the dialog is centered and scrolls inside. */
+.slop-help {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.help {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(380px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  background: #c0c0c0;
+  color: #000;
+  font: 11px/1.3 'MS Sans Serif', Tahoma, sans-serif;
+  box-shadow:
+    inset -1px -1px #000,
+    inset 1px 1px #dfdfdf,
+    inset -2px -2px #808080,
+    inset 2px 2px #fff;
+  padding: 2px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.help-title {
+  flex: none;
+  padding: 2px 4px;
+  background: #000080;
+  color: #fff;
+  font-weight: bold;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.help-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: 6px 6px 6px;
+}
+
+.help-tabs {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 1px;
+  padding-left: 2px;
+  position: relative;
+  z-index: 1;
+}
+
+.help-tab {
+  min-height: 22px;
+  margin-bottom: -2px;
+  padding: 2px 8px 3px;
+  border: 0;
+  background: #c0c0c0;
+  color: #000;
+  font: inherit;
+  box-shadow:
+    inset -1px 0 #000,
+    inset 1px 1px #fff,
+    inset -2px 0 #808080,
+    inset 2px 2px #dfdfdf;
+  touch-action: manipulation;
+}
+
+.help-tab[aria-selected='true'] {
+  margin-top: -2px;
+  padding-bottom: 5px;
+  font-weight: bold;
+}
+
+.help-tab:focus-visible {
+  outline: 1px dotted #000;
+  outline-offset: -5px;
+}
+
+.help-scroll {
+  flex: 1 1 auto;
+  min-height: 80px;
+  overflow-y: auto;
+  padding: 6px 8px;
+  background: #fff;
+  user-select: text;
+  -webkit-user-select: text;
+  box-shadow:
+    inset -1px -1px #fff,
+    inset 1px 1px #808080,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #000;
+}
+
+.help-scroll:focus-visible {
+  outline: 1px dotted #000;
+  outline-offset: -4px;
+}
+
+.help-group {
+  margin: 4px 0 3px;
+  font-size: 11px;
+  font-weight: bold;
+}
+
+.help-group:first-child {
+  margin-top: 0;
+}
+
+.help-list {
+  margin: 0 0 4px;
+}
+
+.help-entry {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0 8px;
+  padding: 3px 0;
+  border-bottom: 1px solid #dfdfdf;
+}
+
+.help-entry--art {
+  grid-template-columns: 48px 1fr;
+  grid-template-areas:
+    'art name'
+    'art desc';
+  align-items: start;
+}
+
+.help-entry--art .help-art {
+  grid-area: art;
+}
+
+.help-entry--art dt {
+  grid-area: name;
+}
+
+.help-entry--art dd {
+  grid-area: desc;
+}
+
+.help-entry dt {
+  margin: 0;
+  font-weight: bold;
+}
+
+.help-entry dd {
+  margin: 0;
+}
+
+.help-art {
+  display: block;
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  background: #404040;
+}
+
+.help-badge {
+  display: inline-block;
+  min-width: 14px;
+  margin-left: 6px;
+  padding: 0 3px;
+  background: #c0c0c0;
+  color: #000;
+  font-weight: normal;
+  text-align: center;
+  box-shadow:
+    inset -1px -1px #808080,
+    inset 1px 1px #fff;
+}
+
+.help-note {
+  margin: 6px 0 2px;
+}
+
+.help-buttons {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.help-buttons button {
+  min-width: 80px;
+  min-height: 26px;
+  padding: 3px 6px;
+  border: 0;
+  background: #c0c0c0;
+  color: #000;
+  font: inherit;
+  box-shadow:
+    inset -1px -1px #000,
+    inset 1px 1px #fff,
+    inset -2px -2px #808080,
+    inset 2px 2px #dfdfdf;
+  touch-action: manipulation;
+}
+
+.help-buttons button:active {
+  box-shadow:
+    inset -1px -1px #fff,
+    inset 1px 1px #000,
+    inset -2px -2px #dfdfdf,
+    inset 2px 2px #808080;
+  padding: 4px 5px 2px 7px;
+}
+
+.help-buttons button:focus-visible {
+  outline: 1px dotted #000;
+  outline-offset: -5px;
+}

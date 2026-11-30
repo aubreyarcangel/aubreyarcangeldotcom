@@ -1,0 +1,216 @@
+/**
+ * The in-game help as data: controls, problems, tools, pickups and the About
+ * paragraph. Only content that exists in the game today is listed. The
+ * wording is the approved text (mixed case) plus a few short added lines,
+ * marked "added" below, that the approved text lacked.
+ */
+import { getArt } from './art.ts'
+import type { Surface } from './art.ts'
+import { getSprites } from './sprites.ts'
+import type { PickupKind, ProblemKind, ToolKind } from './sprites.ts'
+
+export type SpriteKey =
+  | `problem:${ProblemKind}`
+  | `tool:${ToolKind}`
+  | `pickup:${Extract<PickupKind, 'tokens' | 'context' | 'compaction' | 'skill' | 'sandbox' | 'gpu' | 'floppy'>}`
+  | 'key:approval'
+  | 'key:api'
+  | 'switch:deploy'
+
+export interface HelpEntry {
+  name: string
+  description: string
+  /** Small label shown beside the name (a tool slot). */
+  badge?: string
+  sprite?: SpriteKey
+}
+
+export interface HelpGroup {
+  title?: string
+  entries: HelpEntry[]
+}
+
+export interface HelpSection {
+  id: 'controls' | 'problems' | 'tools' | 'pickups' | 'about'
+  title: string
+  groups: HelpGroup[]
+  /** Short lines under the entries. */
+  notes: string[]
+}
+
+export const ABOUT_TEXT =
+  'Slop 3D v0.1. A small first-person tidy-up game for an on-call engineer and a very helpful AI pair partner, built with a raycaster and a lot of Windows 95 affection. Every problem is a real failure mode, nobody is hurt, and everything gets resolved into a tidy file. Best played with sound off and the pager on.'
+
+export const NO_CANVAS_MESSAGE = 'Slop 3D needs canvas support. Try a newer browser.'
+
+export const HELP_SECTIONS: readonly HelpSection[] = [
+  {
+    id: 'controls',
+    title: 'Controls',
+    groups: [
+      {
+        title: 'Keyboard and mouse',
+        entries: [
+          { name: 'Arrows / WASD', description: 'Move' },
+          { name: 'Shift', description: 'Run' },
+          { name: 'Space or E', description: 'Use / open' },
+          { name: 'F or click', description: 'Use tool' },
+          { name: '1 2 3 4', description: 'Pick tool' },
+          // added: H and F1 are how this panel opens.
+          { name: 'H or F1', description: 'This help' },
+          // added: sound is off until M is pressed.
+          { name: 'M', description: 'Sound on or off. Sound is off by default.' },
+        ],
+      },
+      {
+        title: 'Phone',
+        entries: [
+          { name: 'Left pad', description: 'Moves and turns. Push it to the edge to run.' },
+          { name: 'CHECK', description: 'Uses the tool in hand.' },
+          { name: 'USE', description: 'Opens doors and flips the DEPLOY switch.' },
+          { name: 'TOOL', description: 'Switches tools.' },
+          // added: the ? button opens this help.
+          { name: '?', description: 'This help.' },
+        ],
+      },
+    ],
+    notes: [],
+  },
+  {
+    id: 'problems',
+    title: 'Problems',
+    groups: [
+      {
+        entries: [
+          { name: 'Slop', description: 'Shambling generated filler. Plenty of it, none of it urgent.', sprite: 'problem:slop' },
+          {
+            name: 'Hallucination',
+            description: 'Appears from nowhere without a sound. Entirely confident, entirely wrong. Needs a source.',
+            sprite: 'problem:hallucination',
+          },
+          {
+            name: 'Runaway Loop',
+            description: 'Fast, low to the ground, and keeps coming back for another turn.',
+            sprite: 'problem:loop',
+          },
+        ],
+      },
+    ],
+    notes: ['Resolved problems turn into a tidy file with a green tick.'],
+  },
+  {
+    id: 'tools',
+    title: 'Tools',
+    groups: [
+      {
+        entries: [
+          {
+            name: 'Linter',
+            badge: '1',
+            description: 'Cheap, quick, and picky about style. Good against Slop.',
+            sprite: 'tool:linter',
+          },
+          {
+            name: 'Unit Test',
+            badge: '2',
+            description: 'Checks one thing properly. Reliable against Runaway Loops.',
+            sprite: 'tool:unittest',
+          },
+          {
+            name: 'Eval Suite',
+            badge: '3',
+            description: 'Costs more tokens, covers more ground. Handles packs and Hallucinations.',
+            sprite: 'tool:evals',
+          },
+          {
+            name: 'Formal Verifier',
+            badge: '4',
+            description: 'Proves it. Slow and expensive. For the problems that will not move.',
+            sprite: 'tool:verifier',
+          },
+        ],
+      },
+    ],
+    // added: the Linter spends no tokens.
+    notes: ['The Linter needs no tokens.'],
+  },
+  {
+    id: 'pickups',
+    title: 'Pickups',
+    groups: [
+      {
+        title: 'Pickups',
+        entries: [
+          {
+            name: 'Tokens',
+            description: 'What your tools consume. Run out and the tool just sits there.',
+            sprite: 'pickup:tokens',
+          },
+          { name: 'Context', description: 'Your health, shown as a percentage. Keep it above zero.', sprite: 'pickup:context' },
+          {
+            name: 'Compaction',
+            description: 'A large context restore. Summarizes the past and makes room.',
+            sprite: 'pickup:compaction',
+          },
+          {
+            name: 'SKILL.md',
+            description: 'A power-up. A page of instructions that makes you faster for a while.',
+            sprite: 'pickup:skill',
+          },
+          { name: 'Sandbox', description: 'Protection. Anything that goes wrong in here stays in here.', sprite: 'pickup:sandbox' },
+          {
+            name: 'GPU',
+            description: 'Collectible treasure. The hardware that makes all of this possible.',
+            sprite: 'pickup:gpu',
+          },
+          {
+            name: 'Floppy disk',
+            description: 'Old backup. Bonus points. Nobody knows what is on it.',
+            sprite: 'pickup:floppy',
+          },
+        ],
+      },
+      {
+        title: 'Keys and the exit',
+        entries: [
+          { name: 'Approval key', description: 'Opens doors that ask "Approve? (Y/N)".', sprite: 'key:approval' },
+          { name: 'API key', description: 'Opens doors that need credentials. Do not commit it.', sprite: 'key:api' },
+          {
+            name: 'DEPLOY switch',
+            description: 'Wall switch at the end of each floor. Flip it to finish.',
+            sprite: 'switch:deploy',
+          },
+        ],
+      },
+    ],
+    // added: secret rooms exist behind some walls.
+    notes: ['Some walls hide secret rooms. Press Use on a suspicious wall.'],
+  },
+  {
+    id: 'about',
+    title: 'About',
+    groups: [],
+    notes: [ABOUT_TEXT],
+  },
+]
+
+/** The baked sprite for a help entry, or undefined if the key names nothing. */
+export function spriteSurface(key: SpriteKey): Surface | undefined {
+  const [group, name] = key.split(':') as [string, string]
+  const sprites = getSprites()
+  const art = getArt()
+  switch (group) {
+    case 'problem':
+      return (sprites.problems as Record<string, { stand: Surface } | undefined>)[name]?.stand
+    case 'tool':
+      return (sprites.tools as Record<string, { icon: Surface } | undefined>)[name]?.icon
+    case 'pickup':
+      return (sprites.pickups as Record<string, Surface | undefined>)[name]
+    case 'key':
+      return (art.keys as Record<string, Surface | undefined>)[name]
+    case 'switch':
+      return name === 'deploy' ? art.walls[8] : undefined
+    default:
+      return undefined
+  }
+}
