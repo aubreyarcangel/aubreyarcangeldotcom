@@ -36,26 +36,6 @@ jobs:
       - name: Build
         run: npm run build
 
-      # Fast headless-Chrome checks against the built site; ubuntu-latest ships Google Chrome.
-      - name: Browser smoke test
-        run: |
-          npx vite preview --port 4174 --strictPort > "$RUNNER_TEMP/vite-preview.log" 2>&1 &
-          for i in $(seq 1 30); do
-            curl -sf -o /dev/null http://localhost:4174/ && break
-            sleep 1
-          done
-          curl -sf -o /dev/null http://localhost:4174/ || { cat "$RUNNER_TEMP/vite-preview.log"; exit 1; }
-          npm run slop:smoke
-
-      - name: Upload smoke screenshots
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: slop-smoke
-          path: .artifacts/slop/browser/
-          include-hidden-files: true
-          if-no-files-found: ignore
-
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}

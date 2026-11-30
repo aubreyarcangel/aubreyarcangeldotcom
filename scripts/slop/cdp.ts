@@ -2,11 +2,13 @@
  * Headless Chrome over the DevTools protocol, with no dependencies: Node's
  * global WebSocket and fetch. `launchChrome` starts Chrome on a fresh temp
  * profile and a free debugging port; `close()` always takes it down, and a
- * process-exit hook does too if the script ends any other way.
+ * process-exit hook does too if the script ends any other way. Every
+ * DevTools call has a timeout and fails at once if Chrome or its socket goes
+ * away, so a dead browser ends a run with an error instead of a hang.
  */
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 
@@ -19,21 +21,35 @@ const MAC_CHROME = [
   '/Applications/Chromium.app/Contents/MacOS/Chromium',
 ]
 const PATH_CHROME = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']
+/** Default time a DevTools call may take before it fails. */
+export const CALL_TIMEOUT_MS = 15_000
 
-/** The Chrome binary: CHROME_PATH, then the macOS app, then a Chrome or Chromium on PATH. */
+/** True for a regular file (after symlinks) this process may execute. */
+function isExecutableFile(path: string): boolean {
+  try {
+    accessSync(path, constants.X_OK)
+    return statSync(path).isFile()
+  } catch {
+    return false
+  }
+}
+
+/** The Chrome binary: CHROME_PATH, then the macOS app, then a Chrome or Chromium on PATH. macOS and Linux only. */
 export function findChrome(): string {
   const env = process.env.CHROME_PATH
   if (env) {
-    if (!existsSync(env)) throw new Error(`CHROME_PATH is set to ${env}, which does not exist`)
+    if (!isExecutableFile(env)) throw new Error(`CHROME_PATH is set to ${env}, which is not an executable file`)
     return env
   }
-  const mac = MAC_CHROME.find((p) => existsSync(p))
+  const mac = MAC_CHROME.find(isExecutableFile)
   if (mac) return mac
   const dirs = (process.env.PATH ?? '').split(delimiter).filter(Boolean)
   for (const name of PATH_CHROME) {
-    for (const dir of dirs) if (existsSync(join(dir, name))) return join(dir, name)
+    for (const dir of dirs) if (isExecutableFile(join(dir, name))) return join(dir, name)
   }
-  throw new Error(`Chrome not found. Set CHROME_PATH to a Chrome or Chromium binary (looked for the macOS app and ${PATH_CHROME.join(', ')} on PATH)`)
+  throw new Error(
+    `Chrome not found. Set CHROME_PATH to a Chrome or Chromium binary (looked for the macOS app and ${PATH_CHROME.join(', ')} on PATH). Windows is not supported.`,
+  )
 }
 
 export interface Chrome {
@@ -43,8 +59,18 @@ export interface Chrome {
   close(): Promise<void>
 }
 
-/** Send a signal to a child process. */
-const signal = (p: ChildProcess, sig: NodeJS.Signals) => p.kill(sig)
+/**
+ * Send a signal to Chrome's whole process group (it is spawned detached, so
+ * the group is Chrome and its helpers), or to Chrome alone if that fails.
+ */
+function signal(p: ChildProcess, sig: NodeJS.Signals): void {
+  if (p.pid === undefined) return
+  try {
+    process.kill(-p.pid, sig)
+  } catch {
+    p.kill(sig)
+  }
+}
 
 /** Live Chrome processes and their temp profiles. */
 const running = new Map<ChildProcess, string>()
@@ -75,26 +101,35 @@ export async function launchChrome(width = 1280, height = 800): Promise<Chrome> 
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--window-size=${width},${height}`,
     '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--mute-audio', '--hide-scrollbars',
     // CI runners (GitHub's ubuntu-latest) cannot start Chrome's sandbox.
-    ...(process.env.CI ? ['--no-sandbox'] : []),
+    ...(process.env.CI === 'true' ? ['--no-sandbox'] : []),
     'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'] })
+  ], { stdio: ['ignore', 'ignore', 'pipe'], detached: true })
   running.set(proc, profile)
   let stderr = ''
   proc.stderr?.on('data', (d: Buffer) => { stderr = (stderr + d.toString()).slice(-4000) })
-  const exited = new Promise<void>((r) => proc.once('exit', () => { running.delete(proc); r() }))
+  let spawnError: Error | null = null
+  // 'error': the binary could not be started (or signaled); 'exit' may never follow.
+  const exited = new Promise<void>((r) => {
+    proc.once('exit', () => { running.delete(proc); r() })
+    proc.once('error', (e) => {
+      spawnError = new Error(`could not run Chrome at ${bin}: ${e.message}`)
+      running.delete(proc)
+      r()
+    })
+  })
 
   let closed = false
   const close = async () => {
     if (closed) return
     closed = true
-    if (proc.exitCode === null && proc.signalCode === null) {
+    if (proc.pid !== undefined && proc.exitCode === null && proc.signalCode === null) {
       signal(proc, 'SIGTERM')
       await Promise.race([exited, grace(3000)])
-      if (proc.exitCode === null && proc.signalCode === null) {
-        signal(proc, 'SIGKILL')
-        await Promise.race([exited, grace(2000)])
-      }
     }
+    // Helpers can outlive a Chrome that died, and keep its stderr pipe (and this process) alive.
+    signal(proc, 'SIGKILL')
+    await Promise.race([exited, grace(2000)])
+    proc.stderr?.destroy()
     running.delete(proc)
     rmSync(profile, { recursive: true, force: true, maxRetries: 3 })
   }
@@ -104,12 +139,13 @@ export async function launchChrome(width = 1280, height = 800): Promise<Chrome> 
     const portFile = join(profile, 'DevToolsActivePort')
     let port = 0
     for (let i = 0; i < 100 && !port; i++) {
-      if (proc.exitCode !== null) throw new Error(`Chrome exited at start:\n${stderr}`)
+      if (spawnError) throw spawnError
+      if (proc.exitCode !== null || proc.signalCode !== null) throw new Error(`Chrome exited at start:\n${stderr}`)
       if (existsSync(portFile)) port = Number(readFileSync(portFile, 'utf8').split('\n')[0])
       if (!port) await sleep(100)
     }
     if (!port) throw new Error(`Chrome gave no debugging port:\n${stderr}`)
-    return { page: () => connect(port), close }
+    return { page: () => connect(port, exited), close }
   } catch (e) {
     await close()
     throw e
@@ -128,11 +164,12 @@ export interface Box { x: number; y: number; w: number; h: number }
 
 export type Page = Awaited<ReturnType<typeof connect>>
 
-async function connect(port: number) {
+/** `exited` settles when the Chrome process is gone. */
+async function connect(port: number, exited: Promise<void>) {
   let targets: { type: string; webSocketDebuggerUrl: string }[] = []
   for (let i = 0; i < 50 && !targets.some((t) => t.type === 'page'); i++) {
     try {
-      targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as typeof targets
+      targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2000) })).json()) as typeof targets
     } catch {
       // not listening yet
     }
@@ -142,19 +179,37 @@ async function connect(port: number) {
   if (!target) throw new Error('no page target in Chrome')
   const ws = new WebSocket(target.webSocketDebuggerUrl)
   await new Promise((r, j) => {
-    ws.addEventListener('open', r, { once: true })
-    ws.addEventListener('error', j, { once: true })
+    const timer = setTimeout(() => j(new Error('DevTools socket did not open')), CALL_TIMEOUT_MS)
+    ws.addEventListener('open', () => { clearTimeout(timer); r(undefined) }, { once: true })
+    ws.addEventListener('error', () => { clearTimeout(timer); j(new Error('DevTools socket failed to open')) }, { once: true })
   })
 
   let seq = 0
-  const pending = new Map<number, { res: (v: never) => void; rej: (e: Error) => void }>()
+  const pending = new Map<number, { res: (v: never) => void; rej: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>()
+  /** Set once the socket or Chrome is gone; every pending and later call fails with it. */
+  let dead: Error | null = null
+  const failAll = (e: Error) => {
+    dead ??= e
+    for (const { rej, timer } of pending.values()) {
+      clearTimeout(timer)
+      rej(dead)
+    }
+    pending.clear()
+  }
+  ws.addEventListener('close', () => failAll(new Error('DevTools socket closed')))
+  ws.addEventListener('error', () => failAll(new Error('DevTools socket error')))
+  void exited.then(() => {
+    failAll(new Error('Chrome exited'))
+    ws.close()
+  })
   /** Console errors, warnings and uncaught exceptions, in order. */
   const consoleLog: { level: 'error' | 'warning'; text: string }[] = []
   ws.addEventListener('message', (m: MessageEvent) => {
     const msg = JSON.parse(String(m.data))
     const p = msg.params
     if (msg.id && pending.has(msg.id)) {
-      const { res, rej } = pending.get(msg.id)!
+      const { res, rej, timer } = pending.get(msg.id)!
+      clearTimeout(timer)
       pending.delete(msg.id)
       if (msg.error) rej(new Error(JSON.stringify(msg.error)))
       else res(msg.result as never)
@@ -167,15 +222,21 @@ async function connect(port: number) {
     }
   })
 
-  const send = (method: string, params: object = {}): Promise<any> =>
+  /** One DevTools call; it fails after `timeoutMs`, or at once if Chrome or the socket is gone. */
+  const send = (method: string, params: object = {}, timeoutMs = CALL_TIMEOUT_MS): Promise<any> =>
     new Promise((res, rej) => {
+      if (dead) return rej(dead)
       const id = ++seq
-      pending.set(id, { res, rej })
+      const timer = setTimeout(() => {
+        pending.delete(id)
+        rej(new Error(`${method} got no answer in ${timeoutMs} ms`))
+      }, timeoutMs)
+      pending.set(id, { res, rej, timer })
       ws.send(JSON.stringify({ id, method, params }))
     })
-  /** Evaluate an expression in the page (promises awaited) and return its JSON value. */
-  const evaluate = async (expression: string): Promise<any> => {
-    const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+  /** Evaluate an expression in the page (promises awaited) and return its JSON value. Pass a longer `timeoutMs` for a slow promise. */
+  const evaluate = async (expression: string, timeoutMs = CALL_TIMEOUT_MS): Promise<any> => {
+    const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, timeoutMs)
     if (r.exceptionDetails) throw new Error(`in page: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`)
     return r.result.value
   }
