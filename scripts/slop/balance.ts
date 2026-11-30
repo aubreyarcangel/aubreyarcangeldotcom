@@ -14,12 +14,12 @@
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isLive, lineClear, playerSees } from '../../src/apps/slop/actors.ts'
+import { isLive } from '../../src/apps/slop/actors.ts'
 import { LEVEL1, LEVEL1_ROWS } from '../../src/apps/slop/level1.ts'
 import { idleInput, newGame, parseLevel, playSeconds, stepTic, RUN_TURN_DEG } from '../../src/apps/slop/rules.ts'
 import type { Actor, Tally, TicInput } from '../../src/apps/slop/rules.ts'
 import { toolSlot } from '../../src/apps/slop/tools.ts'
-import { bfs, DEG, detourPath, roomOf, routeGoal, wrap } from './floor.ts'
+import { bestToolSlot, DEG, navigate, nearestProblem, newNav, roomOf, wrap } from './floor.ts'
 import { cliArgs, outDir, positiveInt, rel, usageError } from './lib.ts'
 
 let level = LEVEL1
@@ -85,7 +85,7 @@ function play(seed: number, sk: Skill): Stats {
   const lv = g.level
   const n = lv.size
   let target: Actor | null = null, seen = 0, jitter = 0, jitterAge = 0
-  let path: number[] | null = null, pathAge = 0, goalKey = ''
+  const nav = newNav()
   let lastX = g.player.x, lastY = g.player.y, still = 0, unstick = 0
   let hurtDelay = -1, hurtAngle = 0, hurtLook = 0
   const lossBy: Record<string, number> = {}
@@ -99,19 +99,13 @@ function play(seed: number, sk: Skill): Stats {
     const p = g.player
     Object.assign(inp, idleInput(), { run: true })
     if (p.toolFrame < 0) {
-      const best = p.tokens > 0 ? (p.tools.verifier ? 4 : p.tools.evals ? 3 : 2) : 1
+      const best = bestToolSlot(p)
       if (toolSlot(p.tool) !== best) inp.selectTool = best
     }
     // What it can react to: live problems on screen, or touching it with a clear line.
-    let near: Actor | null = null, bd = 1e9
-    for (const a of g.actors) {
-      if (!isLive(a)) continue
-      const d = Math.hypot(a.x - p.x, a.y - p.y)
-      if (d > 14 || d >= bd) continue
-      if (!(playerSees(g, a) || (d < 1.6 && lineClear(g, p.x, p.y, a.x, a.y)))) continue
-      near = a
-      bd = d
-    }
+    const found = nearestProblem(g, 14, 1.6)
+    const near = found?.actor ?? null
+    const bd = found?.dist ?? 1e9
     if (near !== target) {
       if (!target || !near || !isLive(target)) seen = 0
       target = near
@@ -138,24 +132,8 @@ function play(seed: number, sk: Skill): Stats {
       turnToward(hurtAngle)
     } else {
       // Navigation: a worthwhile pickup within its detour budget, else the next route goal.
-      const detour = detourPath(g)
-      let { key, goal } = routeGoal(g)
-      if (detour) {
-        const end = detour[detour.length - 1]
-        key = `item${end}`
-        goal = (x, y) => y * n + x === end
-      }
-      if (key !== goalKey || !path || pathAge++ > 20) {
-        path = bfs(g, p.x, p.y, goal)
-        goalKey = key
-        pathAge = 0
-      }
-      const here = Math.floor(p.y) * n + Math.floor(p.x)
-      if (path) {
-        const k = path.indexOf(here)
-        if (k >= 0) path = path.slice(k + 1)
-      }
-      if (key === 'exit' && (!path || path.length === 0) && goal(Math.floor(p.x), Math.floor(p.y))) {
+      const { path, atExit } = navigate(g, nav, { refresh: 20, detours: true })
+      if (atExit) {
         const diff = turnToward(Math.atan2(lv.exit.y + 0.5 - p.y, lv.exit.x + 0.5 - p.x))
         if (Math.abs(diff) < 0.2) inp.use = t % 10 === 0
       } else if (path && path.length) {
