@@ -207,6 +207,8 @@ export interface TintMatch {
   score: number
   /** Share of them the page still has as the painter draws them without the hurt tint. */
   untinted: number
+  /** The painter's tinted frame, to save when the check fails. */
+  expected: Surface
 }
 
 /**
@@ -232,7 +234,7 @@ export function matchHurtTint(page: Surface, world: Game, hurtFlash: number, pic
       if (page.px[i] === plain.px[i]) bare++
     }
   }
-  return { pixels, score: pixels ? same / pixels : 0, untinted: pixels ? bare / pixels : 1 }
+  return { pixels, score: pixels ? same / pixels : 0, untinted: pixels ? bare / pixels : 1, expected: tinted }
 }
 
 export interface TextMatch {

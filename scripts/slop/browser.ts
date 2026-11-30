@@ -32,7 +32,7 @@ import type { Surface } from '../../src/apps/slop/art.ts'
 import { DEG, TIC_RATE } from '../../src/apps/slop/common.ts'
 import { LEVEL1 } from '../../src/apps/slop/level1.ts'
 import { newGame, POWERUP_TICS } from '../../src/apps/slop/rules.ts'
-import type { Actor, Door, Entity, Player } from '../../src/apps/slop/rules.ts'
+import type { Actor, Door, Entity, Game, Player } from '../../src/apps/slop/rules.ts'
 import { getSprites } from '../../src/apps/slop/sprites.ts'
 import { aimTarget, toolSlot } from '../../src/apps/slop/tools.ts'
 import { launchChrome, sleep } from './cdp.ts'
@@ -198,6 +198,7 @@ async function pageShot(c: Page, size: Size): Promise<void> {
 
 interface Snap {
   mode: string; phase: string; tallyOpen: boolean; tic: number; msg: string; pickupFlash: number; resolved: number; aimAssist: number; exitOn: boolean
+  pushwall: Game['pushwall']
   p: Pick<Player, 'x' | 'y' | 'angle' | 'context' | 'tokens' | 'tool' | 'toolFrame' | 'keys' | 'tools' | 'damageFlash' | 'skillTics' | 'sandboxTics'>
   actors: Pick<Actor, 'x' | 'y' | 'state' | 'frame' | 'kind' | 'alerted' | 'tx' | 'ty'>[]
   doors: Pick<Door, 'state' | 'steps'>[]
@@ -238,6 +239,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   note(`game seed ${await c.evaluate('window.__slopRef.current.game.rng')} (--seed=${seed ?? 'random'})`)
   const SNAP = `(() => { const s = window.__slopRef.current; const g = s.game; const p = g.player; return {
     mode: s.mode, phase: g.phase, tallyOpen: s.tallyOpen, tic: g.tic, msg: g.message, pickupFlash: s.ui.pickupFlash, resolved: g.resolved, aimAssist: g.aimAssist, exitOn: g.exitOn,
+    pushwall: g.pushwall && { ...g.pushwall },
     p: { x: p.x, y: p.y, angle: p.angle, context: p.context, tokens: p.tokens, tool: p.tool, toolFrame: p.toolFrame, keys: { ...p.keys }, tools: { ...p.tools }, damageFlash: p.damageFlash, skillTics: p.skillTics, sandboxTics: p.sandboxTics },
     actors: g.actors.map((a) => ({ x: a.x, y: a.y, state: a.state, frame: a.frame, kind: a.kind, alerted: a.alerted, tx: a.tx, ty: a.ty })),
     doors: g.doors.map((d) => ({ state: d.state, steps: d.steps })),
@@ -286,6 +288,8 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     g.entities = s.ents
     g.aimAssist = s.aimAssist
     g.exitOn = s.exitOn
+    // A sliding secret wall is drawn from it.
+    g.pushwall = s.pushwall
   }
   /** Copy the page's wall map (secret walls move it) into the local copy. */
   const syncWalls = async () => {
@@ -555,7 +559,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
         const { s, page } = await look()
         sync(s)
         // Out of context during the look (controls are released for it): the exceeded screen is not what these checks judge.
-        if (s.phase !== 'playing' || s.mode !== 'game') return { ok: false, inconclusive: true, detail: `the game was not playing (${s.mode}, ${s.phase})` }
+        if (s.phase !== 'playing' || s.mode !== 'game') return failure ?? { ok: false, inconclusive: true, detail: `the game was not playing (${s.mode}, ${s.phase})` }
         const v = judge(s, page)
         v.frames ??= { page }
         if (v.ok) return v
@@ -631,7 +635,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     const verifyHurt = () => lookUntil(250, (s, page) => {
       if (g.player.damageFlash < MIN_FLASH) return { ok: false, inconclusive: true, detail: `the flash was spent (${g.player.damageFlash} tics)` }
       const m = matchHurtTint(page, g, hurtFlashOf(s.p.damageFlash), s.pickupFlash)
-      return { ok: m.score >= TINT_MATCH && m.untinted < 1 - TINT_MATCH, detail: `hurt flash ${g.player.damageFlash} tics: ${pct(m.score)} of ${m.pixels} tinted view px as the painter draws them, ${pct(m.untinted)} still untinted` }
+      return { ok: m.score >= TINT_MATCH && m.untinted < 1 - TINT_MATCH, frames: { page, expected: m.expected }, detail: `hurt flash ${g.player.damageFlash} tics: ${pct(m.score)} of ${m.pixels} tinted view px as the painter draws them, ${pct(m.untinted)} still untinted` }
     })
     const verifyMessage = () => lookUntil(1000, (s, page) => {
       if (!s.msg) return { ok: false, inconclusive: true, detail: 'the message was gone' }
@@ -674,11 +678,16 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       if (aim && aim.ahead < 5) await looked(await capture('tool-use', `${p.tool} frame ${p.toolFrame} aimed at ${aim.actor.kind} (${aim.actor.state})`, verifyToolFrame, false))
       const done = g.actors.find((a) => a.state === 'resolved' && playerSees(g, a) && dist(a) < 4 && facing(a, 25, 6))
       if (done) await looked(await capture('resolved', `${done.kind} resolved ${dist(done).toFixed(1)} tiles away`, () => verifyActor(g.actors.indexOf(done), true), true))
-      if (p.damageFlash > prevFlash && p.context <= prevContext - 5) await looked(await capture('hurt', `context ${prevContext} -> ${p.context}`, verifyHurt, false))
+      const hit = p.damageFlash > prevFlash && p.context <= prevContext - 5
+      // The hurt check compares the whole scene, so the wall map (secret walls move it) must be current.
+      if (hit && wanted.has('hurt') && !seen.hurt) await syncWalls()
+      if (hit) await looked(await capture('hurt', `context ${prevContext} -> ${p.context}`, verifyHurt, false))
       prevFlash = p.damageFlash
       prevContext = p.context
       if (s.msg && s.msg !== prevMsg && /^\+\d+ TOKENS|^CONTEXT \+|^COMPACTED|^GPU ACQUIRED|INSTALLED$|^BACKUP FOUND|^SKILL\.MD|^SANDBOX ON/.test(s.msg)) await looked(await capture('pickup', `"${s.msg}"`, verifyMessage, false))
       prevMsg = s.msg
+      // Out of context during a look: the next iteration recovers; nothing below may press keys on that screen.
+      if (s.phase !== 'playing' || s.mode !== 'game') continue
       // Once the eval suite is owned and nothing is close, switch tools again.
       if (wanted.has('tools') && !switchedWithEvals && p.tools.evals && p.tokens > 0 && p.toolFrame < 0 && !g.actors.some((a) => isLive(a) && a.alerted && dist(a) < 10)) {
         switchedWithEvals = true
@@ -699,7 +708,6 @@ async function runChecks(c: Page, size: Size): Promise<void> {
           note(`frame times, 10 s in the loading bay: ${ft.length} frames, avg ${avg.toFixed(1)} ms, p99 ${sorted[Math.floor(sorted.length * 0.99)].toFixed(1)} ms, over 34 ms: ${ft.filter((x) => x > 34).length}`)
         }
       }
-      if (s.phase !== 'playing' || s.mode !== 'game') continue
       await control(s)
       await sleep(15)
     }
