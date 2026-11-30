@@ -11,13 +11,13 @@ import { trackFloorComplete } from './analytics.ts'
 import type { Surface } from './art.ts'
 import { TIC_RATE } from './common.ts'
 import type { Screen } from './keys.ts'
-import { LEVEL1 } from './level1.ts'
+import { FLOORS } from './floors.ts'
 import { createPartner } from './partner.ts'
 import type { Partner, PartnerCue } from './partner.ts'
 import { createRenderer } from './render.ts'
 import type { Overlay } from './render.ts'
-import { idleInput, newGame, restartFloor, stepTic, takeTics } from './rules.ts'
-import type { Clock, Game, TicInput } from './rules.ts'
+import { carryOver, idleInput, newGame, restartFloor, stepTic, takeTics } from './rules.ts'
+import type { Clock, Game, Loadout, TicInput } from './rules.ts'
 import { drawExceeded, drawPaused, drawTitle, screenKey } from './screens.ts'
 import type { FullScreen, ScreenOpts } from './screens.ts'
 import type { Sound } from './sound.ts'
@@ -26,7 +26,6 @@ import { saveRecords } from './storage.ts'
 import { buildExtras, createViewUi, decayFlash, noteEvents, resetViewUi } from './view.ts'
 import type { ViewUi } from './view.ts'
 
-const FLOOR = 1
 /** The pad turns at keyboard speed (full deflection = a held arrow key). */
 const TOUCH_TURN = 1.0
 /** Radians of turn per pixel of locked-mouse movement. */
@@ -48,6 +47,8 @@ export type Mode = 'title' | 'game'
 /** Mutable game session: lives outside React state so input never re-renders. */
 export interface Session {
   mode: Mode
+  /** The floor being played, from 1 (an index into FLOORS plus one). */
+  floor: number
   game: Game
   clock: Clock
   ui: ViewUi
@@ -75,8 +76,10 @@ export interface Session {
   kick: () => void
   /** Leave the title, or retry after the context window was exceeded. */
   advance: () => void
-  /** Start the floor over from a fresh game (the tally's Retry Floor). */
+  /** Start the floor over with the loadout it began with (the tally's Retry Floor). */
   retry: () => void
+  /** Go on to the next floor, if there is one (the tally's Next Floor). */
+  next: () => void
   /** Pause play (Esc), and resume it. */
   pause: () => void
   resume: () => void
@@ -101,6 +104,9 @@ export const dialogUp = (s: Session) => s.tallyOpen || s.helpOpen
 export interface TallyView {
   floor: number
   floorName: string
+  /** The line under the heading (FLOORS). */
+  model: string
+  hasNextFloor: boolean
   timeSeconds: number
   parSeconds: number
   resolved: number
@@ -153,16 +159,17 @@ export function startSession(env: SessionEnv): (() => void) | null {
   }
   const renderer = createRenderer(ctx)
   const input = idleInput()
-  const fresh = () => {
-    const g = newGame(LEVEL1, { seed: (Math.random() * 0x7fffffff) | 1 })
+  const fresh = (floor: number, loadout?: Loadout) => {
+    const g = newGame(FLOORS[floor - 1].level, { seed: (Math.random() * 0x7fffffff) | 1, loadout })
     g.aimAssist = touchRef.current ? TOUCH_AIM_ASSIST : 0
     return g
   }
   const s: Session = {
     mode: 'title',
-    game: fresh(),
+    floor: 1,
+    game: fresh(1),
     clock: { acc: 0 },
-    ui: createViewUi(FLOOR),
+    ui: createViewUi(1),
     partner: createPartner((Math.random() * 0xffffffff) >>> 0),
     keys: new Set(),
     pad: { forward: 0, turn: 0, run: false },
@@ -180,6 +187,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
     kick: () => {},
     advance: () => {},
     retry: () => {},
+    next: () => {},
     pause: () => {},
     resume: () => {},
   }
@@ -215,12 +223,14 @@ export function startSession(env: SessionEnv): (() => void) | null {
     releaseLock()
     cue('floorComplete')
     const t = g.tally
-    const rec = saveRecords(t.score, FLOOR)
-    trackFloorComplete(FLOOR, { timeSeconds: t.seconds, score: t.score })
+    const rec = saveRecords(t.score, s.floor)
+    trackFloorComplete(s.floor, { timeSeconds: t.seconds, score: t.score })
     s.tallyOpen = true
     setTally({
-      floor: FLOOR,
+      floor: s.floor,
       floorName: g.level.name,
+      model: FLOORS[s.floor - 1].model,
+      hasNextFloor: s.floor < FLOORS.length,
       timeSeconds: t.seconds,
       parSeconds: t.parSeconds,
       resolved: t.resolved,
@@ -386,7 +396,18 @@ export function startSession(env: SessionEnv): (() => void) | null {
     s.kick()
   }
   s.retry = () => {
-    s.game = fresh()
+    restartFloor(s.game)
+    s.tallyOpen = false
+    begin()
+    cue('floorStart')
+    s.kick()
+  }
+  s.next = () => {
+    if (s.floor >= FLOORS.length || s.game.phase !== 'complete') return
+    const carried = carryOver(s.game)
+    s.floor++
+    s.ui.floor = s.floor
+    s.game = fresh(s.floor, carried)
     s.tallyOpen = false
     begin()
     cue('floorStart')
@@ -477,6 +498,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
     s.kick = () => {}
     s.advance = () => {}
     s.retry = () => {}
+    s.next = () => {}
     s.pause = () => {}
     s.resume = () => {}
     sessionRef.current = null

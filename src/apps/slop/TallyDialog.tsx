@@ -7,7 +7,6 @@ import './TallyDialog.css'
 
 export interface TallyDialogProps {
   tally: TallyView
-  hasNextFloor: boolean
   onNext(): void
   onRetry(): void
 }
@@ -20,12 +19,10 @@ interface Row {
   wide?: boolean
 }
 
-/** The small line under the heading. */
-export const MODEL_LINE = 'MODEL: NUMBER ONE THIS WEEK'
-
 const ratio = (n: number, total: number, pct: number) => `${n}/${total}  ${pct}%`
 
-export function TallyDialog({ tally: t, hasNextFloor, onNext, onRetry }: TallyDialogProps) {
+export function TallyDialog({ tally: t, onNext, onRetry }: TallyDialogProps) {
+  const hasNextFloor = t.hasNextFloor
   const primary = useRef<HTMLButtonElement>(null)
   /**
    * A key pressed after the dialog opened. Until then a keyboard click is
@@ -65,7 +62,7 @@ export function TallyDialog({ tally: t, hasNextFloor, onNext, onRetry }: TallyDi
       <div className='tally-title'>{title}</div>
       <div className='tally-body'>
         <p className='tally-heading'>Deployment successful.</p>
-        <p className='tally-model'>{MODEL_LINE}</p>
+        <p className='tally-model'>{t.model}</p>
         <dl className='tally-rows'>
           {rows.map((r) => (
             <div key={r.label} className={r.wide ? 'tally-row tally-row--bonus' : 'tally-row'}>

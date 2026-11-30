@@ -301,6 +301,11 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     setTally(null)
     sessionRef.current?.retry()
   }
+  const onNext = () => {
+    focusRoot()
+    setTally(null)
+    sessionRef.current?.next()
+  }
 
   return (
     <div
@@ -354,7 +359,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
         )}
         {tally && (
           <div className='slop-tally'>
-            <TallyDialog tally={tally} hasNextFloor={false} onNext={() => {}} onRetry={onRetry} />
+            <TallyDialog tally={tally} onNext={onNext} onRetry={onRetry} />
           </div>
         )}
       </div>
