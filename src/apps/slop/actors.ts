@@ -37,35 +37,59 @@ export const PROBLEM_SPECS: Record<
   slop: { hp: 25, chaseSpeed: 1536 * SPEED, points: 100, dropsTokens: true, opensDoors: true, feelsPain: true },
   hallucination: { hp: 50, chaseSpeed: 2560 * SPEED, points: 400, dropsTokens: true, opensDoors: true, feelsPain: true },
   loop: { hp: 1, chaseSpeed: 3000 * SPEED, points: 200, dropsTokens: false, opensDoors: false, feelsPain: false },
+  // Half Slop's pace, and it does not flinch: a tool hit never cuts its wind-up short.
+  overthinker: { hp: 150, chaseSpeed: 768 * SPEED, points: 500, dropsTokens: true, opensDoors: true, feelsPain: false },
 }
+
+/** Context the Overthinker's one heavy hit takes, when it lands. */
+export const OVERTHINK_HIT = 25
 
 /** One frame of a problem's animation. `act` fires as the step ends. */
 interface Step {
   frame: number
   tics: number
   think: boolean
-  act?: 'ranged' | 'close'
+  act?: 'ranged' | 'close' | 'heavy'
 }
 const st = (frame: number, tics: number, think = false, act?: Step['act']): Step => ({ frame, tics, think, act })
 
 /** The walk cycle: four frames with a short pause after the first and third. */
 const WALK: readonly Step[] = [st(0, 10, true), st(0, 3), st(1, 8, true), st(2, 10, true), st(2, 3), st(3, 8, true)]
+/**
+ * The Overthinker walks four cycles (168 tics), then stands still for 72
+ * tics (about 1 s) on walk frames 4 to 6, its thought bubble filling with
+ * dots, and walks on.
+ */
+export const PONDER_FRAME = 4
+const OVERTHINK_WALK: readonly Step[] = [
+  ...WALK,
+  ...WALK,
+  ...WALK,
+  ...WALK,
+  st(PONDER_FRAME, 24),
+  st(PONDER_FRAME + 1, 24),
+  st(PONDER_FRAME + 2, 24),
+]
+const walkFor = (a: Actor) => (a.kind === 'overthinker' ? OVERTHINK_WALK : WALK)
 const PAIN: readonly Step[] = [st(0, 10)]
 const ATTACK: Record<ProblemKind, readonly Step[]> = {
   slop: [st(0, 20), st(1, 20, false, 'ranged'), st(0, 20)],
   hallucination: [st(0, 6), st(1, 20, false, 'ranged'), st(0, 10)],
   loop: [st(0, 10), st(1, 10, false, 'close'), st(1, 10), st(0, 10), st(0, 10)],
+  // A 100-tic wind-up (about 1.4 s) in plain view; the hit lands as it ends, then a long follow-through.
+  overthinker: [st(0, 100, false, 'heavy'), st(1, 40)],
 }
 const RESOLVING: Record<ProblemKind, readonly Step[]> = {
   slop: [st(0, 15), st(1, 15), st(2, 15)],
   hallucination: [st(0, 11), st(1, 11), st(2, 11)],
   loop: [st(0, 15), st(1, 15), st(2, 15)],
+  overthinker: [st(0, 18), st(1, 18), st(2, 18)],
 }
 
 function stepsFor(a: Actor): readonly Step[] | null {
   switch (a.state) {
     case 'walk':
-      return WALK
+      return walkFor(a)
     case 'attack':
       return ATTACK[a.kind]
     case 'pain':
@@ -512,7 +536,7 @@ function settle(game: Game, a: Actor): void {
   a.area = areaAt(game, a.x, a.y, a.area)
 }
 
-/** Slop and hallucinations: attack when there is a clear line, otherwise close in. */
+/** Slop, hallucinations and overthinkers: attack when there is a clear line, otherwise close in. */
 function thinkChase(game: Game, a: Actor): void {
   const p = game.player
   let dodge = false
@@ -603,6 +627,18 @@ function rangedAttack(game: Game, a: Actor): void {
   if (hit) hurtPlayer(game, rnd(game) >> (gap < 2 ? 2 : gap < 4 ? 3 : 4), a)
 }
 
+/**
+ * The Overthinker's hit, at the end of its wind-up: it always lands if the
+ * problem still has a clear line to the player at that moment, at any range,
+ * and never through a wall or a shut door.
+ */
+function heavyAttack(game: Game, a: Actor): void {
+  const p = game.player
+  const hit = game.areaLinked[a.area] === 1 && lineClear(game, a.x, a.y, p.x, p.y)
+  game.events.push({ type: 'attack', kind: a.kind, actor: indexOf(game, a), hit })
+  if (hit) hurtPlayer(game, OVERTHINK_HIT, a)
+}
+
 function closeAttack(game: Game, a: Actor): void {
   const p = game.player
   const near = Math.abs(p.x - a.x) - 1 <= MIN_ACTOR_DIST && Math.abs(p.y - a.y) - 1 <= MIN_ACTOR_DIST
@@ -627,6 +663,7 @@ function updateProblem(game: Game, a: Actor): void {
     const act = steps[a.step].act
     if (act === 'ranged') rangedAttack(game, a)
     else if (act === 'close') closeAttack(game, a)
+    else if (act === 'heavy') heavyAttack(game, a)
     if (++a.step >= steps.length) {
       if (a.state === 'resolving') {
         enter(a, 'resolved')
@@ -635,7 +672,7 @@ function updateProblem(game: Game, a: Actor): void {
       // Attacks and pain both go back to working the problem.
       a.state = 'walk'
       a.step = 0
-      steps = WALK
+      steps = walkFor(a)
     }
     a.tics += steps[a.step].tics
     a.frame = steps[a.step].frame

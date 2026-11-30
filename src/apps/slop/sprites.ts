@@ -12,7 +12,7 @@
 import { F3, F5, Pix, blit, hash, mix, onFloor, pack, surface } from './art.ts'
 import type { Surface } from './art.ts'
 
-export type ProblemKind = 'slop' | 'hallucination' | 'loop'
+export type ProblemKind = 'slop' | 'hallucination' | 'loop' | 'overthinker'
 export type PickupKind =
   | 'tokens'
   | 'tokens_small'
@@ -30,6 +30,8 @@ export interface ProblemSprites {
   stand: Surface
   /** 4 frames. */
   walk: Surface[]
+  /** The Overthinker only: 3 frames standing still, its thought bubble filling with dots. */
+  ponder?: Surface[]
   /** 2 frames: windup, release. */
   attack: Surface[]
   pain: Surface
@@ -515,6 +517,127 @@ function loopSprites(resolved: Surface): ProblemSprites {
   return problem(loopBody({ rot: 0, step: 1, eyes: 'look' }), walk, [windup, lunge], pain, LOOP, resolved)
 }
 
+// ---------------------------------------------------------------- Overthinker
+
+const OT = '#6f7d92'
+const OT_DK = '#4e5a6c'
+const OT_SCREEN = '#2e2210'
+const OT_GLOW = '#ffc060'
+const OT_AMBER = '#f0b030'
+
+interface OtPose {
+  bob: number
+  step: number
+  /** Rotation of the tape reels, in eighths of a turn. */
+  reel: number
+  arms: 'down' | 'raise' | 'slam'
+  eyes: 'look' | 'up' | 'strain' | 'wince'
+  /** Dots in the thought bubble, or -1 for no bubble. */
+  dots: number
+}
+
+/** A fan-fold printout seen edge on: cream sheets with the folds marked. */
+function printout(p: Pix, x: number, y: number, w: number, h: number): void {
+  p.rect(x, y, w, h, CREAM)
+  for (let j = y + 1; j < y + h; j += 2) p.rect(x + 1, j, w - 2, 1, '!' + (j & 2 ? '#d8d0b8' : '#e8e2cc'))
+  for (let j = y; j < y + h; j += 4) p.set(x, j, '!#9aa4b4').set(x + w - 1, j + 2, '!#9aa4b4')
+}
+
+/**
+ * A big hunched mainframe on stubby feet, its screen-face frowning in thought,
+ * tape reels turning slowly, a thought bubble when it stops to think.
+ */
+function overthinker(o: OtPose): Surface {
+  const p = new Pix(64, 64)
+  const crouch = o.arms === 'raise' ? 6 : o.arms === 'slam' ? 3 : 0
+  const y = o.bob + crouch
+  const lift = [[0, 2], [1, 1], [2, 0], [1, 1]][o.step & 3]
+  p.rect(13, 57 - lift[0], 11, 5, OT_DK).rect(38, 57 - lift[1], 11, 5, OT_DK)
+  // The cabinet, wider at the base, and the screen-head hunched forward on top.
+  p.poly([[10, 26 + y], [52, 22 + y], [56, 59], [6, 59]], OT)
+  p.poly([[6, 10 + y], [42, 6 + y], [46, 27 + y], [9, 29 + y]], OT_DK)
+  p.rect(11, 12 + y, 30, 13, '!' + OT_SCREEN)
+  // Tape reels.
+  for (const cx of [20, 40]) {
+    p.ell(cx, 38 + y / 2, 6.5, 6.5, '#c8ccd4').ell(cx, 38 + y / 2, 2, 2, '!#2a2f3a')
+    for (let k = 0; k < 3; k++) {
+      const a = ((o.reel + (cx > 30 ? 1 : 0)) * Math.PI) / 4 + (k * 2 * Math.PI) / 3
+      p.line(cx + Math.cos(a) * 2.5, 38 + y / 2 + Math.sin(a) * 2.5, cx + Math.cos(a) * 5, 38 + y / 2 + Math.sin(a) * 5, '!#3a404c')
+    }
+  }
+  // Status lights: amber while it works something out, all red on the wind-up.
+  for (let k = 0; k < 7; k++) {
+    const on = o.arms === 'raise' ? '!#e85040' : (k + o.reel) % 3 === 0 ? '!' + OT_AMBER : '!#3a404c'
+    p.rect(13 + k * 6, 48 + Math.round(y / 3), 3, 2, on)
+  }
+  for (const vy of [52, 54]) p.rect(12, vy + Math.round(y / 4), 40, 1, '!' + OT_DK)
+
+  // The face on the screen.
+  const g = '!' + OT_GLOW
+  const ey = 17 + y
+  if (o.eyes === 'wince') {
+    for (const ex of [19, 32]) p.line(ex - 2, ey - 2, ex + 2, ey, g).line(ex + 2, ey, ex - 2, ey + 2, g)
+  } else if (o.eyes === 'strain') {
+    for (const ex of [19, 32]) p.rect(ex - 3, ey, 7, 2, g)
+    p.line(15, ey - 4, 22, ey - 1, g).line(36, ey - 4, 29, ey - 1, g)
+  } else {
+    const up = o.eyes === 'up'
+    for (const ex of [19, 32]) {
+      p.rect(ex - 2, ey - 1, 5, 4, g).rect(ex + (up ? 1 : 0), ey + (up ? -1 : 0), 2, 2, '!' + OT_SCREEN)
+    }
+    // A furrowed brow, heavier on one side: considering it.
+    p.line(15, ey - 4, 22, ey - 3, g).line(29, ey - 3, 36, ey - 5, g)
+  }
+  p.rect(22, ey + 5, 7, 1, g)
+
+  // Cable arms.
+  if (o.arms === 'down') {
+    p.line(9, 30 + y, 4, 48 + y, OT_DK, 4).ell(4, 50 + y, 3.5, 3, OT)
+    p.line(53, 27 + y, 59, 46 + y, OT_DK, 4).ell(59, 48 + y, 3.5, 3, OT)
+  } else if (o.arms === 'raise') {
+    p.line(9, 30 + y, 6, 8, OT_DK, 4).ell(7, 6, 3.5, 3, OT)
+    p.line(53, 27 + y, 56, 8, OT_DK, 4).ell(56, 6, 3.5, 3, OT)
+  } else {
+    p.line(9, 30 + y, 14, 42, OT_DK, 4).line(53, 27 + y, 48, 42, OT_DK, 4)
+  }
+  const body = p.bake()
+
+  const top = new Pix(64, 64)
+  if (o.arms === 'raise') printout(top, 8, 0, 48, 9)
+  if (o.arms === 'slam') {
+    // The whole reasoning trace at once, unfolding toward the viewer.
+    top.poly([[16, 40], [48, 40], [62, 63], [2, 63]], CREAM)
+    for (let j = 43; j < 63; j += 3) {
+      const half = 16 + ((j - 40) * 14) / 23
+      top.rect(Math.round(32 - half) + 2, j, Math.round(half * 2) - 4, 1, '!' + (j & 1 ? '#9aa4b4' : '#c8c2b0'))
+    }
+    top.ell(14, 42, 3.5, 3, OT).ell(49, 42, 3.5, 3, OT)
+  }
+  const out = stack(body, top.bake())
+  if (o.arms === 'slam') burst(out, 32, 50, 20, 27)
+  if (o.dots >= 0) {
+    // The thought bubble, top right, with a trail of puffs down to the head.
+    const b = new Pix(64, 64)
+    b.ell(52, 7, 11, 6.5, '#ffffff').ell(41, 15, 2, 2, '#ffffff').ell(38, 19 + y, 1.5, 1.5, '#ffffff')
+    for (let k = 0; k < o.dots; k++) b.rect(45 + k * 5, 7, 3, 3, '!' + INK)
+    return stack(out, b.bake())
+  }
+  return out
+}
+
+function overthinkerSprites(resolved: Surface): ProblemSprites {
+  const base: OtPose = { bob: 0, step: 1, reel: 0, arms: 'down', eyes: 'look', dots: -1 }
+  const walk = [0, 1, 2, 3].map((f) => overthinker({ ...base, bob: f & 1, step: f, reel: f }))
+  const ponder = [1, 2, 3].map((dots) => overthinker({ ...base, eyes: 'up', dots }))
+  const attack = [
+    overthinker({ ...base, arms: 'raise', eyes: 'strain' }),
+    overthinker({ ...base, arms: 'slam', eyes: 'strain', step: 0 }),
+  ]
+  const pain = tint(overthinker({ ...base, eyes: 'wince' }), '#ffffff', 0.3)
+  const set = problem(overthinker({ ...base, eyes: 'up', dots: 3 }), walk, attack, pain, OT_GLOW, resolved)
+  return { ...set, ponder }
+}
+
 // ---------------------------------------------------------------- pickups (32x32, placed on the floor)
 
 function chips(p: Pix, x: number, base: number, n: number, col: string, mark = false): void {
@@ -841,7 +964,12 @@ export function getSprites(): Sprites {
   if (sprites) return sprites
   const resolved = tidyFile(true)
   sprites = {
-    problems: { slop: slopSprites(resolved), hallucination: halSprites(resolved), loop: loopSprites(resolved) },
+    problems: {
+      slop: slopSprites(resolved),
+      hallucination: halSprites(resolved),
+      loop: loopSprites(resolved),
+      overthinker: overthinkerSprites(resolved),
+    },
     pickups: {
       tokens: onFloor(pkTokens()),
       tokens_small: onFloor(pkTokensSmall()),

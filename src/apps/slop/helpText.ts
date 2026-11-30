@@ -99,6 +99,11 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
             description: 'Fast, low to the ground, and keeps coming back for another turn.',
             sprite: 'problem:loop',
           },
+          {
+            name: 'Overthinker',
+            description: 'Slow, and takes a lot of tool calls to resolve. Considering its options.',
+            sprite: 'problem:overthinker',
+          },
         ],
       },
     ],

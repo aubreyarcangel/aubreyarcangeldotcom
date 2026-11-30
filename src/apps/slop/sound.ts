@@ -109,11 +109,17 @@ const PICKUP: Record<PickupKind, SfxName> = {
   tool_verifier: 'pickupTool',
 }
 /** null: a hallucination is silent when it notices you, by design. */
-const ALERT: Record<ProblemKind, SfxName | null> = { slop: 'slopAlert', hallucination: null, loop: 'loopAlert' }
+const ALERT: Record<ProblemKind, SfxName | null> = {
+  slop: 'slopAlert',
+  hallucination: null,
+  loop: 'loopAlert',
+  overthinker: 'slopAlert',
+}
 const ATTACK: Record<ProblemKind, SfxName> = {
   slop: 'slopAttack',
   hallucination: 'hallucinationAttack',
   loop: 'loopAttack',
+  overthinker: 'slopAttack',
 }
 /** The floor-complete jingle starts this long after the DEPLOY switch. */
 const JINGLE_DELAY = 0.45
