@@ -1,6 +1,7 @@
 /**
- * Headless Slop 3D pictures through the real painter: game frames, status bar
- * states and the full-screen title / exceeded / paused screens, as PNGs.
+ * Headless Slop 3D pictures through the real painter: game frames (including
+ * a secret wall mid-slide), status bar states with the resting partner faces,
+ * and the full-screen title / exceeded / paused screens, as PNGs.
  * Also prints the painter's cost per frame with 60 sprites in view.
  *
  * Usage: node scripts/slop/frames.ts [--scale=3]
@@ -10,8 +11,8 @@ import { surface, fillRect, pack } from '../../src/apps/slop/art.ts'
 import type { Surface } from '../../src/apps/slop/art.ts'
 import { LEVEL1 } from '../../src/apps/slop/level1.ts'
 import { createPainter, blankHud, SCREEN_W, SCREEN_H } from '../../src/apps/slop/render.ts'
-import type { Hud, ViewExtras, WorldSprite, Overlay } from '../../src/apps/slop/render.ts'
-import { newGame } from '../../src/apps/slop/rules.ts'
+import type { Hud, ViewExtras, WorldSprite } from '../../src/apps/slop/render.ts'
+import { idleInput, newGame, stepTic, PUSH_TICS } from '../../src/apps/slop/rules.ts'
 import { drawTitle, drawExceeded, drawPaused } from '../../src/apps/slop/screens.ts'
 import { getSprites } from '../../src/apps/slop/sprites.ts'
 import { flag, outDir, rel, writePng } from './lib.ts'
@@ -31,7 +32,7 @@ function hud(o: Partial<Hud> = {}): Hud {
     ...blankHud(),
     floor: 1, score: 4200, tokens: 120, context: 87, gpus: 1, gpusTotal: 3, costCents: 412,
     keys: { approval: true, api: false }, face: sp.faces.normal[1], toolIcon: sp.tools.unittest.icon, toolName: 'UNIT TEST',
-    ownedTools: [true, true, false, false], activeTool: 1, modelLine: 'MODEL: NUMBER ONE THIS WEEK',
+    ownedTools: [true, true, false, false], activeTool: 1,
     ...o,
   }
 }
@@ -43,7 +44,8 @@ interface View {
   sprites?: WorldSprite[]
   extras?: Partial<ViewExtras>
   hud?: Partial<Hud>
-  overlay?: Overlay
+  /** Drawn over the finished frame (e.g. the paused panel). */
+  over?: (frame: Surface) => void
   /** Door opening, 0 (closed) .. 64 (open), for every door. */
   doors?: number
 }
@@ -51,7 +53,8 @@ function view(v: View) {
   ;[game.player.x, game.player.y, game.player.angle] = v.at
   for (const d of game.doors) d.steps = v.doors ?? 0
   const ex: ViewExtras = { sprites: v.sprites ?? [], toolView: sp.tools.unittest.idle, hurtFlash: 0, pickupFlash: 0, hud: hud(v.hud), ...v.extras }
-  painter.paint(frame, game, ex, v.overlay ?? { kind: 'none' })
+  painter.paint(frame, game, ex, { kind: 'none' })
+  v.over?.(frame)
   save(frame, v.name)
 }
 
@@ -122,9 +125,27 @@ view({
   sprites: [{ x: 41.0, y: 44.7, surface: P.slop.stand }, { x: 39.8, y: 45.4, surface: P.hallucination.stand }, { x: 41.5, y: 49.3, surface: sp.pickups.floppy }],
   extras: { toolView: null },
 })
-view({ name: 'view-g-paused', at: [3.5, Y, 0], overlay: { kind: 'paused', touch: false } })
-view({ name: 'view-h-complete', at: [3.5, Y, 0], overlay: { kind: 'complete', touch: false, seconds: 125 } })
+// Esc or focus loss: the live game draws the paused panel over the last frame.
+view({ name: 'view-g-paused', at: [3.5, Y, 0], over: drawPaused })
 view({ name: 'view-i-overlong-message', at: [3.5, Y, 0], hud: { message: 'A MESSAGE FAR LONGER THAN THE LIMIT', powerups: { skill: 0.3, sandbox: 0 } } })
+
+// ---- the kitchenette's secret wall (20,53), pushed east from (19,53) by the real rules, caught mid-slide.
+{
+  const g = newGame(LEVEL1)
+  Object.assign(g.player, { x: 19.5, y: 53.5, angle: 0 })
+  const input = idleInput()
+  input.use = true
+  stepTic(g, input)
+  input.use = false
+  while (g.pushwall && g.pushwall.tics < PUSH_TICS * 1.5) stepTic(g, input)
+  if (!g.pushwall) console.log('skipped view-j-secret-sliding: the wall did not move')
+  else {
+    Object.assign(g.player, { x: 16.5, y: 53.4, angle: 0.08 })
+    const ex: ViewExtras = { sprites: [], toolView: sp.tools.unittest.idle, hurtFlash: 0, pickupFlash: 0, hud: hud({ message: g.message || null }) }
+    painter.paint(frame, g, ex, { kind: 'none' })
+    save(frame, 'view-j-secret-sliding')
+  }
+}
 
 // ---- 60 sprites in the aisle: a picture and the painter's cost per frame.
 const many: WorldSprite[] = []
@@ -144,11 +165,12 @@ const timing = (tints: number) => {
 console.log(`paint, 60 sprites: ${timing(0)} ms/frame; with both tints: ${timing(0.5)} ms/frame`)
 
 // ---- status bar states, cropped from full frames and stacked.
+// The first three carry the resting partner faces (normal, pleased, cheerful); the last, low context.
 const bars: Partial<Hud>[] = [
-  { context: 100, costCents: 0, tokens: 8, score: 0 },
-  { context: 100, costCents: 999, tokens: 99, score: 123456 },
-  { context: 42, costCents: 1420, tokens: 7, score: 4200 },
-  { context: 5, costCents: 7, tokens: 0, score: 100 },
+  { context: 100, costCents: 0, tokens: 8, score: 0, face: sp.faces.normal[1] },
+  { context: 100, costCents: 999, tokens: 99, score: 123456, face: sp.faces.pleased[1] },
+  { context: 42, costCents: 1420, tokens: 7, score: 4200, face: sp.faces.cheerful[1] },
+  { context: 5, costCents: 7, tokens: 0, score: 100, face: sp.faces.low },
 ]
 const BAR_TOP = SCREEN_H - 41
 const stack = surface(SCREEN_W, bars.length * 41)

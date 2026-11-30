@@ -38,6 +38,9 @@ const CHECKS: Record<string, string> = {
   tally: 'the floor-complete tally takes focus; Retry Floor restarts and keys work after',
   exceeded: 'running out of context shows the exceeded screen; input restarts',
   pause: 'the game pauses when its window loses focus and resumes on click',
+  help: 'H (desktop) or the ? button (phone) opens help and holds game time; Esc or Close shuts it, the window stays open',
+  'esc-pause': 'Esc during play shows the paused screen and keeps the window open; a key or tap resumes',
+  secret: 'Use on the wall at (20,53) from the west slides it to (22,53) with UNDOCUMENTED FEATURE FOUND; the Formal Verifier behind it can be picked up',
 }
 const ROUTE_CHECKS = ['problem', 'tool-use', 'resolved', 'hurt', 'pickup', 'tally']
 const SIZES = { desktop: { w: 1280, h: 800, phone: false }, phone: { w: 375, h: 700, phone: true } }
@@ -208,6 +211,14 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     g.entities = s.ents
     g.aimAssist = s.aimAssist
   }
+  /** Copy the page's wall map (secret walls move it) into the local copy. */
+  const syncWalls = async () => {
+    const walls: number[] = await c.evaluate(`Array.from(window.__slopRef.current.game.level.walls)`)
+    g.level.walls.set(walls)
+  }
+  const ticsIn500 = (): Promise<number> =>
+    c.evaluate(`new Promise((r) => { const t = window.__slopRef.current.game.tic; setTimeout(() => r(window.__slopRef.current.game.tic - t), 500) })`)
+  const windowOpen = (): Promise<boolean> => c.evaluate(`!!document.querySelector('.slop canvas')`)
   const facing = (a: { x: number; y: number }, maxDeg: number, minDeg = 0) => {
     const b = Math.abs(bearing(g, a.x, a.y))
     return b < maxDeg * DEG && b >= minDeg * DEG
@@ -239,6 +250,8 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   // ---- the route bot: one control step from a snapshot
   let path: number[] | null = null, goalKey = '', pathAge = 0, last = { x: 0, y: 0 }, still = 0, unstick = 0, step = 0
   let passive = false
+  /** A goal that replaces the route's (the secret check), or null. */
+  let goalOverride: ReturnType<typeof routeGoal> | null = null
   let fireToggle = false
   const control = async (s: Snap) => {
     sync(s)
@@ -278,8 +291,8 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       } else if (bd < 1.6 || (p.context < 35 && bd < 3)) want.add('KeyS')
     } else {
       fireToggle = false
-      const near = passive ? null : detourPath(g)
-      let { key, goal } = routeGoal(g)
+      const near = passive || goalOverride ? null : detourPath(g)
+      let { key, goal } = goalOverride ?? routeGoal(g)
       if (near) {
         const end = near[near.length - 1]
         key = `item${end}`
@@ -359,6 +372,105 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   const toolResults: { ok: boolean; detail: string }[] = []
   if (wanted.has('tools')) toolResults.push(await toolSwitch('start'))
 
+  // ---- help: H (or the ? button on a phone) opens it and holds game time; Esc (or Close) shuts it
+  if (wanted.has('help')) {
+    await releaseAll()
+    if (phone) {
+      const b = await c.rect(`document.querySelector('.slop-helpbtn')`)
+      if (b) await c.tap(b.x, b.y)
+    } else await c.press('KeyH')
+    await sleep(400)
+    const opened: boolean = await c.evaluate(`!!document.querySelector('.slop-help') && window.__slopRef.current.helpOpen`)
+    const held = await ticsIn500()
+    await screen('2-help')
+    if (phone) {
+      const b = await c.rect(`[...document.querySelectorAll('.slop-help button')].find((b) => b.textContent.trim() === 'Close')`)
+      if (b) await c.tap(b.x, b.y)
+    } else await c.press('Escape')
+    await sleep(400)
+    const closed: boolean = await c.evaluate(`!document.querySelector('.slop-help') && !window.__slopRef.current.helpOpen`)
+    const open = await windowOpen()
+    const after = await ticsIn500()
+    pass('help', opened && held === 0 && closed && open && after > 0,
+      `${phone ? '? button' : 'H'}: help ${opened ? 'opened' : 'did not open'}, tics per 0.5 s while open ${held}; ${phone ? 'Close' : 'Esc'}: help ${closed ? 'closed' : 'still open'}, window ${open ? 'open' : 'gone'}, tics per 0.5 s after ${after}`)
+  }
+
+  // ---- esc-pause: Esc during play shows the paused screen; the window stays open; a key (or tap) resumes
+  if (wanted.has('esc-pause')) {
+    await releaseAll()
+    await c.press('Escape')
+    await sleep(400)
+    const paused: boolean = await c.evaluate(`window.__slopRef.current.userPaused`)
+    const still = await ticsIn500()
+    const open = await windowOpen()
+    await screen('3-esc-paused')
+    if (phone) await c.tap(canvas.x, canvas.y - canvas.h / 4)
+    else await c.press('KeyW', 40)
+    await sleep(400)
+    const resumed: boolean = !(await c.evaluate(`window.__slopRef.current.userPaused`))
+    const after = await ticsIn500()
+    pass('esc-pause', paused && still === 0 && open && resumed && after > 0,
+      `Esc: paused ${paused}, tics per 0.5 s ${still}, window ${open ? 'open' : 'gone'}; ${phone ? 'tap' : 'W'}: resumed ${resumed}, tics per 0.5 s ${after}`)
+  }
+
+  // ---- secret: walk to (19,53), face east, Use; the wall rests at (22,53); take the Formal Verifier at (21,53)
+  if (wanted.has('secret')) {
+    const goTo = async (tx: number, ty: number, done: (s: Snap) => boolean, ms: number) => {
+      goalOverride = { key: `go${tx},${ty}`, goal: (x, y) => x === tx && y === ty }
+      path = null
+      const t0 = Date.now()
+      while (Date.now() - t0 < ms) {
+        s = await snap()
+        if (done(s)) break
+        if (s.phase === 'exceeded') {
+          await releaseAll()
+          await sleep(800)
+          await startInput()
+          await sleep(300)
+          await syncWalls()
+          continue
+        }
+        await control(s)
+        await sleep(15)
+      }
+      goalOverride = null
+      await releaseAll()
+      return done(await snap())
+    }
+    const atWest = (s: Snap) => Math.floor(s.p.x) === 19 && Math.floor(s.p.y) === 53
+    let detail = ''
+    let ok = await goTo(19, 53, atWest, 90_000)
+    if (!ok) detail = 'never reached (19,53)'
+    let msg = ''
+    if (ok) {
+      // Face east, then Use.
+      for (let i = 0; i < 100; i++) {
+        sync(await snap())
+        const diff = Math.atan2(Math.sin(-g.player.angle), Math.cos(-g.player.angle))
+        if (Math.abs(diff) < 3 * DEG) break
+        await setKeys(new Set([diff > 0 ? 'ArrowRight' : 'ArrowLeft']))
+        await sleep(15)
+      }
+      await releaseAll()
+      if (useBtn) await c.tap(useBtn.x, useBtn.y, 30, 3)
+      else await c.press('KeyE')
+      await sleep(150)
+      msg = (await snap()).msg
+      await screen('4-secret-pushed')
+      for (let i = 0; i < 60 && (await c.evaluate(`!!window.__slopRef.current.game.pushwall`)); i++) await sleep(100)
+      await syncWalls()
+      const wall = (x: number, y: number) => g.level.walls[y * n + x]
+      const rest = !wall(20, 53) && !wall(21, 53) && !!wall(22, 53)
+      detail = `status "${msg}"; walls at x 20/21/22 on row 53: ${wall(20, 53)}/${wall(21, 53)}/${wall(22, 53)}`
+      ok = msg === 'UNDOCUMENTED FEATURE FOUND' && rest
+      const got = await goTo(21, 53, (s) => s.p.tools.verifier, 30_000)
+      await screen('4-secret-verifier')
+      detail += `; Formal Verifier ${got ? 'picked up' : 'not picked up'}`
+      ok &&= got
+    }
+    pass('secret', ok, detail)
+  }
+
   const restartAfterTally = async () => {
     if (phone) {
       const b = await c.rect(`[...document.querySelectorAll('.slop-tally button')].find((b) => b.textContent === 'Retry Floor')`)
@@ -393,9 +505,11 @@ async function runChecks(c: Page, size: Size): Promise<void> {
         await sleep(800)
         await startInput()
         await sleep(300)
+        await syncWalls()
         continue
       }
       sync(s)
+      if (step % 40 === 0) await syncWalls()
       const p = g.player
       const live = g.actors.find((a) => isLive(a) && playerSees(g, a) && dist(a) < 7 && facing(a, 12))
       if (live) await capture('problem', `${live.kind} (${live.state}) ${dist(live).toFixed(1)} tiles ahead in ${roomOf(p.x, p.y)}`)
@@ -406,7 +520,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       if (p.damageFlash > prevFlash && p.context <= prevContext - 5) await capture('hurt', `context ${prevContext} -> ${p.context}`)
       prevFlash = p.damageFlash
       prevContext = p.context
-      if (s.msg && s.msg !== prevMsg && /TOKENS|CONTEXT|GPU|INSTALLED|BACKUP|SKILL|SANDBOX|COMPACT/.test(s.msg)) await capture('pickup', `"${s.msg}"`)
+      if (s.msg && s.msg !== prevMsg && /^\+\d+ TOKENS|^CONTEXT \+|^COMPACTED|^GPU ACQUIRED|INSTALLED$|^BACKUP FOUND|^SKILL\.MD|^SANDBOX ON/.test(s.msg)) await capture('pickup', `"${s.msg}"`)
       prevMsg = s.msg
       // Once the eval suite is owned and nothing is close, switch tools again.
       if (wanted.has('tools') && !switchedWithEvals && p.tools.evals && p.tokens > 0 && p.toolFrame < 0 && !g.actors.some((a) => isLive(a) && a.alerted && dist(a) < 10)) {
@@ -498,8 +612,6 @@ async function runChecks(c: Page, size: Size): Promise<void> {
 
   // ---- pause: tics stop when focus leaves the game window, start again on click
   if (wanted.has('pause')) {
-    const ticsIn500 = (): Promise<number> =>
-      c.evaluate(`new Promise((r) => { const t = window.__slopRef.current.game.tic; setTimeout(() => r(window.__slopRef.current.game.tic - t), 500) })`)
     await c.press('KeyW', 200)
     const focused = await ticsIn500()
     if (phone) {

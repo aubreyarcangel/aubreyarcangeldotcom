@@ -37,7 +37,8 @@ rows.push(['pickups', pickups.slice(0, 5), 4])
 rows.push(['pickups', pickups.slice(5), 4])
 for (const [k, t] of Object.entries(sp.tools)) rows.push([k, [['idle', t.idle], ...t.fire.map((s, i): Item => [`fire${i}`, s])], 2])
 rows.push(['icons', Object.entries(sp.tools).map(([k, t]): Item => [k, t.icon]), 4])
-rows.push(['faces', [...sp.faces.normal.map((s, i): Item => [`normal${i}`, s]), ['hurt', sp.faces.hurt], ['low', sp.faces.low], ['happy', sp.faces.happy], ['blank', sp.faces.blank]], 4])
+for (const rest of ['normal', 'pleased', 'cheerful'] as const) rows.push([rest, sp.faces[rest].map((s, i): Item => [['left', 'ahead', 'right'][i], s]), 4])
+rows.push(['faces', [['hurt', sp.faces.hurt], ['low', sp.faces.low], ['happy', sp.faces.happy], ['blank', sp.faces.blank]], 4])
 
 const GAP = 12
 const LEFT = 90
