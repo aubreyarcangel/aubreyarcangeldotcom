@@ -218,6 +218,29 @@ describe('tool pickups', () => {
     assert.deepEqual(eventsOf(g, 'pickup'), [{ type: 'pickup', item: 'tool_evals' }])
   })
 
+  it('found mid-use: the use in flight finishes as the tool that started it, then the switch', () => {
+    const g = gameOf(withItem('e'))
+    stepTic(g, input({ selectTool: 1 }))
+    at(g, 2.9, 2.5, 0) // just short of the eval suite at (3,2)
+    stepTic(g, input({ fire: true }))
+    assert.equal(g.player.toolFrame, 0)
+    let pickedUpMidUse = false
+    while (g.player.toolFrame >= 0) {
+      stepTic(g, input({ forward: 1 }))
+      if (g.player.tools.evals && g.player.toolFrame >= 0) {
+        pickedUpMidUse = true
+        assert.equal(g.player.tool, 'linter', 'no switch while the linter is in use')
+      }
+    }
+    assert.ok(pickedUpMidUse, 'the pickup happened during the use')
+    assert.deepEqual(
+      eventsOf(g, 'toolUsed').map((e) => e.tool),
+      ['linter'],
+    )
+    assert.equal(g.player.tool, 'evals')
+    assert.equal(g.player.tokens, 14, 'no token spent by the linter use')
+  })
+
   it('the formal verifier installs; a lesser tool found later does not replace it', () => {
     const g = gameOf(['#####E#####', '#.........#', '#.>r.e....#', '#.........#', '###########'])
     run(g, 12, { forward: 1 })

@@ -168,7 +168,11 @@ export function giveTokens(game: Game, n: number): number {
   return added
 }
 
-/** A tool pickup: install it, add its tokens, and switch to it if it is the best so far. */
+/**
+ * A tool pickup: install it, add its tokens, and switch to it if it is the
+ * best so far. Mid-use, the use in flight finishes as the tool that started
+ * it and the switch comes when it ends.
+ */
 export function giveTool(game: Game, tool: ToolId): void {
   const p = game.player
   const best = Math.max(...TOOL_SLOTS.filter((t) => p.tools[t]).map(toolSlot))
@@ -176,6 +180,6 @@ export function giveTool(game: Game, tool: ToolId): void {
   giveTokens(game, TOOL_PICKUP_TOKENS)
   if (toolSlot(tool) > best) {
     p.chosenTool = tool
-    setTool(game, tool)
+    if (p.toolFrame < 0) setTool(game, tool)
   }
 }
