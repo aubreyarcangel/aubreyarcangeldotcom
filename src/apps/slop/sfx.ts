@@ -233,7 +233,7 @@ function limiterCurve(): Float32Array<ArrayBuffer> {
  * The output chain every effect goes through: master gain, a gentle top cut
  * and a soft limiter, so overlapping effects never clip.
  */
-export function createOutput(c: BaseAudioContext, gain = MASTER_GAIN): { input: GainNode; nodes: AudioNode[] } {
+export function createOutput(c: BaseAudioContext, gain = MASTER_GAIN): GainNode {
   const master = c.createGain()
   master.gain.value = gain
   const tone = c.createBiquadFilter()
@@ -246,7 +246,7 @@ export function createOutput(c: BaseAudioContext, gain = MASTER_GAIN): { input: 
   master.connect(tone)
   tone.connect(limiter)
   limiter.connect(c.destination)
-  return { input: master, nodes: [master, tone, limiter] }
+  return master
 }
 
 export function createNoise(c: BaseAudioContext): AudioBuffer {
@@ -399,7 +399,7 @@ export function createSfx(Ctor?: AudioCtor): SfxPlayer {
         if (!C) return
         try {
           ctx = new C()
-          input = createOutput(ctx).input
+          input = createOutput(ctx)
           noise = createNoise(ctx)
         } catch {
           ctx = input = noise = null

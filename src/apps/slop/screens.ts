@@ -73,11 +73,6 @@ const YELLOW = '#ffe060'
 interface ScreenOpts {
   touch: boolean
   blink: boolean
-  /**
-   * Title only: show the sound footer and the M row (default true). Pass
-   * false when there is no sound to toggle.
-   */
-  sound?: boolean
   /** Title only: sound is on (the footer says so). Default false. */
   soundOn?: boolean
 }
@@ -134,8 +129,7 @@ export function drawTitle(dst: Surface, o: ScreenOpts): void {
   textCentered(dst, SUBTITLE, 161, 53, '#00262c')
   textCentered(dst, SUBTITLE, 160, 52, YELLOW)
 
-  const sound = o.sound ?? true
-  const rows = o.touch ? CONTROLS_TOUCH : sound ? CONTROLS_DESKTOP : CONTROLS_DESKTOP.filter(([k]) => k !== 'M')
+  const rows = o.touch ? CONTROLS_TOUCH : CONTROLS_DESKTOP
   const lineH = 10
   const panelH = rows.length * lineH + 14
   const panelW = 212
@@ -154,7 +148,7 @@ export function drawTitle(dst: Surface, o: ScreenOpts): void {
   const startY = py + panelH + 28
   if (o.blink) textCentered(dst, o.touch ? START_TOUCH : START_KEY, 160, startY, WHITE)
   const footer = o.touch ? (o.soundOn ? FOOTER_TOUCH_ON : FOOTER_TOUCH) : o.soundOn ? FOOTER_ON : FOOTER
-  if (sound) textCentered(dst, footer, 160, 188, '#7ab8b8', { font: F5 })
+  textCentered(dst, footer, 160, 188, '#7ab8b8', { font: F5 })
 }
 
 const DIALOG = { x: 40, y: 36, w: 240, h: 128 }
