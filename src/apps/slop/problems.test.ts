@@ -335,8 +335,8 @@ describe('resolving', () => {
       assert.equal(damageProblem(g, a, 100), false)
     }
     assert.deepEqual(
-      [PROBLEM_SPECS.slop.points, PROBLEM_SPECS.hallucination.points, PROBLEM_SPECS.loop.points],
-      [100, 400, 200],
+      [PROBLEM_SPECS.slop.points, PROBLEM_SPECS.hallucination.points, PROBLEM_SPECS.loop.points, PROBLEM_SPECS.trashmountain.points],
+      [100, 400, 200, 5000],
     )
   })
 })

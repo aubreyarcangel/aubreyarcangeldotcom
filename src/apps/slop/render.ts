@@ -81,6 +81,11 @@ export interface WorldSprite {
    * world sprite fills one tile from floor to ceiling, like the sprites.ts art.
    */
   surface: Surface
+  /**
+   * World size multiplier (default 1): at 2, 64 pixels span two tiles, so the
+   * frame stands twice as tall and wide, still centered on (x, y) and on the floor.
+   */
+  scale?: number
   /** 0..1 extra brightness for a hit flash. */
   flash?: number
 }
@@ -427,8 +432,8 @@ function drawSprites(
     const sh = spr.h
     const spx = spr.px
     const tY = depth[k]
-    // Pixels per texel: 64 texels span one tile.
-    const scale = PROJ / tY / 64
+    // Pixels per texel: 64 texels span one tile (or `sp.scale` tiles).
+    const scale = (PROJ / tY / 64) * (sp.scale ?? 1)
     const screenX = (SCREEN_W / 2) * (1 + side[k] / tY)
     const w = sw * scale
     const h = sh * scale

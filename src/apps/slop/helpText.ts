@@ -114,6 +114,11 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
             description: 'Never works alone. Arrives in packs, each one sure it was delegated.',
             sprite: 'problem:subagent',
           },
+          {
+            name: 'Trash Mountain',
+            description: 'The boss. A backlog of unreviewed generated files, folded into one very large pile.',
+            sprite: 'problem:trashmountain',
+          },
         ],
       },
     ],

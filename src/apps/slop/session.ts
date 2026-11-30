@@ -258,6 +258,8 @@ export function startSession(env: SessionEnv): (() => void) | null {
     noteEvents(s.ui, g)
     for (const e of g.events) {
       if (e.type === 'resolved') cue('resolved')
+      else if (e.type === 'alerted' && e.kind === 'trashmountain') cue('bossSighted')
+      else if (e.type === 'bossHalf') cue('bossHalf')
       else if (e.type === 'hurt') cue('hurt')
       else if (e.type === 'secret') cue('secret')
       else if (e.type === 'exceeded') {

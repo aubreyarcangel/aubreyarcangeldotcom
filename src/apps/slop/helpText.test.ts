@@ -23,7 +23,7 @@ describe('help text', () => {
 
   it('draws every sprite key from a sprite that exists', () => {
     const keyed = entries.filter((e) => e.sprite)
-    assert.equal(keyed.length, 6 + 4 + 7 + 3, 'problems, tools, pickups, keys and the switch')
+    assert.equal(keyed.length, 7 + 4 + 7 + 3, 'problems, tools, pickups, keys and the switch')
     for (const e of keyed) {
       const s = spriteSurface(e.sprite!)
       assert.ok(s && s.w > 0 && s.h > 0 && s.px.some((p) => p !== 0), `${e.name}: no sprite for ${e.sprite}`)
@@ -35,15 +35,8 @@ describe('help text', () => {
     const problems = HELP_SECTIONS.find((s) => s.id === 'problems')!.groups[0]!.entries
     assert.deepEqual(
       problems.map((e) => e.name),
-      ['Slop', 'Hallucination', 'Runaway Loop', 'Green PR', 'Overthinker', 'Sub-agent'],
+      ['Slop', 'Hallucination', 'Runaway Loop', 'Green PR', 'Overthinker', 'Sub-agent', 'Trash Mountain'],
     )
-  })
-
-  it('mentions nothing that is not built yet', () => {
-    const text = JSON.stringify(HELP_SECTIONS)
-    for (const unbuilt of ['Trash Mountain']) {
-      assert.ok(!text.includes(unbuilt), `${unbuilt} is not in the game yet`)
-    }
   })
 
   it('lists the phone controls first on a touch screen and the keyboard first elsewhere', () => {

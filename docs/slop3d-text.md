@@ -13,6 +13,7 @@ The owner-approved spec for Slop 3D (`src/apps/slop/`). Every section above "App
   - Green PR (map character `w`): 40 HP, 300 points, drops tokens. It stands disguised as a resolved file whose tick is drawn backwards (mirrored), the one tell, the same on every Green PR. Disguised, it does not move, attack, see or hear, and the player walks over it, but it counts toward Resolved like any problem. It shows itself when the player comes within 2 tiles with a clear line, or when the Eval Suite or Formal Verifier lands on it (double effect while disguised, as for any problem that has not noticed the player); from then on it chases at a moderate speed (between Slop and Hallucination), opens plain doors and attacks from range like Slop. The Linter and the Unit Test do nothing to it, disguised or not, though the use still costs its token; the first time either lands on a given Green PR, the message `CHECKS PASS. STILL WRONG`.
   - Overthinker (map character `o`): a big hunched mainframe. 150 HP, 500 points, drops tokens (+4). Moves at half Slop's pace. Every four walk cycles (168 tics, 2.4 s) it stops for 72 tics (about 1 s) while a thought bubble above it fills with one, two, three dots (drawn in the sprite; no text), then walks on. Its attack is a 100-tic wind-up (about 1.4 s) with a stack of printout raised overhead and its lights all red, then one hit of 25 context (12 in a Sandbox) as it slams the printout down. The hit lands at any range if it has a clear line to the player at that moment and misses otherwise, so stepping out of its sight during the wind-up avoids it. Tools never interrupt it (no pain stagger), and a fresh wind-up can follow straight after the 40-tic follow-through. Sounds: the Slop alert and attack sounds.
   - Sub-agent (map tile `n`; built, not yet placed on a floor): 15 hit points, 100 points, quicker than Slop, with a light ranged attack (at most 15 context within 2 tiles, 7 within 4, 3 beyond). Sub-agents come in packs: those within 3 tiles of a pack mate in the same room form one. When one notices the player or is hit, its whole pack notices. Only the last of a pack to be resolved drops tokens.
+  - Trash Mountain (map character `x`), the boss: 600 hit points, 5000 points, drops tokens (+4). It never moves, is drawn 1.75 tiles tall and wide, and turns to face the player once it has noticed them. From then on it spawns a Slop on a free floor tile next to itself every 6 s, with at most 4 of its own alive at once. Below half (under 300) it spawns every 4 s and also throws files: a ranged attack of 6 to 21 context. Its Slop drop tokens when resolved but give no points and do not count toward Resolved; resolving Trash Mountain resolves every Slop it spawned and shows `BACKLOG CLEARED`. It never blocks DEPLOY.
 - Pickups:
   - Tokens +8; tokens dropped by some resolved problems +4; never past 99.
   - Context +20%, up to 100. Compaction restores context to 100. Both stay on the floor at full context.
@@ -20,13 +21,13 @@ The owner-approved spec for Slop 3D (`src/apps/slop/`). Every section above "App
   - GPU: +100 points. Floppy disk: +500 points.
   - Eval Suite and Formal Verifier: the tool plus 6 tokens. A tool already owned while tokens are at 99 stays on the floor.
   - Approval key and API key open their doors.
-- The exit is the DEPLOY wall switch; it always works. Flipping it opens the tally: time against the floor's par (Floor 1 180 s, Floor 2 135 s), Resolved, GPUs and Secrets ratios (+10000 each at 100%), +500 per whole second under par, score and best. "Next Floor" goes on to the next floor; on the last floor it is disabled.
+- The exit is the DEPLOY wall switch; it always works. Flipping it opens the tally: time against the floor's par (Floor 1 180 s, Floor 2 135 s), Resolved (the problems placed on the floor), GPUs and Secrets ratios (+10000 each at 100%), +500 per whole second under par, score and best. "Next Floor" goes on to the next floor; on the last floor it is disabled.
 - Floors:
   - Next Floor carries over the score (with the tally's bonuses), tokens, tools and the tool chosen. Context carries over too, raised to at least 50. Keys and power-ups stay behind; GPUs and COST count per floor.
   - When the context window is exceeded, and on Retry Floor, the floor starts over with what it began with.
   - Records keep a best score per floor (the run total at the end of that floor).
   - Floor 2 is a build pipeline: intake, assembly lines, parts store, build hall, QA lab, API-key office, staging and the release room with DEPLOY. Its Eval Suite is by the assembly lines' door; its two secrets hold a floppy disk and SKILL.md. Its problems are Floor 1's three kinds.
-- An AI pair partner: a face in the status bar that gets more cheerful as more of the floor is resolved (a third, two thirds), winces when hurt, looks worried at low context, smiles after a resolve and at the end; and one-liners for the cues below.
+- An AI pair partner: a face in the status bar that gets more cheerful as more of the floor is resolved (a third, two thirds, counting the problems placed on the floor), winces when hurt, looks worried at low context, smiles after a resolve and at the end; and one-liners for the cues below.
 - Phone controls: a left pad (move and turn, push to the edge to run), CHECK, USE, TOOL, SOUND and `?` buttons.
 - The game pauses on window blur, a hidden tab, minimize, open help and Esc.
 - Secret push walls: Use on a suspicious wall slides it two tiles.
@@ -81,6 +82,7 @@ Transient messages (`MSG` in `common.ts`):
 | Approval door opens | `LOOKS GOOD TO ME` |
 | API-key door opens | `APPROVED` |
 | Secret found | `UNDOCUMENTED FEATURE FOUND` |
+| Trash Mountain resolved | `BACKLOG CLEARED` |
 | Tool out of tokens | `OUT OF TOKENS` |
 | Linter or Unit Test lands on a Green PR (once per Green PR) | `CHECKS PASS. STILL WRONG` |
 | Context drops below 25 | `LOW CONTEXT` |
@@ -102,6 +104,8 @@ Each cue picks one line at random, never the same twice in a row.
 - Idle 20 s: `STILL THERE?`, `THE FLOOR WON'T TIDY ITSELF`, `I HAVE OPINIONS ON THIS WALL`, `WAITING FOR INPUT...`, `I'M NOT TIMING OUT. YOU?`, `SHALL I SUMMARIZE?`
 - Floor complete: `FLOOR CLEAN. SHIP IT`, `ZERO OPEN TICKETS`, `TESTS PASS. REALLY PASS.`, `DEPLOY AND LOG OFF`, `GOOD WORK. GO TO BED`, `I'D GIVE THAT FIVE STARS`
 - Restart after context exceeded: `WHERE WERE WE?`
+- Trash Mountain notices the player: `NOBODY REVIEWED ANY OF IT`
+- Trash Mountain drops below half: `THAT IS A LOT OF FILES`
 
 ## Context-exceeded screen
 
@@ -149,6 +153,7 @@ Mixed case (`helpText.ts`). Opened by H, F1 or the `?` button.
 | Green PR | Looks fine. Passes the checks it was shown. Is not fine. Needs better evals. |
 | Overthinker | Slow, and takes a lot of tool calls to resolve. Considering its options. |
 | Sub-agent | Never works alone. Arrives in packs, each one sure it was delegated. |
+| Trash Mountain | The boss. A backlog of unreviewed generated files, folded into one very large pile. |
 
 Note: Resolved problems turn into a tidy file with a green tick.
 
@@ -202,8 +207,3 @@ In `README.md`:
 Owner-approved content for later work. Its absence from the game is expected, not a bug.
 
 - Floor 3, with the model line `MODEL: STILL NUMBER ONE`.
-- One more problem, for the help panel when it exists:
-
-  | Name | Description |
-  |---|---|
-  | Trash Mountain | The boss. A backlog of unreviewed generated files, folded into one very large pile. |

@@ -4,7 +4,8 @@
  *
  * Conventions
  * - World sprites (problems, pickups) are 64x64, 0 = transparent, standing on
- *   the bottom rows the same way the key pickups do.
+ *   the bottom rows the same way the key pickups do. Trash Mountain's frames
+ *   are drawn bigger than a tile in the world (`ProblemSprites.scale`).
  * - Tool view sprites are TOOL_W x TOOL_H (112x80), transparent, anchored
  *   bottom-center: draw at x = (320 - 112) / 2, y = 160 - 80.
  * - Tool icons are 24x12. Faces are 32x32.
@@ -12,7 +13,7 @@
 import { F3, F5, Pix, blit, hash, mix, onFloor, pack, surface } from './art.ts'
 import type { Surface } from './art.ts'
 
-export type ProblemKind = 'slop' | 'hallucination' | 'loop' | 'greenpr' | 'overthinker' | 'subagent'
+export type ProblemKind = 'slop' | 'hallucination' | 'loop' | 'greenpr' | 'overthinker' | 'subagent' | 'trashmountain'
 export type PickupKind =
   | 'tokens'
   | 'tokens_small'
@@ -39,6 +40,11 @@ export interface ProblemSprites {
   resolving: Surface[]
   /** A tidy file with a green tick, lying on the floor. */
   resolved: Surface
+  /**
+   * How many tiles the 64x64 frames span in the world, for every frame but
+   * `resolved` (always one tile). Absent: 1, like the walls.
+   */
+  scale?: number
 }
 export interface ToolSprites {
   /** TOOL_W x TOOL_H, drawn bottom-center of the view. */
@@ -816,6 +822,122 @@ function subSprites(resolved: Surface): ProblemSprites {
   return problem(subagent(base), walk, [windup, send], pain, SUB_GLOW, resolved)
 }
 
+// ---------------------------------------------------------------- Trash Mountain
+
+/** World size of Trash Mountain's frames: 64 texels span this many tiles. */
+export const TRASH_SCALE = 1.75
+
+const PAPER = ['#f2ecd8', '#f8f6ee', '#dfe6ee', '#e6dcbc', '#d9b86a', '#d4e4c8', '#ece0d0']
+const HEAP_SHADE = '#6e6a5c'
+const HEAP_INK = '#5a6070'
+
+interface TrashPose {
+  /** 0..3: which way the loose sheets on top have settled. */
+  shift: number
+  arms: 'rest' | 'lift' | 'throw'
+  eyes: 'look' | 'glare'
+}
+
+/** One sheet of generated paper: a slightly skewed page with a few lines of text on it. */
+function sheet(p: Pix, x: number, y: number, w: number, h: number, skew: number, k: number): void {
+  const base = PAPER[hash(k, 3) % PAPER.length]
+  const col = mix(base, '#ffffff', (hash(k, 5) % 5) / 40)
+  p.poly([[x + skew, y], [x + w + skew, y], [x + w, y + h], [x, y + h]], col)
+  const lines = Math.min(3, (h - 1) >> 1)
+  for (let j = 0; j < lines; j++) {
+    const lw = Math.max(2, w - 3 - (hash(k, 11 + j) % 4))
+    p.rect(Math.round(x + 1 + skew / 2), y + 1 + j * 2, lw, 1, '!' + (base === '#d9b86a' ? '#8a6a2a' : '#9aa0ae'))
+  }
+}
+
+/** Continuous-feed printout folding down the side, with its row of sprocket holes. */
+function feedPrintout(p: Pix, x: number, y0: number, y1: number, w: number): void {
+  for (let y = y0, k = 0; y < y1; y += 5, k++) {
+    const dx = k & 1 ? 2 : 0
+    p.poly([[x + dx, y], [x + w + dx, y], [x + w + 2 - dx, y + 5], [x + 2 - dx, y + 5]], k & 1 ? '#e2ecd8' : '#eef4e6')
+    p.rect(x + dx + 1, y + 2, 1, 1, '!#9aa49a').rect(x + w + dx - 2, y + 2, 1, 1, '!#9aa49a')
+    p.rect(x + dx + 3, y + 2, w - 6, 1, '!#8fb48a')
+  }
+}
+
+/** A mountain of unreviewed generated files with a pair of eyes somewhere in the middle. */
+function trashHeap(o: TrashPose): Surface {
+  const p = new Pix(64, 64)
+  // The pile: lumpy, wide at the base, narrowing to a peak.
+  const edge: Pt[] = []
+  for (let y = 60; y >= 7; y -= 3) edge.push([31 - (3 + ((y - 6) * 26) / 54) - (hash(y, 1) % 3), y])
+  edge.push([29, 5], [34, 5])
+  for (let y = 7; y <= 60; y += 3) edge.push([33 + 3 + ((y - 6) * 26) / 54 + (hash(y, 2) % 3), y])
+  p.ell(32, 60, 29, 3.5, '#565246')
+  p.poly(edge, HEAP_SHADE)
+
+  // Sheets, back to front: lower rows first, so the top of the pile sits on them.
+  let k = 0
+  for (let y = 54; y >= 8; y -= 4) {
+    const half = 3 + ((y - 6) * 24) / 54
+    const n = Math.max(1, Math.ceil((2 * half) / 9))
+    for (let i = 0; i < n; i++, k++) {
+      const w = 8 + (hash(k, 7) % 5)
+      const h = 5 + (hash(k, 9) % 3)
+      const x = Math.round(32 - half + (2 * half * (i + 0.5)) / n - w / 2 + (hash(k, 13) % 3) - 1)
+      // The loose sheets near the top shuffle from frame to frame.
+      const loose = y < 22 ? ((o.shift + i) & 1 ? 1 : -1) : 0
+      sheet(p, x + loose, y - (hash(k, 17) % 2), w, h, (hash(k, 19) % 5) - 2, k)
+    }
+  }
+  feedPrintout(p, 9, 30, 58, 7)
+
+  // A few labels nobody will read.
+  p.rect(36, 44, 13, 7, '#d9b86a').txt('TODO', 37, 45, '!#5a3a10', F3)
+  p.rect(13, 22 + (o.shift & 1), 16, 7, '#f8f6ee').txt('FINAL', 14, 23 + (o.shift & 1), '!' + HEAP_INK, F3)
+  p.rect(41, 26, 9, 7, '#dfe6ee').txt('V2', 42, 27, '!' + HEAP_INK, F3)
+
+  // Eyes in a gap between the sheets.
+  p.ell(30, 36, 9, 4.5, '!#2a2620')
+  const W = '!#f4f0e2'
+  for (const ex of [26, 34]) {
+    p.ell(ex, 36, 2.6, 2.6, W)
+    p.rect(ex, 36, 2, 2, '!#141210')
+    if (o.eyes === 'glare') p.line(ex - 3, ex < 30 ? 32 : 34, ex + 2, ex < 30 ? 34 : 32, '!#2a2620')
+    else p.rect(ex - 2, 33, 5, 1, '!#2a2620')
+  }
+
+  // Arms of folded printout: resting on the pile, gathering an armful, flinging it.
+  if (o.arms === 'rest') {
+    p.line(12, 42, 6, 52, '#e2ecd8', 3).line(52, 42, 58, 52, '#e2ecd8', 3)
+  } else if (o.arms === 'lift') {
+    p.line(14, 38, 12, 22, '#e2ecd8', 3).line(12, 22, 16, 12, '#e2ecd8', 3)
+    p.line(50, 38, 52, 22, '#e2ecd8', 3).line(52, 22, 48, 12, '#e2ecd8', 3)
+    for (let j = 0; j < 4; j++) sheet(p, 14 + j * 2, 4 + j * 2, 34 - j * 4, 5, j - 1, 90 + j)
+  } else {
+    p.line(14, 36, 6, 30, '#e2ecd8', 3).line(50, 36, 58, 30, '#e2ecd8', 3)
+  }
+  const heap = p.bake()
+  if (o.arms !== 'throw') return heap
+
+  // The armful on its way: pages spread toward the viewer.
+  const t = new Pix(64, 64)
+  const flying: [number, number, number][] = [[4, 10, -2], [20, 4, 1], [38, 8, -1], [50, 16, 2], [8, 24, 1], [44, 28, -2]]
+  flying.forEach(([x, y, sk], i) => sheet(t, x, y, 11, 7, sk, 70 + i))
+  const pages = t.bake()
+  burst(pages, 32, 22, 8, 13)
+  return stack(heap, pages)
+}
+
+function trashSprites(resolved: Surface): ProblemSprites {
+  const base: TrashPose = { shift: 0, arms: 'rest', eyes: 'look' }
+  const stand = trashHeap(base)
+  const walk = [0, 1, 2, 3].map((shift) => trashHeap({ ...base, shift }))
+  const attack = [trashHeap({ ...base, arms: 'lift', eyes: 'glare' }), trashHeap({ ...base, arms: 'throw', eyes: 'glare' })]
+  const pain = tint(trashHeap({ ...base, eyes: 'glare' }), '#ffffff', 0.3)
+  const set = problem(stand, walk, attack, pain, '#d9b86a', resolved)
+  // The pile is drawn big; as it settles into the tidy file it shrinks back to one tile.
+  const k = 1 / TRASH_SCALE
+  set.resolving = set.resolving.map((f, i) => (i === 0 ? f : rescale(f, k, k)))
+  set.scale = TRASH_SCALE
+  return set
+}
+
 // ---------------------------------------------------------------- pickups (32x32, placed on the floor)
 
 function chips(p: Pix, x: number, base: number, n: number, col: string, mark = false): void {
@@ -1149,6 +1271,7 @@ export function getSprites(): Sprites {
       greenpr: greenPrSprites(resolved),
       overthinker: overthinkerSprites(resolved),
       subagent: subSprites(resolved),
+      trashmountain: trashSprites(resolved),
     },
     pickups: {
       tokens: onFloor(pkTokens()),
