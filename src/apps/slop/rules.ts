@@ -363,8 +363,10 @@ export interface Player extends Point {
 
 /** End-of-floor summary, set when the DEPLOY switch is flipped. */
 export interface Tally {
+  /** Play time, unrounded (finish tic / tic rate). */
   seconds: number
   parSeconds: number
+  /** The under-budget bonus: PAR_BONUS_PER_SECOND per whole second under par. */
   timeBonus: number
   resolved: number
   problems: number
@@ -378,7 +380,7 @@ export interface Tally {
   secretsTotal: number
   secretPct: number
   secretBonus: number
-  /** Sum of the bonuses. */
+  /** Sum of the bonuses: time plus the three 100% ratio bonuses. */
   bonus: number
   /** Score before the bonuses, and after. */
   baseScore: number
@@ -699,12 +701,22 @@ function operateDoor(game: Game, index: number): void {
   }
 }
 
-const percent = (found: number, total: number) => (total ? Math.floor((found * 100) / total) : 0)
+/**
+ * The one tally percentage, shown in the dialog and used for the bonuses.
+ * Rounds down, so 100% means truly all. A category with nothing in it
+ * counts as 100%: nothing was left behind, so it reads "0/0 100%" and does
+ * not block a Perfect rating.
+ */
+export function percent(found: number, total: number): number {
+  if (!(total > 0)) return 100
+  return Math.max(0, Math.min(100, Math.floor((found * 100) / total)))
+}
 
 /** The end-of-floor numbers for a game whose clock stopped at `finishTic`. */
 export function computeTally(game: Game): Tally {
-  const seconds = Math.floor(game.finishTic / TIC_RATE)
-  const timeBonus = seconds < PAR_SECONDS ? (PAR_SECONDS - seconds) * PAR_BONUS_PER_SECOND : 0
+  // Unrounded, so 180.9 s is over a 180 s par.
+  const seconds = game.finishTic / TIC_RATE
+  const timeBonus = seconds < PAR_SECONDS ? Math.floor(PAR_SECONDS - seconds) * PAR_BONUS_PER_SECOND : 0
   const resolvedPct = percent(game.resolved, game.problemsTotal)
   const gpuPct = percent(game.gpus, game.gpusTotal)
   const secretPct = percent(game.secretsFound, game.secretsTotal)
