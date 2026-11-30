@@ -15,9 +15,15 @@ import type { Hud, ViewExtras, WorldSprite } from '../../src/apps/slop/render.ts
 import { idleInput, newGame, stepTic, PUSH_TICS } from '../../src/apps/slop/rules.ts'
 import { drawTitle, drawExceeded, drawPaused } from '../../src/apps/slop/screens.ts'
 import { getSprites } from '../../src/apps/slop/sprites.ts'
-import { flag, outDir, rel, writePng } from './lib.ts'
+import { cliArgs, outDir, positiveInt, rel, usageError, writePng } from './lib.ts'
 
-const K = Number(flag('scale') ?? 3)
+const { flags } = cliArgs(['scale'])
+let K = 3
+try {
+  K = positiveInt(flags.get('scale') ?? '3', '--scale')
+} catch (e) {
+  usageError(e)
+}
 const OUT = outDir('frames')
 const sp = getSprites()
 const P = sp.problems

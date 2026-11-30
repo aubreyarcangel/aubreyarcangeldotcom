@@ -1,6 +1,7 @@
 /**
  * Shared helpers for the slop:* scripts: the output folder, a dependency-free
- * PNG writer for game surfaces, nearest-neighbor scaling and labels.
+ * PNG writer for game surfaces, nearest-neighbor scaling, labels, argument
+ * parsing and the preview port.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -20,20 +21,70 @@ export function outDir(name: string): string {
 /** A path relative to the repo root, for printing. */
 export const rel = (path: string) => relative(ROOT, path) || '.'
 
-/** Value of `--name=value` (or `true` for a bare `--name`), else undefined. */
-export function flag(name: string): string | undefined {
-  for (const a of process.argv.slice(2)) {
-    if (a === `--${name}`) return 'true'
-    if (a.startsWith(`--${name}=`)) return a.slice(name.length + 3)
-  }
-  return undefined
+/**
+ * The site a served production build answers on: `npx vite preview --port
+ * 4173 --strictPort`, the `site-production` config in .claude/launch.json.
+ * The PR check serves on the same port; lib.test.ts keeps the three in step.
+ */
+export const PREVIEW_PORT = 4173
+export const PREVIEW_URL = `http://localhost:${PREVIEW_PORT}/`
+export const SERVE_HINT = `npm run build && npx vite preview --port ${PREVIEW_PORT} --strictPort`
+
+export interface Args {
+  /** `--name=value`, or `'true'` for a bare `--name`. */
+  flags: Map<string, string>
+  positional: string[]
 }
 
-/** Positional arguments (anything not starting with --). */
-export const positional = () => process.argv.slice(2).filter((a) => !a.startsWith('--'))
+/**
+ * Split `argv` into flags and positional arguments. A flag not in `valid`,
+ * or more positional arguments than `maxPositional`, throws an error that
+ * lists what is accepted.
+ */
+export function parseArgs(argv: readonly string[], valid: readonly string[], maxPositional = 0): Args {
+  const flags = new Map<string, string>()
+  const positional: string[] = []
+  const accepted = valid.length ? valid.map((v) => `--${v}`).join(', ') : 'none'
+  for (const a of argv) {
+    if (!a.startsWith('--')) {
+      positional.push(a)
+      continue
+    }
+    const eq = a.indexOf('=')
+    const name = eq < 0 ? a.slice(2) : a.slice(2, eq)
+    if (!valid.includes(name)) throw new Error(`unknown flag ${a.split('=')[0]}; valid flags: ${accepted}`)
+    flags.set(name, eq < 0 ? 'true' : a.slice(eq + 1))
+  }
+  if (positional.length > maxPositional) {
+    throw new Error(`unexpected argument ${positional[maxPositional]}; this script takes ${maxPositional || 'no'} positional argument${maxPositional === 1 ? '' : 's'}`)
+  }
+  return { flags, positional }
+}
+
+/** parseArgs on this process's arguments; a usage error ends the script with exit code 2. */
+export function cliArgs(valid: readonly string[], maxPositional = 0): Args {
+  try {
+    return parseArgs(process.argv.slice(2), valid, maxPositional)
+  } catch (e) {
+    usageError(e)
+  }
+}
+
+/** A whole number of at least 1, or an error naming `what`. */
+export function positiveInt(value: string, what: string): number {
+  if (!/^\d+$/.test(value) || Number(value) < 1) throw new Error(`${what} must be a whole number of at least 1, not "${value}"`)
+  return Number(value)
+}
+
+/** Print a usage error and exit with code 2. */
+export function usageError(e: unknown): never {
+  console.error(e instanceof Error ? e.message : String(e))
+  process.exit(2)
+}
 
 /** Write a surface (0xAABBGGRR pixels, as in art.ts) as an RGBA PNG, scaled up `k` times. */
 export function writePng(s: Surface, file: string, k = 1): string {
+  positiveInt(String(k), 'PNG scale')
   const src = k === 1 ? s : scale(s, k)
   const stride = src.w * 4 + 1
   const raw = Buffer.alloc(stride * src.h)
@@ -59,6 +110,7 @@ export function writePng(s: Surface, file: string, k = 1): string {
 
 /** Nearest-neighbor upscale by an integer factor. */
 export function scale(src: Surface, k: number): Surface {
+  positiveInt(String(k), 'scale')
   const out = surface(src.w * k, src.h * k)
   for (let y = 0; y < out.h; y++) {
     const row = ((y / k) | 0) * src.w

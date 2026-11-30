@@ -16,7 +16,7 @@
     "dev": "vite --strictPort",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node --test 'src/**/*.test.ts'",
+    "test": "node --test 'src/**/*.test.ts' 'scripts/**/*.test.ts'",
     "check": "tsc -b && oxlint --deny-warnings && npm test",
     "preview": "vite preview",
     "slop:frames": "node scripts/slop/frames.ts",

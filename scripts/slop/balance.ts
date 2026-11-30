@@ -20,7 +20,7 @@ import { idleInput, newGame, parseLevel, playSeconds, stepTic, RUN_TURN_DEG } fr
 import type { Actor, Tally, TicInput } from '../../src/apps/slop/rules.ts'
 import { toolSlot } from '../../src/apps/slop/tools.ts'
 import { bfs, DEG, detourPath, roomOf, routeGoal, wrap } from './floor.ts'
-import { flag, outDir, positional, rel } from './lib.ts'
+import { cliArgs, outDir, positiveInt, rel, usageError } from './lib.ts'
 
 let level = LEVEL1
 if (process.env.VARIANT) {
@@ -32,8 +32,14 @@ if (process.env.VARIANT) {
   level = parseLevel('variant', rows.map((r) => r.join('')))
 }
 
-const runs = Number(positional()[0] ?? 50)
-const verbose = flag('verbose') !== undefined
+const args = cliArgs(['verbose'], 1)
+let runs = 50
+try {
+  runs = positiveInt(args.positional[0] ?? '50', 'The seed count')
+} catch (e) {
+  usageError(e)
+}
+const verbose = args.flags.has('verbose')
 
 interface Skill {
   name: string

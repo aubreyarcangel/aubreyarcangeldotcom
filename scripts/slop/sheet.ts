@@ -9,8 +9,9 @@ import { join } from 'node:path'
 import { surface, fillRect, pack } from '../../src/apps/slop/art.ts'
 import type { Surface } from '../../src/apps/slop/art.ts'
 import { getSprites } from '../../src/apps/slop/sprites.ts'
-import { draw, flag, label, outDir, rel, writePng } from './lib.ts'
+import { cliArgs, draw, label, outDir, rel, writePng } from './lib.ts'
 
+const { flags } = cliArgs(['zoom'])
 const OUT = outDir('sprites')
 const sp = getSprites()
 const written: string[] = []
@@ -80,7 +81,7 @@ save(small, 'small-1x')
 save(small, 'small-3x', 3)
 
 // ---- close-up: problem.state[.frame] or tool.state[.frame].
-const picks = (flag('zoom') ?? 'hallucination.stand,slop.stand,loop.stand').split(',')
+const picks = (flags.get('zoom') ?? 'hallucination.stand,slop.stand,loop.stand').split(',')
 const zs = picks.map((pick) => {
   const [group, state, i] = pick.split('.')
   const sets: Record<string, Record<string, Surface | Surface[]>> = { ...sp.problems, ...sp.tools } as never
