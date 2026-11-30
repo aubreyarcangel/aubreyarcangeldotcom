@@ -658,9 +658,6 @@ export function tileOccupied(game: Game, x: number, y: number): boolean {
   return false
 }
 
-/** Is the player, a blocking entity or a live problem in the door's tile? */
-export const doorOccupied = (game: Game, d: Door): boolean => tileOccupied(game, d.x, d.y)
-
 /** Facing quantized to the nearest cardinal direction: index into DIRS. */
 export function facingDir(angle: number): number {
   const a = ((angle % TAU) + TAU) % TAU
@@ -698,7 +695,7 @@ function operateDoor(game: Game, index: number): void {
   if (d.state === 'closed' || d.state === 'closing') {
     d.state = 'opening'
     game.events.push({ type: 'door', door: index, opening: true })
-  } else if (!doorOccupied(game, d)) {
+  } else if (!tileOccupied(game, d.x, d.y)) {
     d.state = 'closing'
     game.events.push({ type: 'door', door: index, opening: false })
   }
@@ -758,11 +755,16 @@ export function pressUse(game: Game): void {
   else pushSecret(game, t.x, t.y)
 }
 
-/** Index of the unpushed secret wall at (x, y), or -1. */
-function secretAt(game: Game, x: number, y: number): number {
-  const s = game.level.secrets
-  for (let k = 0; k < s.length; k++) if (s[k].x === x && s[k].y === y && !game.secretsPushed[k]) return k
-  return -1
+/** Index of the secret wall at (x, y) that `pushed` does not mark as moved, or -1. */
+function secretAt(level: Level, pushed: Uint8Array, x: number, y: number): number {
+  return level.secrets.findIndex((s, k) => s.x === x && s.y === y && !pushed[k])
+}
+
+/** Tiles a wall at (x, y) slides along (dx, dy): up to PUSH_DIST, while `free` says the next tile is open. */
+function slideDistance(x: number, y: number, dx: number, dy: number, free: (x: number, y: number) => boolean): number {
+  let dist = 0
+  while (dist < PUSH_DIST && free(x + dx * (dist + 1), y + dy * (dist + 1))) dist++
+  return dist
 }
 
 /** Can a sliding wall move into tile (x, y): open floor, no door, nothing standing there? */
@@ -780,11 +782,10 @@ function slideFree(game: Game, x: number, y: number): boolean {
  */
 function pushSecret(game: Game, x: number, y: number): void {
   if (game.pushwall) return
-  const k = secretAt(game, x, y)
+  const k = secretAt(game.level, game.secretsPushed, x, y)
   if (k < 0) return
   const [dx, dy] = DIRS[facingDir(game.player.angle)]
-  let dist = 0
-  while (dist < PUSH_DIST && slideFree(game, x + dx * (dist + 1), y + dy * (dist + 1))) dist++
+  const dist = slideDistance(x, y, dx, dy, (tx, ty) => slideFree(game, tx, ty))
   if (!dist) return
   const lv = game.level
   const wall = lv.walls[y * lv.size + x]
@@ -905,10 +906,10 @@ function updateDoor(game: Game, d: Door): void {
     case 'open':
       if (d.held < DOOR_HOLD_TICS) d.held++
       // Something in the way: stay open and try again next tic.
-      if (d.held >= DOOR_HOLD_TICS && !doorOccupied(game, d)) d.state = 'closing'
+      if (d.held >= DOOR_HOLD_TICS && !tileOccupied(game, d.x, d.y)) d.state = 'closing'
       break
     case 'closing':
-      if (doorOccupied(game, d)) {
+      if (tileOccupied(game, d.x, d.y)) {
         d.state = 'opening'
         break
       }
@@ -998,10 +999,9 @@ export function reachable(
   /** Push the secret at (x, y) along (dx, dy) if it is one and has room; true if it moved. */
   const push = (x: number, y: number, dx: number, dy: number) => {
     if (opts.pushWalls === false) return false
-    const k = level.secrets.findIndex((s) => s.x === x && s.y === y)
-    if (k < 0 || pushed[k]) return false
-    let dist = 0
-    while (dist < PUSH_DIST && open(x + dx * (dist + 1), y + dy * (dist + 1))) dist++
+    const k = secretAt(level, pushed, x, y)
+    if (k < 0) return false
+    const dist = slideDistance(x, y, dx, dy, open)
     if (!dist) return false
     pushed[k] = 1
     walls[(y + dy * dist) * n + x + dx * dist] = walls[y * n + x]
