@@ -48,6 +48,7 @@ export interface Cue extends PlayOpts {
 export interface Scene {
   player: { x: number; y: number; angle: number; context: number }
   actors: readonly { x: number; y: number }[]
+  /** Door tiles (x, y are tile indexes, as in `Level.doors`). */
   doors: readonly { x: number; y: number }[]
 }
 
@@ -167,8 +168,11 @@ export function cuesFor(e: GameEvent, scene: Scene): Cue[] {
       return own(PICKUP[e.item])
     case 'key':
       return own('pickupKey')
-    case 'door':
-      return at(e.opening ? 'doorOpen' : 'doorClose', scene.doors[e.door]?.x, scene.doors[e.door]?.y)
+    // Doors and push walls give their tile; the sound comes from its center.
+    case 'door': {
+      const d = scene.doors[e.door]
+      return at(e.opening ? 'doorOpen' : 'doorClose', d && d.x + 0.5, d && d.y + 0.5)
+    }
     case 'locked':
       return own('doorLocked')
     case 'exit':
@@ -178,7 +182,7 @@ export function cuesFor(e: GameEvent, scene: Scene): Cue[] {
     case 'secret':
       return own('secretFound')
     case 'pushwall':
-      return at('wallSlide', e.x, e.y, 0.4)
+      return at('wallSlide', e.x + 0.5, e.y + 0.5, 0.4)
     default: {
       const unhandled: never = e
       return unhandled

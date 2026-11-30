@@ -20,13 +20,17 @@ import {
 import type { PlayOpts, Scene, SfxName, SfxPlayer } from './sound.ts'
 import { at, input } from './testkit.ts'
 
-/** Player at (10, 10) facing east (angle 0); actor 0 next to it, actor 1 far east, actor 2 south. */
+/**
+ * Player at the center of tile (10, 10) facing east (angle 0); actor 0 next
+ * to it, actor 1 far east, actor 2 south. Door 0 is tile (12, 10), dead
+ * ahead: like `Level.doors`, door x and y are tile indexes.
+ */
 const scene = (): Scene => ({
-  player: { x: 10, y: 10, angle: 0, context: 80 },
+  player: { x: 10.5, y: 10.5, angle: 0, context: 80 },
   actors: [
-    { x: 11, y: 10 },
-    { x: 40, y: 10 },
-    { x: 10, y: 14 },
+    { x: 11.5, y: 10.5 },
+    { x: 40.5, y: 10.5 },
+    { x: 10.5, y: 14.5 },
   ],
   doors: [{ x: 12, y: 10 }],
 })
@@ -124,17 +128,34 @@ describe('event to effect', () => {
 describe('placement', () => {
   it('is full gain up close and fades with distance', () => {
     const s = scene()
-    assert.equal(placeSound(s, 11, 10).gain, 1)
-    const mid = placeSound(s, 20, 10).gain
-    const far = placeSound(s, 40, 10).gain
+    assert.equal(placeSound(s, 11.5, 10.5).gain, 1)
+    const mid = placeSound(s, 20.5, 10.5).gain
+    const far = placeSound(s, 40.5, 10.5).gain
     assert.ok(mid < 1 && far < mid && far > 0)
   })
 
   it('pans to the side the sound is on', () => {
     const s = scene() // facing east; +y is to the right (as actors.ts hurtSide)
-    assert.ok(placeSound(s, 10, 14).pan > 0.5)
-    assert.ok(placeSound(s, 10, 6).pan < -0.5)
-    assert.ok(Math.abs(placeSound(s, 15, 10).pan) < 0.01)
+    assert.ok(placeSound(s, 10.5, 14.5).pan > 0.5)
+    assert.ok(placeSound(s, 10.5, 6.5).pan < -0.5)
+    assert.ok(Math.abs(placeSound(s, 15.5, 10.5).pan) < 0.01)
+  })
+
+  it('places door and push-wall sounds at the center of their tile', () => {
+    const s = scene() // door 0 is tile (12, 10), dead ahead
+    for (const c of [
+      ...cuesFor({ type: 'door', door: 0, opening: true }, s),
+      ...cuesFor({ type: 'pushwall', x: 12, y: 10 }, s),
+    ])
+      assert.ok(Math.abs(c.pan!) < 1e-9, `${c.name} pan ${c.pan}`)
+    // A real level 1 door, heard from the tile in front of it, facing its center.
+    const g = newGame(LEVEL1)
+    const d = g.doors[0]
+    const px = d.vertical ? d.x - 0.5 : d.x + 0.5
+    const py = d.vertical ? d.y + 0.5 : d.y + 1.5
+    at(g, px, py, (Math.atan2(d.y + 0.5 - py, d.x + 0.5 - px) * 180) / Math.PI)
+    const [open] = cuesFor({ type: 'door', door: 0, opening: true }, g)
+    assert.ok(Math.abs(open.pan!) < 1e-9, `level 1 door pan ${open.pan}`)
   })
 
   it('places problem sounds at the problem', () => {
