@@ -909,7 +909,12 @@ function take(game: Game, item: PickupKind): boolean {
   }
 }
 
-function pickUp(game: Game): void {
+/**
+ * Take whatever lies in the player's tile. `entered` is true on the tic the
+ * player stepped into it: a context restore refused at full context says so
+ * then, once per visit, not on every tic spent standing there.
+ */
+function pickUp(game: Game, entered: boolean): void {
   const p = game.player
   const tx = Math.floor(p.x)
   const ty = Math.floor(p.y)
@@ -923,6 +928,8 @@ function pickUp(game: Game): void {
     } else if (take(game, e.item)) {
       e.active = false
       game.events.push({ type: 'pickup', item: e.item })
+    } else if (entered && (e.item === 'context' || e.item === 'compaction')) {
+      say(game, MSG.contextFull)
     }
   }
 }
@@ -981,13 +988,14 @@ export function stepTic(game: Game, input: TicInput): void {
       : input.forward * (input.run ? RUN_BACK : WALK_BACK))
   const side = boost * input.strafe * (input.run ? RUN_FORWARD : WALK_FORWARD)
   p.thrust = Math.abs(fwd) + Math.abs(side)
+  const tileBefore = Math.floor(p.y) * game.level.size + Math.floor(p.x)
   if (fwd || side) {
     const c = Math.cos(p.angle)
     const s = Math.sin(p.angle)
     clipMove(game, c * fwd - s * side, s * fwd + c * side)
   }
   p.area = areaAt(game, p.x, p.y, p.area)
-  pickUp(game)
+  pickUp(game, Math.floor(p.y) * game.level.size + Math.floor(p.x) !== tileBefore)
   if (input.use) pressUse(game)
   if (game.phase === 'playing') {
     updateTool(game, input.fire)

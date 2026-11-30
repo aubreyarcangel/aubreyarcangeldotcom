@@ -18,6 +18,7 @@ export const MSG = {
   gotApproval: 'APPROVAL OBTAINED',
   gotApiKey: 'API KEY OBTAINED',
   compacted: 'COMPACTED. CONTEXT RESTORED',
+  contextFull: 'CONTEXT ALREADY FULL',
   skill: 'SKILL.MD LOADED: FASTER',
   sandbox: 'SANDBOX ON: PROTECTED',
   gpu: 'GPU ACQUIRED',

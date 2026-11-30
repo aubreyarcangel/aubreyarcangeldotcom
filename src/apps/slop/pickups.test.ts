@@ -105,6 +105,37 @@ describe('pickups', () => {
   })
 })
 
+describe('context already full', () => {
+  it('says so when walking onto a context or compaction pickup at 100%, once per visit', () => {
+    for (const c of ['c', 'z']) {
+      const g = gameOf(room(c))
+      g.actors[0].reaction = 1e9
+      run(g, 12, { forward: 1 }) // onto the item at (3,2)
+      assert.equal(Math.floor(g.player.x), 3)
+      assert.equal(g.message, 'CONTEXT ALREADY FULL')
+      assert.equal(g.entities[0].active, true, 'the pickup stays on the floor')
+      // Standing on it, the message runs out and does not come back.
+      g.message = ''
+      run(g, 200)
+      assert.equal(g.message, '')
+      // Step off and back on: once more.
+      run(g, 14, { forward: -1 })
+      assert.equal(Math.floor(g.player.x), 2)
+      run(g, 14, { forward: 1 })
+      assert.equal(Math.floor(g.player.x), 3)
+      assert.equal(g.message, 'CONTEXT ALREADY FULL')
+    }
+  })
+
+  it('stays quiet for other pickups left on the floor', () => {
+    const g = gameOf(room('t'))
+    g.player.tokens = 99
+    g.actors[0].reaction = 1e9
+    run(g, 12, { forward: 1 })
+    assert.equal(g.message, '')
+  })
+})
+
 describe('context', () => {
   it('warns once when crossing below 25%', () => {
     const g = gameOf(room('.'))
