@@ -17,6 +17,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "node --test 'src/**/*.test.ts'",
+    "check": "tsc -b && oxlint --deny-warnings && npm test",
     "preview": "vite preview"
   },
   "dependencies": {

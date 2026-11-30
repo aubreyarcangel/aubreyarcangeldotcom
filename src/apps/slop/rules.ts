@@ -1,6 +1,6 @@
 import { areaAt, buildAreas, hurtPlayer, isLive, linkAreas, MIN_ACTOR_DIST, spawnProblems, updateProblems } from './actors.ts'
 import type { Areas } from './actors.ts'
-import { MESSAGE_TICS, say } from './common.ts'
+import { MESSAGE_TICS, MSG, say } from './common.ts'
 import { giveTokens, giveTool, selectTool, updateTool } from './tools.ts'
 
 export { MESSAGE_TICS }
@@ -638,7 +638,7 @@ export function clipMove(game: Game, dx: number, dy: number): void {
 function operateDoor(game: Game, index: number): void {
   const d = game.doors[index]
   if (d.lock && !game.player.keys[d.lock]) {
-    say(game, d.lock === 'approval' ? 'NEEDS APPROVAL' : 'NEEDS AN API KEY')
+    say(game, d.lock === 'approval' ? MSG.needsApproval : MSG.needsApiKey)
     game.events.push({ type: 'locked', door: index, key: d.lock })
     return
   }
@@ -712,45 +712,45 @@ function take(game: Game, item: PickupKind): boolean {
     case 'tokens_drop': {
       const added = giveTokens(game, item === 'tokens' ? TOKENS_PICKUP : TOKENS_DROP)
       if (!added) return false
-      say(game, `+${added} TOKENS`)
+      say(game, MSG.tokens(added))
       return true
     }
     case 'context': {
       if (p.context >= START_CONTEXT) return false
       const added = Math.min(CONTEXT_PICKUP, START_CONTEXT - p.context)
       p.context += added
-      say(game, `CONTEXT +${added}%`)
+      say(game, MSG.context(added))
       return true
     }
     case 'compaction':
       if (p.context >= START_CONTEXT) return false
       p.context = START_CONTEXT
-      say(game, 'COMPACTED. CONTEXT RESTORED')
+      say(game, MSG.compacted)
       return true
     case 'skill':
       p.skillTics = POWERUP_TICS
-      say(game, 'SKILL.MD LOADED: FASTER')
+      say(game, MSG.skill)
       return true
     case 'sandbox':
       p.sandboxTics = POWERUP_TICS
-      say(game, 'SANDBOX ON: PROTECTED')
+      say(game, MSG.sandbox)
       return true
     case 'gpu':
       game.gpus++
       game.score += GPU_POINTS
-      say(game, 'GPU ACQUIRED')
+      say(game, MSG.gpu)
       return true
     case 'floppy':
       game.score += FLOPPY_POINTS
-      say(game, `BACKUP FOUND +${FLOPPY_POINTS}`)
+      say(game, MSG.floppy(FLOPPY_POINTS))
       return true
     case 'tool_evals':
       giveTool(game, 'evals')
-      say(game, 'EVAL SUITE INSTALLED')
+      say(game, MSG.evals)
       return true
     case 'tool_verifier':
       giveTool(game, 'verifier')
-      say(game, 'FORMAL VERIFIER INSTALLED')
+      say(game, MSG.verifier)
       return true
   }
 }
@@ -764,7 +764,7 @@ function pickUp(game: Game): void {
     if (e.kind === 'key') {
       e.active = false
       p.keys[e.key] = true
-      say(game, e.key === 'approval' ? 'APPROVAL OBTAINED' : 'API KEY OBTAINED')
+      say(game, e.key === 'approval' ? MSG.gotApproval : MSG.gotApiKey)
       game.events.push({ type: 'key', key: e.key })
     } else if (take(game, e.item)) {
       e.active = false

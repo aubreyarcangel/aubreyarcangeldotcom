@@ -8,7 +8,7 @@
  * attacks the player's context. All timings are in 70 Hz tics and distances
  * in tiles.
  */
-import { rnd, say, tileGap, wrapAngle } from './common.ts'
+import { MSG, rnd, say, tileGap, wrapAngle } from './common.ts'
 import type { Actor, ActorState, Game, Level, ProblemKind } from './rules.ts'
 
 // ---------------------------------------------------------------- constants
@@ -356,7 +356,7 @@ export function hurtPlayer(game: Game, amount: number, from: Actor): void {
     game.message = ''
     game.events.push({ type: 'exceeded' })
   } else if (before >= LOW_CONTEXT && p.context < LOW_CONTEXT) {
-    say(game, 'LOW CONTEXT')
+    say(game, MSG.lowContext)
   }
 }
 
