@@ -39,8 +39,8 @@ import { launchChrome, sleep } from './cdp.ts'
 import type { Box, Chrome, Page } from './cdp.ts'
 import { bearing, bestToolSlot, navigate, nearestProblem, newNav, roomOf } from './floor.ts'
 import type { RouteGoal } from './floor.ts'
-import { matchHurtTint, matchMessage, matchSprite, matchTool, surfaceOf, toolFrames } from './pixels.ts'
-import type { SpriteCandidate } from './pixels.ts'
+import { hurtFlashOf, matchHurtTint, matchMessage, matchSprite, matchTool, surfaceOf, toolFrames } from './pixels.ts'
+import type { SpriteCandidate, Tint } from './pixels.ts'
 import { cliArgs, outDir, parseSeed, PREVIEW_URL, rel, SERVE_HINT, seededRandomScript, usageError, writePng } from './lib.ts'
 
 const CHECKS: Record<string, string> = {
@@ -60,12 +60,12 @@ const CHECKS: Record<string, string> = {
 const ROUTE_CHECKS = ['problem', 'tool-use', 'resolved', 'hurt', 'pickup', 'tally']
 /** What a pixel check found: whether the game drew it, and the numbers behind that. */
 interface Verdict { ok: boolean; /** Nothing to judge yet (the sprite is out of view, the tool idle, the flash spent): not a failure. */ inconclusive?: boolean; detail: string; /** Frames to save when it fails: what the page drew, and what the painter did. */ frames?: Record<string, Surface> }
-/** Pixel-check thresholds: the share of expected pixels the page must have exactly (or, for the tint, redder). */
+/** Pixel-check thresholds: the share of expected pixels the page must have exactly (the hurt tint included: the painter draws that view, sprites and all). */
 const SPRITE_MATCH = 0.85
 const TOOL_MATCH = 0.9
 /** How much better the fire frame must fit than the idle frame, so a frame that never changed fails. */
 const TOOL_MARGIN = 0.05
-const TINT_MATCH = 0.7
+const TINT_MATCH = 0.9
 const TEXT_MATCH = 0.9
 /** Least pixels worth judging: a sprite's in the open view, a message's ink, and a hurt flash's tics. */
 const MIN_SPRITE_PX = 40
@@ -197,9 +197,9 @@ async function pageShot(c: Page, size: Size): Promise<void> {
 // ---- the game checks
 
 interface Snap {
-  mode: string; phase: string; tallyOpen: boolean; tic: number; msg: string; resolved: number; aimAssist: number; exitOn: boolean
+  mode: string; phase: string; tallyOpen: boolean; tic: number; msg: string; pickupFlash: number; resolved: number; aimAssist: number; exitOn: boolean
   p: Pick<Player, 'x' | 'y' | 'angle' | 'context' | 'tokens' | 'tool' | 'toolFrame' | 'keys' | 'tools' | 'damageFlash' | 'skillTics' | 'sandboxTics'>
-  actors: Pick<Actor, 'x' | 'y' | 'state' | 'kind' | 'alerted' | 'tx' | 'ty'>[]
+  actors: Pick<Actor, 'x' | 'y' | 'state' | 'frame' | 'kind' | 'alerted' | 'tx' | 'ty'>[]
   doors: Pick<Door, 'state' | 'steps'>[]
   ents: Entity[]
 }
@@ -237,9 +237,9 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   // On the title screen no tic has run, so the game's generator still holds the seed it was made with.
   note(`game seed ${await c.evaluate('window.__slopRef.current.game.rng')} (--seed=${seed ?? 'random'})`)
   const SNAP = `(() => { const s = window.__slopRef.current; const g = s.game; const p = g.player; return {
-    mode: s.mode, phase: g.phase, tallyOpen: s.tallyOpen, tic: g.tic, msg: g.message, resolved: g.resolved, aimAssist: g.aimAssist, exitOn: g.exitOn,
+    mode: s.mode, phase: g.phase, tallyOpen: s.tallyOpen, tic: g.tic, msg: g.message, pickupFlash: s.ui.pickupFlash, resolved: g.resolved, aimAssist: g.aimAssist, exitOn: g.exitOn,
     p: { x: p.x, y: p.y, angle: p.angle, context: p.context, tokens: p.tokens, tool: p.tool, toolFrame: p.toolFrame, keys: { ...p.keys }, tools: { ...p.tools }, damageFlash: p.damageFlash, skillTics: p.skillTics, sandboxTics: p.sandboxTics },
-    actors: g.actors.map((a) => ({ x: a.x, y: a.y, state: a.state, kind: a.kind, alerted: a.alerted, tx: a.tx, ty: a.ty })),
+    actors: g.actors.map((a) => ({ x: a.x, y: a.y, state: a.state, frame: a.frame, kind: a.kind, alerted: a.alerted, tx: a.tx, ty: a.ty })),
     doors: g.doors.map((d) => ({ state: d.state, steps: d.steps })),
     ents: g.entities.map((e) => ({ ...e })),
   } })()`
@@ -547,13 +547,15 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     /**
      * Look at the page again and again, for up to `ms`, until `judge` is
      * satisfied. Otherwise the last look that could judge (a failure), or, if
-     * none could, the last look.
+     * none could, the last look. A game that is not playing is not judged.
      */
     const lookUntil = async (ms: number, judge: (s: Snap, page: Surface) => Verdict): Promise<Verdict> => {
       let failure: Verdict | null = null
       for (const t0 = Date.now(); ; await sleep(10)) {
         const { s, page } = await look()
         sync(s)
+        // Out of context during the look (controls are released for it): the exceeded screen is not what these checks judge.
+        if (s.phase !== 'playing' || s.mode !== 'game') return { ok: false, inconclusive: true, detail: `the game was not playing (${s.mode}, ${s.phase})` }
         const v = judge(s, page)
         v.frames ??= { page }
         if (v.ok) return v
@@ -561,6 +563,8 @@ async function runChecks(c: Page, size: Size): Promise<void> {
         if (Date.now() - t0 >= ms) return failure ?? v
       }
     }
+    /** The tint flashes the page had up when the state `s` was read. */
+    const tintOf = (s: Snap): Tint => ({ hurtFlash: hurtFlashOf(s.p.damageFlash), pickupFlash: s.pickupFlash })
     // A moment that fails its pixel check is not the end: the next one gets a look, up to MAX_LOOKS.
     const rejected: Record<string, string[]> = {}
     const retryAt: Record<string, number> = {}
@@ -574,8 +578,8 @@ async function runChecks(c: Page, size: Size): Promise<void> {
      * still); the moments that pass quickly (a hit, a tool frame, a message)
      * are read before anything else happens.
      */
-    const capture = async (check: string, detail: string, verify: () => Promise<Verdict>, freeze: boolean) => {
-      if (seen[check] || !wanted.has(check) || exhausted(check) || Date.now() < (retryAt[check] ?? 0)) return
+    const capture = async (check: string, detail: string, verify: () => Promise<Verdict>, freeze: boolean): Promise<boolean> => {
+      if (seen[check] || !wanted.has(check) || exhausted(check) || Date.now() < (retryAt[check] ?? 0)) return false
       let v: Verdict | null = null
       if (!freeze) v = await verify()
       await releaseAll()
@@ -583,7 +587,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       if (v.inconclusive) {
         skipped[check] = v.detail
         retryAt[check] = Date.now() + 500
-        return
+        return true
       }
       await screen(`1-${check}`)
       if (v.ok) seen[check] = `${detail}; ${v.detail}`
@@ -593,8 +597,9 @@ async function runChecks(c: Page, size: Size): Promise<void> {
         note(`${check}: look ${rejected[check].length} of ${MAX_LOOKS} failed: ${v.detail}`)
         for (const [name, frame] of Object.entries(v.frames ?? {})) writePng(frame, join(OUT, `${size}-1-${check}-look${rejected[check].length}-${name}.png`), 3)
       }
+      return true
     }
-    const verifyActor = (i: number, resolved: boolean) => lookUntil(1500, (_s, page) => {
+    const verifyActor = (i: number, resolved: boolean) => lookUntil(1500, (s, page) => {
       const a = g.actors[i]
       const set = getSprites().problems[a.kind]
       const frames: SpriteCandidate[] = resolved
@@ -608,24 +613,25 @@ async function runChecks(c: Page, size: Size): Promise<void> {
             ...set.resolving.map((surface, k) => ({ label: `resolving ${k}`, surface })),
             { label: 'resolved', surface: set.resolved },
           ]
-      const m = matchSprite(page, g, a, frames)
+      const m = matchSprite(page, g, a, frames, tintOf(s))
       const text = `${a.kind} sprite (${m.label}, ${a.state}, ${dist(a).toFixed(1)} tiles, ${Math.round(bearing(g, a.x, a.y) / DEG)} deg): ${pct(m.score)} of ${m.pixels} px as the painter draws it, ${pct(m.empty)} still the empty view`
       if (m.pixels < MIN_SPRITE_PX) return { ok: false, inconclusive: true, detail: `${text}; too few of its pixels are in the open view`, frames: { page, expected: m.want } }
       return { ok: m.score >= SPRITE_MATCH && (!resolved || m.label === 'resolved'), detail: text, frames: { page, expected: m.want } }
     })
-    const verifyToolFrame = () => lookUntil(400, (_s, page) => {
+    const verifyToolFrame = () => lookUntil(400, (s, page) => {
       const p = g.player
       if (p.toolFrame < 0) return { ok: false, inconclusive: true, detail: 'the tool was idle again' }
       const t = toolFrames(p.tool)
-      const fire = matchTool(page, t.fire[Math.min(t.fire.length - 1, p.toolFrame)])
-      const idle = matchTool(page, t.idle)
+      const tint = tintOf(s)
+      const fire = matchTool(page, g, t.fire[Math.min(t.fire.length - 1, p.toolFrame)], tint)
+      const idle = matchTool(page, g, t.idle, tint)
       const text = `${p.tool} fire frame ${p.toolFrame}: ${pct(fire.score)} drawn (bob ${fire.dx},${fire.dy}), the idle frame ${pct(idle.score)}`
       return { ok: fire.score >= TOOL_MATCH && fire.score - idle.score >= TOOL_MARGIN, detail: text }
     })
-    const verifyHurt = () => lookUntil(250, (_s, page) => {
+    const verifyHurt = () => lookUntil(250, (s, page) => {
       if (g.player.damageFlash < MIN_FLASH) return { ok: false, inconclusive: true, detail: `the flash was spent (${g.player.damageFlash} tics)` }
-      const m = matchHurtTint(page, g)
-      return { ok: m.score >= TINT_MATCH, detail: `hurt flash ${g.player.damageFlash} tics: ${pct(m.score)} of ${m.pixels} view px redder than the untinted view` }
+      const m = matchHurtTint(page, g, hurtFlashOf(s.p.damageFlash), s.pickupFlash)
+      return { ok: m.score >= TINT_MATCH && m.untinted < 1 - TINT_MATCH, detail: `hurt flash ${g.player.damageFlash} tics: ${pct(m.score)} of ${m.pixels} tinted view px as the painter draws them, ${pct(m.untinted)} still untinted` }
     })
     const verifyMessage = () => lookUntil(1000, (s, page) => {
       if (!s.msg) return { ok: false, inconclusive: true, detail: 'the message was gone' }
@@ -649,16 +655,29 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       sync(s)
       if (step % 40 === 0) await syncWalls()
       const p = g.player
+      /**
+       * A capture takes up to 1.5 s with the controls released, so what came
+       * before it is stale: read the game again, and judge the checks after it
+       * (and steer) from that. The hurt bookkeeping (prevFlash, prevContext,
+       * prevMsg) stays at the last iteration's values until then, so a hit or
+       * pickup during the look is still noticed against them.
+       */
+      const looked = async (took: boolean) => {
+        if (took) {
+          s = await snap()
+          sync(s)
+        }
+      }
       const live = g.actors.find((a) => isLive(a) && playerSees(g, a) && dist(a) < 7 && facing(a, 12))
-      if (live) await capture('problem', `${live.kind} (${live.state}) ${dist(live).toFixed(1)} tiles ahead in ${roomOf(p.x, p.y)}`, () => verifyActor(g.actors.indexOf(live), false), true)
+      if (live) await looked(await capture('problem', `${live.kind} (${live.state}) ${dist(live).toFixed(1)} tiles ahead in ${roomOf(p.x, p.y)}`, () => verifyActor(g.actors.indexOf(live), false), true))
       const aim = p.toolFrame >= 0 && p.toolFrame <= 1 && p.tool !== 'linter' ? aimTarget(g) : null
-      if (aim && aim.ahead < 5) await capture('tool-use', `${p.tool} frame ${p.toolFrame} aimed at ${aim.actor.kind} (${aim.actor.state})`, verifyToolFrame, false)
+      if (aim && aim.ahead < 5) await looked(await capture('tool-use', `${p.tool} frame ${p.toolFrame} aimed at ${aim.actor.kind} (${aim.actor.state})`, verifyToolFrame, false))
       const done = g.actors.find((a) => a.state === 'resolved' && playerSees(g, a) && dist(a) < 4 && facing(a, 25, 6))
-      if (done) await capture('resolved', `${done.kind} resolved ${dist(done).toFixed(1)} tiles away`, () => verifyActor(g.actors.indexOf(done), true), true)
-      if (p.damageFlash > prevFlash && p.context <= prevContext - 5) await capture('hurt', `context ${prevContext} -> ${p.context}`, verifyHurt, false)
+      if (done) await looked(await capture('resolved', `${done.kind} resolved ${dist(done).toFixed(1)} tiles away`, () => verifyActor(g.actors.indexOf(done), true), true))
+      if (p.damageFlash > prevFlash && p.context <= prevContext - 5) await looked(await capture('hurt', `context ${prevContext} -> ${p.context}`, verifyHurt, false))
       prevFlash = p.damageFlash
       prevContext = p.context
-      if (s.msg && s.msg !== prevMsg && /^\+\d+ TOKENS|^CONTEXT \+|^COMPACTED|^GPU ACQUIRED|INSTALLED$|^BACKUP FOUND|^SKILL\.MD|^SANDBOX ON/.test(s.msg)) await capture('pickup', `"${s.msg}"`, verifyMessage, false)
+      if (s.msg && s.msg !== prevMsg && /^\+\d+ TOKENS|^CONTEXT \+|^COMPACTED|^GPU ACQUIRED|INSTALLED$|^BACKUP FOUND|^SKILL\.MD|^SANDBOX ON/.test(s.msg)) await looked(await capture('pickup', `"${s.msg}"`, verifyMessage, false))
       prevMsg = s.msg
       // Once the eval suite is owned and nothing is close, switch tools again.
       if (wanted.has('tools') && !switchedWithEvals && p.tools.evals && p.tokens > 0 && p.toolFrame < 0 && !g.actors.some((a) => isLive(a) && a.alerted && dist(a) < 10)) {
@@ -680,6 +699,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
           note(`frame times, 10 s in the loading bay: ${ft.length} frames, avg ${avg.toFixed(1)} ms, p99 ${sorted[Math.floor(sorted.length * 0.99)].toFixed(1)} ms, over 34 ms: ${ft.filter((x) => x > 34).length}`)
         }
       }
+      if (s.phase !== 'playing' || s.mode !== 'game') continue
       await control(s)
       await sleep(15)
     }
