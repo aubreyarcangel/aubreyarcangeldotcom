@@ -7,8 +7,9 @@ The owner-approved spec for Slop 3D (`src/apps/slop/`). Every section above "App
 - Names: `Slop 3D`; file `SLOP3D.EXE`; MS-DOS Prompt command `slop3d`, alias `slop`; app id `slop`.
 - A 320x200 canvas. Two floors (Floor 1, The Harness; Floor 2, The Software Factory) and one difficulty level.
 - Health is CONTEXT, 0 to 100; at 0 the floor restarts. Ammo is TOKENS: start 8, max 99. Treasure is GPUs. COST is a cosmetic running counter (cents per token: Linter 0, Unit Test 2, Eval Suite 3, Formal Verifier 5).
-- Four tools in slots 1 to 4: Linter (close range, no tokens), Unit Test, Eval Suite, Formal Verifier (one token per use each). The player starts with the Linter and the Unit Test.
-- Three problems: Slop, Hallucination, Runaway Loop. Problems are "resolved" into a tidy file with a green tick.
+- Four tools in slots 1 to 4: Linter (close range, no tokens), Unit Test, Eval Suite, Formal Verifier (one token per use each). The player starts with the Linter and the Unit Test. The Eval Suite works on every problem in its aim cone at once, each at full effect; the other tools work on the nearest one.
+- Problems: Slop, Hallucination, Runaway Loop, Sub-agent. Problems are "resolved" into a tidy file with a green tick.
+  - Sub-agent (map tile `n`; built, not yet placed on a floor): 15 hit points, 100 points, quicker than Slop, with a light ranged attack (at most 15 context within 2 tiles, 7 within 4, 3 beyond). Sub-agents come in packs: those within 3 tiles of a pack mate in the same room form one. When one notices the player or is hit, its whole pack notices. Only the last of a pack to be resolved drops tokens.
 - Pickups:
   - Tokens +8; tokens dropped by some resolved problems +4; never past 99.
   - Context +20%, up to 100. Compaction restores context to 100. Both stay on the floor at full context.
@@ -141,6 +142,7 @@ Mixed case (`helpText.ts`). Opened by H, F1 or the `?` button.
 | Slop | Shambling generated filler. Plenty of it, none of it urgent. |
 | Hallucination | Appears from nowhere without a sound. Entirely confident, entirely wrong. Needs a source. |
 | Runaway Loop | Fast, low to the ground, and keeps coming back for another turn. |
+| Sub-agent | Never works alone. Arrives in packs, each one sure it was delegated. |
 
 Note: Resolved problems turn into a tidy file with a green tick.
 
@@ -194,11 +196,10 @@ In `README.md`:
 Owner-approved content for later work. Its absence from the game is expected, not a bug.
 
 - Floor 3, with the model line `MODEL: STILL NUMBER ONE`.
-- Four more problems, for the help panel when they exist:
+- Three more problems, for the help panel when they exist:
 
   | Name | Description |
   |---|---|
-  | Sub-agent | Never works alone. Arrives in packs, each one sure it was delegated. |
   | Overthinker | Slow, and takes a lot of tool calls to resolve. Considering its options. |
   | Green PR | Looks fine. Passes the checks it was shown. Is not fine. Needs better evals. |
   | Trash Mountain | The boss. A backlog of unreviewed generated files, folded into one very large pile. |

@@ -92,7 +92,7 @@ export type WallId = (typeof WALL)[keyof typeof WALL]
 
 export type KeyId = 'approval' | 'api'
 export type Lock = KeyId | null
-export type SpawnType = 'slop' | 'hallucination' | 'loop'
+export type SpawnType = 'slop' | 'hallucination' | 'loop' | 'subagent'
 /** The kinds of problem; same as the spawn types. */
 export type ProblemKind = SpawnType
 export type ToolId = 'linter' | 'unittest' | 'evals' | 'verifier'
@@ -120,6 +120,7 @@ export type DoorState = 'closed' | 'opening' | 'open' | 'closing'
  *        (vertical if the tiles north and south are walls, horizontal if east and west are)
  *   'a'  Approval key  'k' API key
  *   's' / 'h' / 'l'  slop / hallucination / loop problem, standing on floor
+ *   'n'  sub-agent; sub-agents near each other form a pack (actors.ts packsOf)
  *   't' +8 tokens     'c' context +20%   'z' compaction (context to 100%)
  *   'm' SKILL.md (faster for 30 s)       'b' sandbox (half damage for 30 s)
  *   'g' GPU (treasure) 'f' floppy backup (+500 points)
@@ -141,7 +142,7 @@ const WALL_CHARS: Record<string, WallId> = {
 }
 const DOOR_CHARS: Record<string, Lock> = { D: null, Y: 'approval', I: 'api' }
 const KEY_CHARS: Record<string, KeyId> = { a: 'approval', k: 'api' }
-const SPAWN_CHARS: Record<string, SpawnType> = { s: 'slop', h: 'hallucination', l: 'loop' }
+const SPAWN_CHARS: Record<string, SpawnType> = { s: 'slop', h: 'hallucination', l: 'loop', n: 'subagent' }
 const PICKUP_CHARS: Record<string, PickupKind> = {
   t: 'tokens',
   c: 'context',
@@ -329,6 +330,8 @@ export interface Actor extends Point {
   door: number
   /** Area (see Areas) it was last in. */
   area: number
+  /** Pack it belongs to (see `packsOf`), shared by its pack mates; -1 for problems that work alone. */
+  pack: number
 }
 
 export interface Player extends Point {

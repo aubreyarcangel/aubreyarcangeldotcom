@@ -2,7 +2,8 @@
  * Tools: what the player uses to resolve problems. Slot 1 is the linter
  * (close range, free); slots 2-4 spend one token per use. A use runs four
  * 6-tic steps; the effect lands on the second step, and the automatic tools
- * loop back while fire is held.
+ * loop back while fire is held. The eval suite works on every problem in
+ * the aiming cone at once; the others on the nearest.
  */
 import { damageProblem, effectOn, isLive, lineClear } from './actors.ts'
 import { MSG, rnd, say, tileGap } from './common.ts'
@@ -41,38 +42,44 @@ const PROGRAM: Record<ToolId, readonly Op[]> = {
 
 export const toolSlot = (t: ToolId) => TOOL_SLOTS.indexOf(t) + 1
 
-/** The nearest live problem in the aiming cone with a clear line, and its distance ahead. */
-export function aimTarget(game: Game): { actor: Actor; ahead: number } | null {
+interface Aim {
+  actor: Actor
+  /** Distance along the view. */
+  ahead: number
+}
+
+/** Every live problem in the aiming cone with a clear line, nearest first (ties in actor order). */
+export function aimTargets(game: Game): Aim[] {
   const p = game.player
   const c = Math.cos(p.angle)
   const s = Math.sin(p.angle)
   const cone = AIM_HALF_ANGLE + Math.max(0, game.aimAssist)
-  let best: Actor | null = null
-  let bestAhead = Infinity
+  const found: Aim[] = []
   for (const a of game.actors) {
     if (!isLive(a)) continue
     const dx = a.x - p.x
     const dy = a.y - p.y
     const ahead = dx * c + dy * s
-    if (ahead <= 0 || ahead >= bestAhead) continue
+    if (ahead <= 0) continue
     const side = -dx * s + dy * c
     if (Math.abs(Math.atan2(side, ahead)) >= cone) continue
     if (!lineClear(game, p.x, p.y, a.x, a.y)) continue
-    best = a
-    bestAhead = ahead
+    found.push({ actor: a, ahead })
   }
-  return best ? { actor: best, ahead: bestAhead } : null
+  return found.sort((a, b) => a.ahead - b.ahead)
 }
 
-function report(game: Game, target: Actor | null, amount: number): void {
+/** The nearest live problem in the aiming cone with a clear line, and its distance ahead. */
+export const aimTarget = (game: Game): Aim | null => aimTargets(game)[0] ?? null
+
+function report(game: Game, target: Actor | null, amount: number, lost = target ? effectOn(target, amount) : 0): void {
   const tool = game.player.tool
   if (!target) {
     game.events.push({ type: 'toolMissed', tool })
     return
   }
-  const lost = effectOn(target, amount)
   game.events.push({ type: 'toolHit', tool, kind: target.kind, actor: game.actors.indexOf(target), amount: lost })
-  damageProblem(game, target, amount)
+  damageProblem(game, target, amount, lost)
 }
 
 function lint(game: Game): void {
@@ -89,16 +96,21 @@ function runTool(game: Game): void {
   game.costCents += COST_CENTS[tool]
   game.noise = true
   game.events.push({ type: 'toolUsed', tool })
-  const t = aimTarget(game)
-  if (!t) report(game, null, 0)
-  else {
-    const a = t.actor
+  const aimed = aimTargets(game)
+  // Each target rolls its own effect, nearest first, and is judged as it
+  // stood before any of them landed (one noticing alerts its pack).
+  const hits: { actor: Actor; amount: number; lost: number }[] = []
+  for (const { actor: a } of tool === 'evals' ? aimed : aimed.slice(0, 1)) {
     const gap = tileGap(a.tx, a.ty, Math.floor(p.x), Math.floor(p.y))
-    if (gap < 2) report(game, a, rnd(game) >> 2)
-    else if (gap < 4) report(game, a, Math.floor(rnd(game) / 6))
-    else if (Math.floor(rnd(game) / 12) < gap) report(game, null, 0)
-    else report(game, a, Math.floor(rnd(game) / 6))
+    let amount: number
+    if (gap < 2) amount = rnd(game) >> 2
+    else if (gap < 4) amount = Math.floor(rnd(game) / 6)
+    else if (Math.floor(rnd(game) / 12) < gap) continue
+    else amount = Math.floor(rnd(game) / 6)
+    hits.push({ actor: a, amount, lost: effectOn(a, amount) })
   }
+  if (!hits.length) report(game, null, 0)
+  for (const h of hits) report(game, h.actor, h.amount, h.lost)
   if (p.tokens === 0) {
     say(game, MSG.outOfTokens)
     game.events.push({ type: 'outOfTokens' })

@@ -99,6 +99,11 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
             description: 'Fast, low to the ground, and keeps coming back for another turn.',
             sprite: 'problem:loop',
           },
+          {
+            name: 'Sub-agent',
+            description: 'Never works alone. Arrives in packs, each one sure it was delegated.',
+            sprite: 'problem:subagent',
+          },
         ],
       },
     ],

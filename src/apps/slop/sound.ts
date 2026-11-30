@@ -108,12 +108,18 @@ const PICKUP: Record<PickupKind, SfxName> = {
   tool_evals: 'pickupTool',
   tool_verifier: 'pickupTool',
 }
-/** null: a hallucination is silent when it notices you, by design. */
-const ALERT: Record<ProblemKind, SfxName | null> = { slop: 'slopAlert', hallucination: null, loop: 'loopAlert' }
+/** null: a hallucination is silent when it notices you, by design. Sub-agents share the loop's beeps. */
+const ALERT: Record<ProblemKind, SfxName | null> = {
+  slop: 'slopAlert',
+  hallucination: null,
+  loop: 'loopAlert',
+  subagent: 'loopAlert',
+}
 const ATTACK: Record<ProblemKind, SfxName> = {
   slop: 'slopAttack',
   hallucination: 'hallucinationAttack',
   loop: 'loopAttack',
+  subagent: 'loopAttack',
 }
 /** The floor-complete jingle starts this long after the DEPLOY switch. */
 const JINGLE_DELAY = 0.45
