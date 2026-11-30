@@ -3,7 +3,8 @@
  * plays and how loud, the on/off switch and its saved setting. Pure apart
  * from the injected player (sfx.ts) and storage, so it runs under node:test.
  */
-import type { GameEvent } from './rules.ts'
+import { crossedLowContext } from './actors.ts'
+import type { GameEvent, PickupKind, ProblemKind, ToolId } from './rules.ts'
 
 /** Every effect sfx.ts can play, grouped as on the audition page. */
 export const SFX_GROUPS = {
@@ -50,9 +51,6 @@ export interface Scene {
   doors: readonly { x: number; y: number }[]
 }
 
-/** Context below this (in %) is low; matches LOW_CONTEXT in actors.ts. */
-export const LOW_CONTEXT_SOUND = 25
-
 /** World sounds at most this many tiles away play at full gain. */
 const NEAR_TILES = 2
 /** Quieter than this after distance and the sound is skipped. */
@@ -84,13 +82,14 @@ const GAP_MS: Partial<Record<SfxName, number>> = {
 /** At most this many effects start in one frame; the loudest win. */
 export const MAX_CUES_PER_FRAME = 4
 
-const TOOL_USE: Record<string, SfxName> = {
+// Typed against the rules' kinds: a new tool, pickup or problem without a sound is a type error.
+const TOOL_USE: Record<ToolId, SfxName> = {
   linter: 'useLinter',
   unittest: 'useUnitTest',
   evals: 'useEvals',
   verifier: 'useVerifier',
 }
-const PICKUP: Record<string, SfxName> = {
+const PICKUP: Record<PickupKind, SfxName> = {
   tokens: 'pickupTokens',
   tokens_drop: 'pickupTokens',
   context: 'pickupContext',
@@ -102,9 +101,9 @@ const PICKUP: Record<string, SfxName> = {
   tool_evals: 'pickupTool',
   tool_verifier: 'pickupTool',
 }
-/** A hallucination is silent when it notices you, by design. */
-const ALERT: Record<string, SfxName> = { slop: 'slopAlert', loop: 'loopAlert' }
-const ATTACK: Record<string, SfxName> = {
+/** null: a hallucination is silent when it notices you, by design. */
+const ALERT: Record<ProblemKind, SfxName | null> = { slop: 'slopAlert', hallucination: null, loop: 'loopAlert' }
+const ATTACK: Record<ProblemKind, SfxName> = {
   slop: 'slopAttack',
   hallucination: 'hallucinationAttack',
   loop: 'loopAttack',
@@ -124,31 +123,28 @@ export function placeSound(scene: Scene, x: number, y: number): { gain: number; 
   return { gain, pan }
 }
 
-type AnyEvent = { type: string; [k: string]: unknown }
-const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
-
 /**
- * The effects for one event, before rate limits. Unknown event types play
- * nothing, so new events can be added to the rules before they get a sound.
+ * The effects for one event, before rate limits. Every GameEvent type has a
+ * case, so a new event without a sound is a type error until it gets one
+ * (or an explicit `return []` to keep it silent).
  */
-export function cuesFor(event: GameEvent | AnyEvent, scene: Scene): Cue[] {
-  const e = event as AnyEvent
-  const at = (name: SfxName | undefined, x: unknown, y: unknown, floor = 0): Cue[] => {
+export function cuesFor(e: GameEvent, scene: Scene): Cue[] {
+  /** Placed at (x, y), never fainter than `floor`; unplaced if the position is unknown. */
+  const at = (name: SfxName | null, x: number | undefined, y: number | undefined, floor = 0): Cue[] => {
     if (!name) return []
-    if (!num(x) || !num(y)) return [{ name, gain: 1, pan: 0 }]
+    if (x === undefined || y === undefined) return [{ name, gain: 1, pan: 0 }]
     const { gain, pan } = placeSound(scene, x, y)
     return [{ name, gain: Math.max(floor, gain), pan }]
   }
-  const own = (name: SfxName | undefined, gain = 1): Cue[] => (name ? [{ name, gain, pan: 0 }] : [])
-  const actor = num(e.actor) ? scene.actors[e.actor] : undefined
-  const door = num(e.door) ? scene.doors[e.door] : undefined
+  const atActor = (name: SfxName | null, i: number, floor = 0) => at(name, scene.actors[i]?.x, scene.actors[i]?.y, floor)
+  const own = (name: SfxName, gain = 1): Cue[] => [{ name, gain, pan: 0 }]
 
   switch (e.type) {
     case 'toolUsed':
-      return own(TOOL_USE[String(e.tool)])
+      return own(TOOL_USE[e.tool])
     // The hit is the player's own feedback: placed, but never faint.
     case 'toolHit':
-      return at('toolHit', actor?.x, actor?.y, 0.5)
+      return atActor('toolHit', e.actor, 0.5)
     case 'toolMissed':
       return own('toolMiss', 0.8)
     case 'toolChanged':
@@ -156,23 +152,23 @@ export function cuesFor(event: GameEvent | AnyEvent, scene: Scene): Cue[] {
     case 'outOfTokens':
       return own('outOfTokens')
     case 'alerted':
-      return at(ALERT[String(e.kind)], actor?.x, actor?.y)
+      return atActor(ALERT[e.kind], e.actor)
     case 'attack':
-      return at(ATTACK[String(e.kind)], actor?.x, actor?.y)
+      return atActor(ATTACK[e.kind], e.actor)
     case 'pain':
-      return at('problemPain', actor?.x, actor?.y, 0.3)
+      return atActor('problemPain', e.actor, 0.3)
     case 'resolved':
-      return at('problemResolved', actor?.x, actor?.y, 0.6)
+      return atActor('problemResolved', e.actor, 0.6)
     case 'hurt':
-      return own('hurt', num(e.amount) ? Math.min(1, 0.6 + e.amount / 25) : 1)
+      return own('hurt', Math.min(1, 0.6 + e.amount / 25))
     case 'powerupEnded':
       return own('powerupEnd', 0.7)
     case 'pickup':
-      return own(PICKUP[String(e.item)])
+      return own(PICKUP[e.item])
     case 'key':
       return own('pickupKey')
     case 'door':
-      return at(e.opening ? 'doorOpen' : 'doorClose', door?.x, door?.y)
+      return at(e.opening ? 'doorOpen' : 'doorClose', scene.doors[e.door]?.x, scene.doors[e.door]?.y)
     case 'locked':
       return own('doorLocked')
     case 'exit':
@@ -183,8 +179,10 @@ export function cuesFor(event: GameEvent | AnyEvent, scene: Scene): Cue[] {
       return own('secretFound')
     case 'pushwall':
       return at('wallSlide', e.x, e.y, 0.4)
-    default:
-      return []
+    default: {
+      const unhandled: never = e
+      return unhandled
+    }
   }
 }
 
@@ -194,7 +192,7 @@ export interface SoundMapper {
    * Effects for one frame. `contextBefore` is the player's context when the
    * frame began (for the low-context warning); `now` is in milliseconds.
    */
-  frame(events: readonly (GameEvent | AnyEvent)[], scene: Scene, contextBefore: number, now: number): Cue[]
+  frame(events: readonly GameEvent[], scene: Scene, contextBefore: number, now: number): Cue[]
   reset(): void
 }
 
@@ -209,8 +207,7 @@ export function createSoundMapper(): SoundMapper {
         if (!prev || (c.gain ?? 1) > (prev.gain ?? 1)) best.set(c.name, c)
       }
       for (const e of events) for (const c of cuesFor(e, scene)) add(c)
-      const ctx = scene.player.context
-      if (contextBefore >= LOW_CONTEXT_SOUND && ctx < LOW_CONTEXT_SOUND && ctx > 0) add({ name: 'lowContext', gain: 1, pan: 0 })
+      if (crossedLowContext(contextBefore, scene.player.context)) add({ name: 'lowContext', gain: 1, pan: 0 })
       const out: Cue[] = []
       for (const c of best.values()) {
         const t = last.get(c.name)
@@ -263,7 +260,7 @@ export interface Sound {
   /** Call from every key press and tap: starts audio once allowed. */
   unlock(): void
   play(name: SfxName, opts?: PlayOpts): void
-  frame(events: readonly (GameEvent | AnyEvent)[], scene: Scene, contextBefore: number, now: number): void
+  frame(events: readonly GameEvent[], scene: Scene, contextBefore: number, now: number): void
   stopAll(): void
   dispose(): void
 }

@@ -4,7 +4,7 @@ import type { KeyboardEvent, PointerEvent } from 'react'
 import { useWindows } from '../../wm/context.ts'
 import { NARROW_QUERY } from '../../wm/placement.ts'
 import type { AppComponentProps, AppPropsMap } from '../types.ts'
-import { LOW_CONTEXT } from './actors.ts'
+import { crossedLowContext } from './actors.ts'
 import { trackFloorComplete } from './analytics.ts'
 import { MSG, say } from './common.ts'
 import { HelpPanel } from './HelpPanel.tsx'
@@ -249,7 +249,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
           if (document.pointerLockElement === canvas) document.exitPointerLock()
         }
       }
-      if (contextBefore >= LOW_CONTEXT && g.player.context < LOW_CONTEXT && g.player.context > 0) cue('lowContext')
+      if (crossedLowContext(contextBefore, g.player.context)) cue('lowContext')
       sound.frame(g.events, g, contextBefore, performance.now())
       g.events.length = 0
       if (g.phase === 'complete') complete()

@@ -102,13 +102,12 @@ describe('event to effect', () => {
     assert.ok((jingle.delay ?? 0) > 0.3)
   })
 
-  it('handles secret and push-wall events by type, and ignores unknown ones', () => {
+  it('handles secret and push-wall events', () => {
     const s = scene()
     assert.deepEqual(cuesFor({ type: 'secret' }, s).map((c) => c.name), ['secretFound'])
-    assert.deepEqual(cuesFor({ type: 'pushwall' }, s).map((c) => c.name), ['wallSlide'])
-    const placed = cuesFor({ type: 'pushwall', x: 30, y: 10 }, s)[0]
-    assert.ok(placed.gain! < 1 && placed.gain! >= 0.4)
-    assert.deepEqual(cuesFor({ type: 'somethingNew', x: 1 }, s), [])
+    const placed = cuesFor({ type: 'pushwall', x: 30, y: 10 }, s)
+    assert.deepEqual(placed.map((c) => c.name), ['wallSlide'])
+    assert.ok(placed[0].gain! < 1 && placed[0].gain! >= 0.4)
   })
 
   it('only names effects that exist', () => {

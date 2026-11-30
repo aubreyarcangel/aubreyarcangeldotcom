@@ -23,6 +23,8 @@ export const VIEW_HALF_ANGLE = Math.atan(0.66)
 export const RUN_THRESHOLD = 6000 / 65536
 /** Context at or above this never shows the LOW CONTEXT warning. */
 export const LOW_CONTEXT = 25
+/** Did context just drop below LOW_CONTEXT (but not to 0, which ends the floor)? */
+export const crossedLowContext = (before: number, after: number) => before >= LOW_CONTEXT && after < LOW_CONTEXT && after > 0
 /** Cap on the damage-flash counter (tics). */
 export const DAMAGE_FLASH_MAX = 60
 
@@ -381,7 +383,7 @@ export function hurtPlayer(game: Game, amount: number, from: Actor): void {
     game.finishTic = game.tic
     game.message = ''
     game.events.push({ type: 'exceeded' })
-  } else if (before >= LOW_CONTEXT && p.context < LOW_CONTEXT) {
+  } else if (crossedLowContext(before, p.context)) {
     say(game, MSG.lowContext)
   }
 }
