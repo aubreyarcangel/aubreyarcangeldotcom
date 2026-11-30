@@ -624,7 +624,7 @@ function drawPartnerLine(frame: Surface, line: string): void {
 // ---------------------------------------------------------------- status bar
 
 /** Box widths, left to right, with a 1px gap between boxes. */
-const BOX = { floor: 22, score: 49, tokens: 38, context: 44, face: 36, gpus: 24, cost: 47, keys: 14, tool: 35 } as const
+export const BOX = { floor: 22, score: 49, tokens: 38, context: 44, face: 36, gpus: 24, cost: 47, keys: 14, tool: 35 } as const
 type BoxId = keyof typeof BOX
 
 /** Left edge of every box. */
@@ -668,59 +668,71 @@ function boxLabel(s: Surface, str: string, x: number, w: number, fallback: strin
 }
 
 /**
- * Readout styles tried in order: [main x scale, main y scale, affix font, affix y scale].
- * Chunky digits first, then tall narrow ones, then small; the affix shrinks to 3x5 before the digits do.
+ * Readout styles tried in order: [main x scale, main y scale, affix font, affix y scale, main font].
+ * Chunky digits first, then tall narrow ones, then small; the affix shrinks to 3x5 before the digits do,
+ * and the digits go to 3x5 last.
  */
-const STYLES: readonly [number, number, Font, number][] = [
-  [2, 2, F5, 2],
-  [2, 2, F3, 1],
-  [1, 2, F5, 2],
-  [1, 2, F3, 1],
-  [1, 1, F5, 1],
-  [1, 1, F3, 1],
+const STYLES: readonly [number, number, Font, number, Font][] = [
+  [2, 2, F5, 2, F5],
+  [2, 2, F3, 1, F5],
+  [1, 2, F5, 2, F5],
+  [1, 2, F3, 1, F5],
+  [1, 1, F5, 1, F5],
+  [1, 1, F3, 1, F5],
+  [1, 1, F3, 1, F3],
 ]
 
+type ReadoutAffix = { pre?: string; post?: string; air?: number; fullAffix?: boolean }
+
 /**
- * A readout in a box's well: `main` in the biggest style that fits, with an
- * optional prefix / suffix bottom-aligned beside it. Clipped to the well.
- * `air` keeps that many pixels free in the well (room for the drop shadow)
- * so a readout that fills the well edge to edge drops to the next style;
- * `fullAffix` skips the styles that shrink the affix (a 3x5 '$' reads badly).
+ * How a readout fits a box `w` wide: the biggest style in which `main` and
+ * its prefix / suffix fit. `air` keeps that many pixels free in the well
+ * (room for the drop shadow), so a readout that fills the well edge to edge
+ * drops to the next style; `fullAffix` skips the styles that shrink the affix
+ * (a 3x5 '$' reads badly) unless nothing else fits. When no style fits even
+ * in 3x5 digits the affix is left out and `main` shown alone; when even that
+ * does not fit (`width` > `room`), the smallest style is used and clipped.
  */
-function readout(
-  s: Surface,
-  x: number,
-  w: number,
-  y: number,
-  main: string,
-  color: string,
-  affix: { pre?: string; post?: string; air?: number; fullAffix?: boolean } = {},
-): void {
-  const clip: Clip = { x0: x + 3, y0: 13, x1: x + w - 3, y1: 35 }
-  const room = clip.x1 - clip.x0
+export function readoutFit(main: string, w: number, affix: ReadoutAffix = {}) {
+  const room = w - 6
+  const air = affix.air ?? 0
+  const widthOf = (k: number, pre: string, post: string) => {
+    const [sx, , af, , mf] = STYLES[k]
+    return measure(main, mf, sx, 1) + (pre ? measure(pre, af) + 1 : 0) + (post ? measure(post, af) + 1 : 0)
+  }
+  const pick = (k: number, pre: string, post: string) => ({ style: k, pre, post, width: widthOf(k, pre, post), room })
   const pre = affix.pre ?? ''
   const post = affix.post ?? ''
-  for (let k = 0; k < STYLES.length; k++) {
-    const [sx, sy, af, asy] = STYLES[k]
-    const mw = measure(main, F5, sx, 1)
-    const aw = (pre ? measure(pre, af) + 1 : 0) + (post ? measure(post, af) + 1 : 0)
-    const last = k === STYLES.length - 1
-    if (affix.fullAffix && af === F3 && !last) continue
-    if (mw + aw + (affix.air ?? 0) > room && !last) continue
-    const h = 7 * sy
-    const top = sy === 1 ? y + 3 : y
-    let tx = clip.x0 + Math.max(0, Math.floor((room - mw - aw) / 2))
-    const ink = pack(color)
-    const part = (str: string, font: Font, fsx: number, fsy: number) => {
-      const yy = top + h - font.h * fsy
-      glyphs(s, str, tx + 1, yy + 1, SHADOW, font, fsx, fsy, 1, clip)
-      tx += glyphs(s, str, tx, yy, ink, font, fsx, fsy, 1, clip) + 1
-    }
-    if (pre) part(pre, af, 1, asy)
-    part(main, F5, sx, sy)
-    if (post) part(post, af, 1, asy)
-    return
+  const last = STYLES.length - 1
+  for (let k = 0; k <= last; k++) {
+    if (affix.fullAffix && STYLES[k][2] === F3 && k !== last) continue
+    if (widthOf(k, pre, post) + air <= room) return pick(k, pre, post)
   }
+  // Without the affix only the digit sizes matter: the styles with an F5 affix, and the last.
+  for (let k = 0; k <= last; k++) {
+    if (STYLES[k][2] === F3 && k !== last) continue
+    if (widthOf(k, '', '') + air <= room) return pick(k, '', '')
+  }
+  return pick(last, '', '')
+}
+
+/** A readout in a box's well, laid out by `readoutFit`, bottom-aligned and clipped to the well. */
+function readout(s: Surface, x: number, w: number, y: number, main: string, color: string, affix: ReadoutAffix = {}): void {
+  const clip: Clip = { x0: x + 3, y0: 13, x1: x + w - 3, y1: 35 }
+  const { style, pre, post, width, room } = readoutFit(main, w, affix)
+  const [sx, sy, af, asy, mf] = STYLES[style]
+  const ink = pack(color)
+  const h = 7 * sy
+  const top = sy === 1 ? y + 3 : y
+  let tx = clip.x0 + Math.max(0, Math.floor((room - width) / 2))
+  const part = (str: string, font: Font, fsx: number, fsy: number) => {
+    const yy = top + h - font.h * fsy
+    glyphs(s, str, tx + 1, yy + 1, SHADOW, font, fsx, fsy, 1, clip)
+    tx += glyphs(s, str, tx, yy, ink, font, fsx, fsy, 1, clip) + 1
+  }
+  if (pre) part(pre, af, 1, asy)
+  part(main, mf, sx, sy)
+  if (post) part(post, af, 1, asy)
 }
 
 function contextColor(c: number): string {
