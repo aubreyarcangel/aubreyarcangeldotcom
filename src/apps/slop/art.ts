@@ -410,6 +410,38 @@ function texBay(): Surface {
   return p.bake(flat)
 }
 
+/** Build pipeline: a stage board (BUILD, TEST, SHIP) over a run of pipe. */
+function texPipeline(): Surface {
+  const p = new Pix(64, 64)
+  p.rect(0, 0, 64, 64, '#46505e').rect(0, 0, 64, 2, '!#2c333d')
+  p.rect(2, 6, 60, 22, '!#14181e')
+  const stages: [string, number, string][] = [['BLD', 4, '!#47f07a'], ['TST', 24, '!#47f07a'], ['SHP', 44, '!#ffc23a']]
+  for (const [label, x, led] of stages) {
+    p.rect(x, 9, 16, 15, '#2c333d').txt(label, x + 2, 11, '!#cfe6ff', F3).rect(x + 6, 19, 4, 3, led)
+  }
+  for (const x of [20, 40]) p.rect(x, 16, 4, 1, '!#8a96a8').set(x + 3, 15, '!#8a96a8').set(x + 3, 17, '!#8a96a8')
+  p.rect(0, 38, 64, 10, '#3a8aa0').rect(0, 39, 64, 2, '!#7fd0e0').rect(0, 46, 64, 2, '!#24606e')
+  for (const x of [10, 42]) p.rect(x, 36, 6, 14, '#5a6474').rect(x + 1, 37, 4, 1, '!#9aa4b2')
+  p.rect(0, 56, 64, 8, '#3c4450')
+  for (let x = 2; x < 64; x += 8) p.rect(x, 58, 3, 3, '!#2a3038')
+  return p.bake(flat)
+}
+
+/** QA lab: white tiles and a results board, all ticks but one. */
+function texLab(): Surface {
+  const p = new Pix(64, 64)
+  p.rect(0, 0, 64, 64, '#c9ced6')
+  for (let y = 0; y < 64; y += 8) p.rect(0, y, 64, 1, '!#a7aeb9')
+  for (let y = 0; y < 64; y += 8) for (let x = (y >> 3) & 1 ? 4 : 0; x < 64; x += 8) p.rect(x, y, 1, 8, '!#a7aeb9')
+  p.rect(12, 10, 40, 30, '#2c333d').rect(14, 12, 36, 26, '!#f2f4f7')
+  for (let k = 0; k < 4; k++) {
+    const y = 15 + k * 6
+    p.rect(17, y, 3, 3, k === 2 ? '!#d0402c' : '!#2fa84f').rect(23, y + 1, 22 - (k % 2) * 6, 1, '!#8a8a9a')
+  }
+  p.rect(0, 52, 64, 3, '#3a8aa0')
+  return p.bake(flat)
+}
+
 /** Approvals office: beige wall, dado rail, a pinned review checklist. */
 function texOffice(): Surface {
   const p = new Pix(64, 64)
@@ -548,7 +580,7 @@ export function getArt(): Art {
   if (art) return art
   const panel = texPanel()
   art = {
-    walls: [panel, panel, texRack(), texCrate(), texBay(), texConveyor(), texOffice(), texVault(), texDeploy(false)],
+    walls: [panel, panel, texRack(), texCrate(), texBay(), texConveyor(), texOffice(), texVault(), texDeploy(false), texPipeline(), texLab()],
     deployOn: texDeploy(true),
     doors: { plain: texDoorPlain(), approval: texDoorApproval(), api: texDoorApi() },
     jamb: texJamb(),

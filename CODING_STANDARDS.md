@@ -17,6 +17,8 @@ Judgment calls for reviewing a change; `npm run check` enforces the mechanical r
 - Game rules stay deterministic and DOM-free: chance only through the seeded generator, time only in tics, and tests that run under Node type-stripping.
 - A bug fix comes with a test that fails without the fix.
 - The sound recipes were approved by ear: their values change only with the owner's OK.
+- A sound that answers a tap or key plays even when that input is the one that starts audio (`Sound.playWhenReady`), including after a phone's touchend.
+- Anything cached about what the canvas shows is forgotten on `visibilitychange` and `contextrestored`, so a dropped canvas repaints.
 
 ## Spec
 

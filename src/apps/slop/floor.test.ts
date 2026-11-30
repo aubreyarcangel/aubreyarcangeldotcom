@@ -2,25 +2,31 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { isLive } from './actors.ts'
 import { TIC_RATE, wrapAngle } from './common.ts'
+import { FLOORS } from './floors.ts'
 import { LEVEL1 } from './level1.ts'
+import { LEVEL2 } from './level2.ts'
 import {
+  carryOver,
+  CARRY_MIN_CONTEXT,
+  computeTally,
   hurtPlayer,
   newGame,
   playSeconds,
   reachable,
   restartFloor,
+  startLoadout,
   stepTic,
   WALK_FORWARD,
 } from './rules.ts'
 import type { Game, KeyId, Level, PickupKind, Point, TicInput } from './rules.ts'
-import { eventsOf, gameOf, input, run } from './testkit.ts'
+import { eventsOf, gameOf, input, mapOf, run } from './testkit.ts'
 import { aimTarget } from './tools.ts'
 
 const ROOM = ['#####E#####', '#.........#', '#.>g......#', '#........s#', '###########']
 
 describe('context window exceeded', () => {
   it('ends the floor at 0% and restartFloor puts it back with the floor-start score', () => {
-    const g = gameOf(ROOM, { score: 1000 })
+    const g = gameOf(ROOM, { loadout: { ...startLoadout(), score: 1000 } })
     g.actors[0].reaction = 1e9
     run(g, 12, { forward: 1 }) // take the GPU
     assert.equal(g.score, 1100)
@@ -37,12 +43,81 @@ describe('context window exceeded', () => {
     restartFloor(g)
     assert.equal(g.phase, 'playing')
     assert.equal(g.score, 1000)
-    assert.equal(g.floorStartScore, 1000)
+    assert.equal(g.floorStart.score, 1000)
     assert.deepEqual([g.player.context, g.player.tokens, g.player.tool, g.gpus, g.tic], [100, 8, 'unittest', 0, 0])
     assert.equal(g.entities.every((e) => e.active), true)
     assert.equal(g.actors[0].state, 'stand')
     assert.equal(g.aimAssist, 0.05)
     assert.deepEqual([g.player.x, g.player.y], [2.5, 2.5])
+  })
+})
+
+describe('carrying a loadout to the next floor', () => {
+  const finish = (g: Game) => {
+    g.finishTic = 200 * TIC_RATE
+    g.tally = computeTally(g)
+    g.score = g.tally.score
+    g.phase = 'complete'
+  }
+  const played = () => {
+    const g = gameOf(ROOM, { loadout: { ...startLoadout(), score: 300 } })
+    Object.assign(g.player, { context: 64, tokens: 41, chosenTool: 'evals', tool: 'evals', skillTics: 500, sandboxTics: 500 })
+    g.player.tools.evals = true
+    g.player.keys.approval = true
+    finish(g)
+    return g
+  }
+
+  it('keeps the score with its bonuses, the tokens, the tools and the tool chosen', () => {
+    const g = played()
+    const l = carryOver(g)
+    assert.deepEqual(l, { score: g.score, context: 64, tokens: 41, tools: { linter: true, unittest: true, evals: true, verifier: false }, tool: 'evals' })
+    const next = gameOf(ROOM, { loadout: l })
+    assert.deepEqual([next.score, next.player.context, next.player.tokens, next.player.tool, next.player.chosenTool], [g.score, 64, 41, 'evals', 'evals'])
+    assert.equal(next.player.tools.evals, true)
+  })
+  it(`raises context to at least ${CARRY_MIN_CONTEXT}`, () => {
+    const g = played()
+    g.player.context = 12
+    assert.equal(carryOver(g).context, CARRY_MIN_CONTEXT)
+  })
+  it('keys and power-ups do not carry over', () => {
+    const next = gameOf(ROOM, { loadout: carryOver(played()) })
+    assert.deepEqual(next.player.keys, { approval: false, api: false })
+    assert.deepEqual([next.player.skillTics, next.player.sandboxTics], [0, 0])
+  })
+  it('with no tokens the linter is in hand and the chosen tool comes back with tokens', () => {
+    const g = played()
+    g.player.tokens = 0
+    const next = gameOf(ROOM, { loadout: carryOver(g) })
+    assert.deepEqual([next.player.tool, next.player.chosenTool], ['linter', 'evals'])
+  })
+  it('the carried tools are a copy', () => {
+    const g = played()
+    const next = gameOf(ROOM, { loadout: carryOver(g) })
+    next.player.tools.verifier = true
+    assert.equal(g.player.tools.verifier, false)
+    assert.equal(next.floorStart.tools.verifier, false)
+  })
+  it('restartFloor goes back to the loadout the floor started with', () => {
+    const l = carryOver(played())
+    const g = gameOf(ROOM, { loadout: l })
+    Object.assign(g.player, { context: 0, tokens: 2, tool: 'linter' })
+    g.player.tools.verifier = true
+    g.score += 500
+    restartFloor(g)
+    assert.deepEqual([g.score, g.player.context, g.player.tokens, g.player.tool], [l.score, l.context, l.tokens, 'evals'])
+    assert.deepEqual(g.player.tools, l.tools)
+  })
+})
+
+describe('par', () => {
+  it('comes from the level', () => {
+    const lv = { ...mapOf(ROOM), parSeconds: 210 }
+    const g = newGame(lv)
+    g.finishTic = 200 * TIC_RATE
+    const t = computeTally(g)
+    assert.deepEqual([t.parSeconds, t.timeBonus], [210, 10 * 500])
   })
 })
 
@@ -90,6 +165,69 @@ describe('level 1 pickups', () => {
   it('pickups never share a tile with a key, a spawn or the start', () => {
     const taken = new Set([...lv.keys, ...lv.spawns, lv.start].map(idx))
     for (const p of lv.pickups) assert.ok(!taken.has(idx(p)), `${p.item} at ${p.x},${p.y}`)
+  })
+})
+
+describe('level 2 layout', () => {
+  const lv = LEVEL2
+  const n = lv.size
+  const count = (item: PickupKind) => lv.pickups.filter((p) => p.item === item).length
+  const idx = (p: Point) => Math.floor(p.y) * n + Math.floor(p.x)
+  const all = reachable(lv, lv.start, { approval: true, api: true })
+  const sealed = reachable(lv, lv.start, { approval: true, api: true }, { pushWalls: false })
+  const inSecret = (p: Point) => !sealed[idx(p)]
+
+  it('has the planned counts and par', () => {
+    assert.deepEqual(
+      ['tokens', 'context', 'compaction', 'skill', 'sandbox', 'gpu', 'floppy', 'tool_evals', 'tool_verifier'].map((k) =>
+        count(k as PickupKind),
+      ),
+      [10, 6, 1, 1, 1, 5, 1, 1, 1],
+    )
+    assert.equal(lv.secrets.length, 2)
+    assert.equal(lv.parSeconds, 135)
+  })
+
+  it('everything is reachable with the keys; the floppy disk and SKILL.md only by pushing walls', () => {
+    for (const p of [...lv.pickups, ...lv.keys, ...lv.spawns]) assert.equal(all[idx(p)], 1, `${p.x},${p.y}`)
+    assert.deepEqual(lv.pickups.filter(inSecret).map((p) => p.item).sort(), ['floppy', 'skill'])
+    for (const s of lv.spawns) assert.ok(!inSecret(s), 'no problems in secrets')
+  })
+
+  it('the eval suite is early: in reach of the start with no keys', () => {
+    const evals = lv.pickups.find((p) => p.item === 'tool_evals')!
+    assert.equal(reachable(lv, lv.start, {})[idx(evals)], 1)
+  })
+
+  it('the Approval, then the API key, then DEPLOY, each behind the one before', () => {
+    const key = (k: KeyId) => idx(lv.keys.find((e) => e.key === k)!)
+    const beside = (r: Uint8Array) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => r[(lv.exit.y + dy) * n + lv.exit.x + dx])
+    const none = reachable(lv, lv.start, {})
+    const approval = reachable(lv, lv.start, { approval: true })
+    assert.deepEqual([none[key('approval')], none[key('api')], approval[key('api')]], [1, 0, 1])
+    assert.deepEqual([beside(none), beside(approval), beside(all)], [false, false, true])
+  })
+
+  it('keeps the release room clear in front of DEPLOY (room for the finale)', () => {
+    for (let y = lv.exit.y + 1; y <= lv.exit.y + 5; y++)
+      for (let x = lv.exit.x - 3; x <= lv.exit.x + 3; x++) {
+        const at = (p: Point) => Math.floor(p.x) === x && Math.floor(p.y) === y
+        assert.equal(lv.walls[y * n + x], 0, `wall at ${x},${y}`)
+        assert.ok(![...lv.pickups, ...lv.keys].some(at), `item at ${x},${y}`)
+      }
+  })
+
+  it('pickups never share a tile with a key, a spawn or the start', () => {
+    const taken = new Set([...lv.keys, ...lv.spawns, lv.start].map(idx))
+    for (const p of lv.pickups) assert.ok(!taken.has(idx(p)), `${p.item} at ${p.x},${p.y}`)
+  })
+})
+
+describe('the floor list', () => {
+  it('runs Floor 1 then Floor 2, each with its own model line', () => {
+    assert.deepEqual(FLOORS.map((f) => f.level), [LEVEL1, LEVEL2])
+    assert.equal(new Set(FLOORS.map((f) => f.model)).size, FLOORS.length)
+    for (const f of FLOORS) assert.ok(f.model.length <= 28)
   })
 })
 

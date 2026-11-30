@@ -24,12 +24,13 @@
  *                                  its desktop icon label, take one screenshot (desktop
  *                                  size unless --size is given)
  */
-import { readdirSync, rmSync } from 'node:fs'
+import { readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { areaAt, isLive, lineClear, playerSees } from '../../src/apps/slop/actors.ts'
 import { SCREEN_H, SCREEN_W } from '../../src/apps/slop/art.ts'
 import type { Surface } from '../../src/apps/slop/art.ts'
 import { DEG, TIC_RATE } from '../../src/apps/slop/common.ts'
+import { FLOORS } from '../../src/apps/slop/floors.ts'
 import { LEVEL1 } from '../../src/apps/slop/level1.ts'
 import { newGame, POWERUP_TICS } from '../../src/apps/slop/rules.ts'
 import type { Actor, Door, Entity, Game, Player } from '../../src/apps/slop/rules.ts'
@@ -50,7 +51,7 @@ const CHECKS: Record<string, string> = {
   hurt: 'losing context (hurt flash); the view is tinted red',
   pickup: 'a pickup message; its text is drawn in the message row',
   tools: 'switching tools (keys 1-4 / the TOOL button) reaches every owned tool',
-  tally: 'the floor-complete tally takes focus; Retry Floor restarts and keys work after',
+  tally: 'the tally takes focus on Next Floor; Next Floor starts floor 2 (desktop, Enter), Retry Floor restarts (phone); keys work after',
   exceeded: 'running out of context shows the exceeded screen; input restarts',
   pause: 'the game pauses when its window loses focus and resumes on click',
   help: 'H (desktop) or the ? button (phone) opens help and holds game time; Esc or Close shuts it, the window stays open',
@@ -197,7 +198,7 @@ async function pageShot(c: Page, size: Size): Promise<void> {
 // ---- the game checks
 
 interface Snap {
-  mode: string; phase: string; tallyOpen: boolean; tic: number; msg: string; pickupFlash: number; resolved: number; aimAssist: number; exitOn: boolean
+  mode: string; floor: number; startContext: number; phase: string; tallyOpen: boolean; tic: number; msg: string; pickupFlash: number; resolved: number; aimAssist: number; exitOn: boolean
   pushwall: Game['pushwall']
   /** The wall map, read by look() only. */
   walls?: number[]
@@ -240,7 +241,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   // On the title screen no tic has run, so the game's generator still holds the seed it was made with.
   note(`game seed ${await c.evaluate('window.__slopRef.current.game.rng')} (--seed=${seed ?? 'random'})`)
   const SNAP = `(() => { const s = window.__slopRef.current; const g = s.game; const p = g.player; return {
-    mode: s.mode, phase: g.phase, tallyOpen: s.tallyOpen, tic: g.tic, msg: g.message, pickupFlash: s.ui.pickupFlash, resolved: g.resolved, aimAssist: g.aimAssist, exitOn: g.exitOn,
+    mode: s.mode, floor: s.floor, startContext: g.floorStart.context, phase: g.phase, tallyOpen: s.tallyOpen, tic: g.tic, msg: g.message, pickupFlash: s.ui.pickupFlash, resolved: g.resolved, aimAssist: g.aimAssist, exitOn: g.exitOn,
     pushwall: g.pushwall && { ...g.pushwall },
     p: { x: p.x, y: p.y, angle: p.angle, context: p.context, tokens: p.tokens, tool: p.tool, toolFrame: p.toolFrame, keys: { ...p.keys }, tools: { ...p.tools }, damageFlash: p.damageFlash, skillTics: p.skillTics, sandboxTics: p.sandboxTics },
     actors: g.actors.map((a) => ({ x: a.x, y: a.y, state: a.state, frame: a.frame, kind: a.kind, alerted: a.alerted, tx: a.tx, ty: a.ty })),
@@ -282,10 +283,20 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   if (s.mode !== 'game') throw new Error(`the floor did not start (mode ${s.mode})`)
   await screen('02-started')
 
-  // A local copy of the game the bot reasons on, refreshed from each snapshot.
-  const g = newGame(LEVEL1, { seed: 1 })
+  // A local copy of the game the bot reasons on, refreshed from each snapshot
+  // (and made again from the floor's level when the page moves to another floor).
+  let g = newGame(LEVEL1, { seed: 1 })
+  let botFloor = 1
   const n = g.level.size
   const sync = (s: Snap) => {
+    if (s.floor !== botFloor) {
+      botFloor = s.floor
+      g = newGame(FLOORS[s.floor - 1].level, { seed: 1 })
+      nav.path = null
+      nav.goalKey = ''
+      // look() copied the page's walls into the old copy.
+      if (s.walls) g.level.walls.set(s.walls)
+    }
     Object.assign(g.player, s.p)
     g.player.area = areaAt(g, s.p.x, s.p.y, g.player.area)
     s.doors.forEach((d, i) => Object.assign(g.doors[i], d))
@@ -539,11 +550,16 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     pass('secret', ok, detail)
   }
 
+  /** Retry Floor: a tap on phones; on desktop, focus it and press Enter. */
   const restartAfterTally = async () => {
+    const find = `[...document.querySelectorAll('.slop-tally button')].find((b) => b.textContent === 'Retry Floor')`
     if (phone) {
-      const b = await c.rect(`[...document.querySelectorAll('.slop-tally button')].find((b) => b.textContent === 'Retry Floor')`)
+      const b = await c.rect(find)
       if (b) await c.tap(b.x, b.y)
-    } else await c.press('Enter')
+    } else {
+      await c.evaluate(`${find}?.focus()`)
+      await c.press('Enter')
+    }
     await sleep(600)
   }
 
@@ -553,6 +569,18 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   let resets = 0
   if (routeWanted.length) {
     const pct = (v: number) => `${Math.round(v * 100)}%`
+    /** Each context loss since the last exceeded screen: when, where, and what was close. */
+    const losses: { gameSeconds: number; room: string; context: string; tool: string; tokens: number; near: string[] }[] = []
+    let lossContext = (await snap()).p.context
+    /** Log a context loss since the last read, from a snapshot `sync`ed into `g`. */
+    const noteLoss = (s: Snap) => {
+      const p = g.player
+      if (p.context < lossContext) {
+        const near = g.actors.filter((a) => isLive(a) && dist(a) < 6).map((a) => `${a.kind} ${a.state} ${dist(a).toFixed(1)}`)
+        losses.push({ gameSeconds: +(s.tic / TIC_RATE).toFixed(1), room: roomOf(g.level, p.x, p.y), context: `${lossContext} -> ${p.context}`, tool: p.tool, tokens: p.tokens, near })
+      }
+      lossContext = p.context
+    }
     /**
      * Look at the page again and again, for up to `ms`, until `judge` is
      * satisfied. Otherwise the last look that could judge (a failure), or, if
@@ -563,6 +591,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       for (const t0 = Date.now(); ; await sleep(10)) {
         const { s, page } = await look()
         sync(s)
+        noteLoss(s)
         // Out of context during the look (controls are released for it): the exceeded screen is not what these checks judge.
         if (s.phase !== 'playing' || s.mode !== 'game') return failure ?? { ok: false, inconclusive: true, detail: `the game was not playing (${s.mode}, ${s.phase})` }
         const v = judge(s, page)
@@ -666,11 +695,19 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       if (!untilTally && routeWanted.every((k) => seen[k] || exhausted(k))) break
       if (s.phase === 'exceeded') {
         resets++
-        note(`route: context exceeded in ${roomOf(s.p.x, s.p.y)}; retrying (${resets})`)
+        // What drained the context, for diagnosing a run that keeps running out.
+        sync(s)
+        noteLoss(s)
+        const file = join(OUT, `${size}-route-exceeded-${resets}.json`)
+        writeFileSync(file, JSON.stringify({ room: roomOf(g.level, s.p.x, s.p.y), gameSeconds: s.tic / TIC_RATE, losses }, null, 1))
+        losses.length = 0
+        note(`route: context exceeded in ${roomOf(g.level, s.p.x, s.p.y)}; retrying (${resets}); context losses in ${rel(file)}`)
         await recoverFromExceeded()
+        lossContext = (await snap()).p.context
         continue
       }
       sync(s)
+      noteLoss(s)
       if (step % 40 === 0) await syncWalls()
       const p = g.player
       /**
@@ -684,10 +721,11 @@ async function runChecks(c: Page, size: Size): Promise<void> {
         if (took) {
           s = await snap()
           sync(s)
+          noteLoss(s)
         }
       }
       const live = g.actors.find((a) => isLive(a) && playerSees(g, a) && dist(a) < 7 && facing(a, 12))
-      if (live) await looked(await capture('problem', `${live.kind} (${live.state}) ${dist(live).toFixed(1)} tiles ahead in ${roomOf(p.x, p.y)}`, () => verifyActor(g.actors.indexOf(live), false), true))
+      if (live) await looked(await capture('problem', `${live.kind} (${live.state}) ${dist(live).toFixed(1)} tiles ahead in ${roomOf(g.level, p.x, p.y)}`, () => verifyActor(g.actors.indexOf(live), false), true))
       const aim = p.toolFrame >= 0 && p.toolFrame <= 1 && p.tool !== 'linter' ? aimTarget(g) : null
       if (aim && aim.ahead < 5) await looked(await capture('tool-use', `${p.tool} frame ${p.toolFrame} aimed at ${aim.actor.kind} (${aim.actor.state})`, verifyToolFrame, false))
       const done = g.actors.find((a) => a.state === 'resolved' && playerSees(g, a) && dist(a) < 4 && facing(a, 25, 6))
@@ -705,7 +743,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
         toolResults.push(await toolSwitch('with-evals'))
       }
       // Frame times over 10 s in the loading bay, the busiest room (no screenshots meanwhile).
-      if (timing === 'off' && roomOf(p.x, p.y) === 'loading bay') {
+      if (timing === 'off' && roomOf(g.level, p.x, p.y) === 'loading bay') {
         timing = 'on'
         await c.evaluate(`(() => { const d = []; let last = 0; const t0 = performance.now(); window.__ft = { d, done: false };
           const f = (t) => { if (last) d.push(t - last); last = t; if (t - t0 < 10000) requestAnimationFrame(f); else window.__ft.done = true }; requestAnimationFrame(f) })()`)
@@ -733,21 +771,27 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   }
   if (wanted.has('tools')) pass('tools', toolResults.every((r) => r.ok), toolResults.map((r) => r.detail).join('; '))
 
-  // ---- tally: focus lands in the dialog; Retry Floor restarts; keys drive the game after
+  // ---- tally: focus lands on Next Floor; it starts floor 2 (desktop) or Retry Floor restarts (phone); keys drive the game after
   if (wanted.has('tally')) {
     await sleep(800)
-    const focus = await c.evaluate(`(() => { const a = document.activeElement; return { text: a?.textContent, inTally: !!a?.closest('.slop-tally') } })()`)
+    const focus = await c.evaluate(`(() => { const a = document.activeElement; return { text: a?.textContent, disabled: a?.disabled, inTally: !!a?.closest('.slop-tally') } })()`)
     await screen('7a-tally')
     if (!s.tallyOpen) pass('tally', false, `the floor was not completed (phase ${s.phase})`)
     else {
-      await restartAfterTally()
+      const floorBefore = s.floor
+      if (phone) await restartAfterTally()
+      else {
+        await c.press('Enter')
+        await sleep(600)
+      }
       const after = await snap()
-      await screen('7b-after-retry')
+      await screen(phone ? '7b-after-retry' : '7b-next-floor')
       const before = after.p.angle
       await c.press('ArrowRight', 300)
       const turned = (await snap()).p.angle
-      const ok = focus.inTally && !after.tallyOpen && after.phase === 'playing' && turned !== before
-      pass('tally', ok, `focus on "${focus.text}" (in dialog: ${focus.inTally}); after Retry Floor: tally ${after.tallyOpen ? 'open' : 'closed'}, phase ${after.phase}, context ${after.p.context}; ArrowRight turned ${before.toFixed(2)} -> ${turned.toFixed(2)}`)
+      const wantFloor = phone ? floorBefore : floorBefore + 1
+      const ok = focus.inTally && focus.text === 'Next Floor' && !focus.disabled && !after.tallyOpen && after.phase === 'playing' && after.floor === wantFloor && turned !== before
+      pass('tally', ok, `focus on "${focus.text}" (in dialog: ${focus.inTally}, disabled: ${!!focus.disabled}); after ${phone ? 'Retry Floor' : 'Next Floor'}: floor ${floorBefore} -> ${after.floor}, tally ${after.tallyOpen ? 'open' : 'closed'}, phase ${after.phase}, context ${after.p.context}; ArrowRight turned ${before.toFixed(2)} -> ${turned.toFixed(2)}`)
     }
   }
 
@@ -787,8 +831,8 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     await sleep(500)
     s = await snap()
     await screen('6b-restarted')
-    pass('exceeded', at.phase === 'exceeded' && s.phase === 'playing' && s.p.context === 100,
-      `phase ${at.phase} in ${roomOf(at.p.x, at.p.y)}; after retry input: phase ${s.phase}, context ${s.p.context}`)
+    pass('exceeded', at.phase === 'exceeded' && s.phase === 'playing' && s.p.context === s.startContext,
+      `phase ${at.phase} in ${roomOf(g.level, at.p.x, at.p.y)}; after retry input: phase ${s.phase}, context ${s.p.context}`)
   }
 
   // ---- pause: tics stop when focus leaves the game window (the taskbar's Start button takes it), start again on a click in the game

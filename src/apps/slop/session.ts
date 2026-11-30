@@ -4,30 +4,28 @@
  * lives outside React state so input never re-renders; `Slop.tsx` owns the
  * React shell and talks to it through `Session`.
  */
-import { ModalEvents } from '@react95/core'
-import type { useModal } from '@react95/core'
+// Types only: @react95/core imports CSS, and the session tests load this file under Node.
+import type { ModalEvents } from '@react95/core'
 import { crossedLowContext } from './actors.ts'
 import { trackFloorComplete } from './analytics.ts'
 import type { Surface } from './art.ts'
 import { TIC_RATE } from './common.ts'
 import type { Screen } from './keys.ts'
-import { LEVEL1 } from './level1.ts'
+import { FLOORS } from './floors.ts'
 import { createPartner } from './partner.ts'
 import type { Partner, PartnerCue } from './partner.ts'
 import { createRenderer } from './render.ts'
 import type { Overlay } from './render.ts'
-import { idleInput, newGame, restartFloor, stepTic, takeTics } from './rules.ts'
-import type { Clock, Game, TicInput } from './rules.ts'
+import { carryOver, idleInput, newGame, restartFloor, stepTic, takeTics } from './rules.ts'
+import type { Clock, Game, Loadout, TicInput } from './rules.ts'
 import { drawExceeded, drawPaused, drawTitle, screenKey } from './screens.ts'
 import type { FullScreen, ScreenOpts } from './screens.ts'
 import type { Sound } from './sound.ts'
 import { createStill } from './still.ts'
 import { saveRecords } from './storage.ts'
-import type { TallyView } from './TallyDialog.tsx'
 import { buildExtras, createViewUi, decayFlash, noteEvents, resetViewUi } from './view.ts'
 import type { ViewUi } from './view.ts'
 
-const FLOOR = 1
 /** The pad turns at keyboard speed (full deflection = a held arrow key). */
 const TOUCH_TURN = 1.0
 /** Radians of turn per pixel of locked-mouse movement. */
@@ -49,6 +47,8 @@ export type Mode = 'title' | 'game'
 /** Mutable game session: lives outside React state so input never re-renders. */
 export interface Session {
   mode: Mode
+  /** The floor being played, from 1 (an index into FLOORS plus one). */
+  floor: number
   game: Game
   clock: Clock
   ui: ViewUi
@@ -76,8 +76,10 @@ export interface Session {
   kick: () => void
   /** Leave the title, or retry after the context window was exceeded. */
   advance: () => void
-  /** Start the floor over from a fresh game (the tally's Retry Floor). */
+  /** Start the floor over with the loadout it began with (the tally's Retry Floor). */
   retry: () => void
+  /** Go on to the next floor, if there is one (the tally's Next Floor). */
+  next: () => void
   /** Pause play (Esc), and resume it. */
   pause: () => void
   resume: () => void
@@ -98,13 +100,44 @@ export const screenOf = (s: Session): Screen =>
 /** A dialog (the floor tally or help) is up and owns input: the game ignores it. */
 export const dialogUp = (s: Session) => s.tallyOpen || s.helpOpen
 
+/** What the floor-complete dialog shows. */
+export interface TallyView {
+  floor: number
+  floorName: string
+  /** The line under the heading (FLOORS). */
+  model: string
+  hasNextFloor: boolean
+  timeSeconds: number
+  parSeconds: number
+  resolved: number
+  resolvedTotal: number
+  resolvedPct: number
+  gpus: number
+  gpusTotal: number
+  gpuPct: number
+  secrets: number
+  secretsTotal: number
+  secretPct: number
+  /** The under-budget (time) bonus alone. */
+  timeBonus: number
+  /** The bonus for each ratio at 100%, 0 otherwise. */
+  resolvedBonus: number
+  gpuBonus: number
+  secretBonus: number
+  score: number
+  best: number
+  isNewBest: boolean
+}
+
 /** What a session needs from the React shell. */
 export interface SessionEnv {
   id: string
   root: HTMLDivElement
   canvas: HTMLCanvasElement
   sound: Sound
-  subscribe: ReturnType<typeof useModal>['subscribe']
+  /** `useModal().subscribe` and `ModalEvents` from @react95/core, passed in so this file loads without it. */
+  subscribe: (event: ModalEvents, callback: (data: { id?: string }) => void) => () => void
+  modalEvents: typeof ModalEvents
   sessionRef: { current: Session | null }
   touchRef: { current: boolean }
   /** performance.now() when mouse look was last released, for the Esc guard. */
@@ -117,7 +150,7 @@ export interface SessionEnv {
  * mouse look. Returns the stop function, or null if the canvas has no 2D context.
  */
 export function startSession(env: SessionEnv): (() => void) | null {
-  const { id, root, canvas, sound, subscribe, sessionRef, touchRef, unlockedAt, setTally } = env
+  const { id, root, canvas, sound, subscribe, modalEvents, sessionRef, touchRef, unlockedAt, setTally } = env
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
   /** Give the mouse back to the page. */
@@ -126,16 +159,17 @@ export function startSession(env: SessionEnv): (() => void) | null {
   }
   const renderer = createRenderer(ctx)
   const input = idleInput()
-  const fresh = () => {
-    const g = newGame(LEVEL1, { seed: (Math.random() * 0x7fffffff) | 1 })
+  const fresh = (floor: number, loadout?: Loadout) => {
+    const g = newGame(FLOORS[floor - 1].level, { seed: (Math.random() * 0x7fffffff) | 1, loadout })
     g.aimAssist = touchRef.current ? TOUCH_AIM_ASSIST : 0
     return g
   }
   const s: Session = {
     mode: 'title',
-    game: fresh(),
+    floor: 1,
+    game: fresh(1),
     clock: { acc: 0 },
-    ui: createViewUi(FLOOR),
+    ui: createViewUi(1),
     partner: createPartner((Math.random() * 0xffffffff) >>> 0),
     keys: new Set(),
     pad: { forward: 0, turn: 0, run: false },
@@ -153,6 +187,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
     kick: () => {},
     advance: () => {},
     retry: () => {},
+    next: () => {},
     pause: () => {},
     resume: () => {},
   }
@@ -188,12 +223,14 @@ export function startSession(env: SessionEnv): (() => void) | null {
     releaseLock()
     cue('floorComplete')
     const t = g.tally
-    const rec = saveRecords(t.score, FLOOR)
-    trackFloorComplete(FLOOR, { timeSeconds: t.seconds, score: t.score })
+    const rec = saveRecords(t.score, s.floor)
+    trackFloorComplete(s.floor, { timeSeconds: t.seconds, score: t.score })
     s.tallyOpen = true
     setTally({
-      floor: FLOOR,
+      floor: s.floor,
       floorName: g.level.name,
+      model: FLOORS[s.floor - 1].model,
+      hasNextFloor: s.floor < FLOORS.length,
       timeSeconds: t.seconds,
       parSeconds: t.parSeconds,
       resolved: t.resolved,
@@ -359,7 +396,18 @@ export function startSession(env: SessionEnv): (() => void) | null {
     s.kick()
   }
   s.retry = () => {
-    s.game = fresh()
+    restartFloor(s.game)
+    s.tallyOpen = false
+    begin()
+    cue('floorStart')
+    s.kick()
+  }
+  s.next = () => {
+    if (s.floor >= FLOORS.length || s.game.phase !== 'complete') return
+    const carried = carryOver(s.game)
+    s.floor++
+    s.ui.floor = s.floor
+    s.game = fresh(s.floor, carried)
     s.tallyOpen = false
     begin()
     cue('floorStart')
@@ -429,15 +477,15 @@ export function startSession(env: SessionEnv): (() => void) | null {
   document.addEventListener('pointerdown', onUserInput, true)
   document.addEventListener('keydown', onUserInput, true)
   const unsubs = [
-    subscribe(ModalEvents.ModalVisibilityChanged, ({ id: active }) => {
+    subscribe(modalEvents.ModalVisibilityChanged, ({ id: active }) => {
       modalActive = active === id
       s.kick()
     }),
-    subscribe(ModalEvents.MinimizeModal, ({ id: target }) => {
+    subscribe(modalEvents.MinimizeModal, ({ id: target }) => {
       if (target === id) minimized = true
       s.kick()
     }),
-    subscribe(ModalEvents.RestoreModal, ({ id: target }) => {
+    subscribe(modalEvents.RestoreModal, ({ id: target }) => {
       if (target === id) minimized = false
       s.kick()
     }),
@@ -450,6 +498,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
     s.kick = () => {}
     s.advance = () => {}
     s.retry = () => {}
+    s.next = () => {}
     s.pause = () => {}
     s.resume = () => {}
     sessionRef.current = null
