@@ -5,6 +5,10 @@
  * pixels (0 = transparent) that the renderer copies straight into the frame.
  */
 
+/** The game's pixel size: every frame, screen and the canvas are this big. */
+export const SCREEN_W = 320
+export const SCREEN_H = 200
+
 export interface Surface {
   w: number
   h: number
@@ -508,46 +512,6 @@ export function onFloor(icon: Surface): Surface {
   return s
 }
 
-const MOOD_COL = ['#62f29a', '#62f29a', '#c8f062', '#ffc04a', '#ff7a4a']
-
-/** The pair-partner monitor. Mood 0 is delighted, 2 neutral, 4 sweating. */
-function crtFace(m: number): Surface {
-  const p = new Pix(32, 32)
-  const C = '#d8d0b8'
-  p.rect(2, 2, 28, 22, C)
-  for (const [x, y] of [[2, 2], [29, 2], [2, 23], [29, 23]]) p.set(x, y, null)
-  p.rect(12, 24, 8, 3, '#b8b098').rect(7, 27, 18, 3, C)
-  p.rect(25, 21, 2, 1, '!' + (m < 3 ? '#3cf060' : '#ffb03a'))
-  const bg = m >= 3 ? '#2a1408' : '#0a2a1c'
-  const bg2 = m >= 3 ? '#241005' : '#07231a'
-  p.rect(5, 5, 22, 15, '!' + bg)
-  for (let y = 6; y < 20; y += 2) p.rect(5, y, 22, 1, '!' + bg2)
-  const f = '!' + MOOD_COL[m]
-  const sx = 5
-  const sy = 5
-  const eye = (ex: number, ey: number) => {
-    if (m === 0) p.set(ex - 1, ey + 1, f).set(ex, ey, f).set(ex + 1, ey, f).set(ex + 2, ey + 1, f)
-    else if (m === 4) p.rect(ex - 1, ey - 1, 4, 4, f).rect(ex, ey, 2, 2, '!' + bg)
-    else p.rect(ex, ey, 2, 3, f)
-  }
-  eye(sx + 5, sy + 4)
-  eye(sx + 14, sy + 4)
-  if (m === 3 || m === 4)
-    p.set(sx + 4, sy + 1, f).set(sx + 5, sy + 1, f).set(sx + 6, sy, f).set(sx + 15, sy, f).set(sx + 16, sy + 1, f).set(sx + 17, sy + 1, f)
-  const my = sy + 10
-  if (m === 0)
-    p.set(sx + 5, my - 1, f).set(sx + 16, my - 1, f).rect(sx + 6, my, 10, 1, f).rect(sx + 7, my + 1, 8, 1, f).rect(sx + 9, my + 2, 4, 1, f)
-  if (m === 1) p.set(sx + 6, my - 1, f).set(sx + 15, my - 1, f).rect(sx + 7, my, 8, 1, f)
-  if (m === 2) p.rect(sx + 7, my, 8, 1, f)
-  if (m === 3) p.rect(sx + 8, my, 6, 1, f).set(sx + 7, my + 1, f).set(sx + 14, my + 1, f)
-  if (m === 4) {
-    for (let x = sx + 6; x <= sx + 15; x++) p.set(x, my + ((x >> 1) & 1), f)
-    p.ell(30, 9, 1.6, 2.4, '!#6ec8ff').set(30, 6, '!#6ec8ff')
-  }
-  if (m === 0) p.set(sx + 1, sy + 7, '!#2f8a58').set(sx + 2, sy + 7, '!#2f8a58').set(sx + 19, sy + 7, '!#2f8a58').set(sx + 20, sy + 7, '!#2f8a58')
-  return p.bake({ deep: false })
-}
-
 function miniKey(col: string, approval: boolean): Surface {
   const p = new Pix(10, 12)
   const hole = '!' + (approval ? '#1a3a22' : '#2a1440')
@@ -566,7 +530,6 @@ export interface Art {
   jamb: Surface
   keys: { approval: Surface; api: Surface }
   miniKeys: { approval: Surface; api: Surface }
-  faces: Surface[]
 }
 
 let art: Art | null = null
@@ -582,7 +545,6 @@ export function getArt(): Art {
     jamb: texJamb(),
     keys: { approval: onFloor(pkKey(KEY_COLORS.approval, 'approval')), api: onFloor(pkKey(KEY_COLORS.api, 'api')) },
     miniKeys: { approval: miniKey(KEY_COLORS.approval, true), api: miniKey(KEY_COLORS.api, false) },
-    faces: [0, 1, 2, 3, 4].map(crtFace),
   }
   return art
 }

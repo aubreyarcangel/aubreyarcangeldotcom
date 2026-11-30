@@ -2,13 +2,10 @@
  * Slop 3D full-screen text screens: title, context-exceeded dialog and the
  * pause panel. Pure functions that paint into a 320x200 `Surface`.
  */
-import { F5, blit, fillRect, measure, pack, raised, sunken, text, textCentered } from './art.ts'
+import { F5, SCREEN_H, SCREEN_W, blit, fillRect, measure, pack, raised, sunken, text, textCentered } from './art.ts'
 import type { Surface } from './art.ts'
 import { MSG } from './common.ts'
 import { getSprites } from './sprites.ts'
-
-export const SCREEN_W = 320
-export const SCREEN_H = 200
 
 export const TITLE = 'SLOP 3D'
 export const SUBTITLE = 'TIDY THE DATA CENTER. SHIP.'

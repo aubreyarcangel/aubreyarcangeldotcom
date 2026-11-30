@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { isLive } from './actors.ts'
-import { wrapAngle } from './common.ts'
+import { TIC_RATE, wrapAngle } from './common.ts'
 import { LEVEL1 } from './level1.ts'
 import {
   hurtPlayer,
@@ -10,7 +10,6 @@ import {
   reachable,
   restartFloor,
   stepTic,
-  TIC_RATE,
   WALK_FORWARD,
 } from './rules.ts'
 import type { Game, KeyId, Level, PickupKind, Point, TicInput } from './rules.ts'

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { surface } from './art.ts'
-import { blankHud, BOX, createPainter, readoutFit, SCREEN_H, SCREEN_W } from './render.ts'
+import { SCREEN_H, SCREEN_W, surface } from './art.ts'
+import { blankHud, BOX, createPainter, readoutFit } from './render.ts'
 import type { RenderWorld, ViewExtras } from './render.ts'
 
 /** An 8x8 room: walls all round, open inside. */

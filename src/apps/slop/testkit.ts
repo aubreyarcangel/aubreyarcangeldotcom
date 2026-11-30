@@ -1,10 +1,9 @@
 /**
  * Shared helpers for the Slop 3D rule tests (not used by the app).
  */
+import { DEG } from './common.ts'
 import { idleInput, newGame, parseLevel, stepTic } from './rules.ts'
 import type { Game, NewGameOptions, TicInput } from './rules.ts'
-
-export const DEG = Math.PI / 180
 
 /** A test map: `rows` drawn from the top-left, the rest solid. */
 export function mapOf(rows: string[]) {

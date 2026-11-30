@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { MouseEvent } from 'react'
 import { formatTime, ratingFor } from './format.ts'
+import './win95.css'
 import './TallyDialog.css'
 
 export interface TallyView {

@@ -2,6 +2,7 @@
  * The pair partner's one-liners: line lists and a small deterministic picker.
  * Pure logic, no drawing. Time is counted in game tics (70 per second).
  */
+import { TIC_RATE } from './common.ts'
 
 export type PartnerCue =
   | 'floorStart'
@@ -13,11 +14,10 @@ export type PartnerCue =
   | 'floorComplete'
   | 'restart'
 
-export const TICS_PER_SECOND = 70
 /** How long a line stays up. */
-export const LINE_TICS = 3 * TICS_PER_SECOND
+export const LINE_TICS = 3 * TIC_RATE
 /** Minimum gap between lines for chatty cues. */
-export const CHATTY_GAP_TICS = 6 * TICS_PER_SECOND
+export const CHATTY_GAP_TICS = 6 * TIC_RATE
 
 export const PARTNER_LINES: Record<PartnerCue, readonly string[]> = {
   floorStart: [

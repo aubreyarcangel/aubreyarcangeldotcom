@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { formatTime, ratingFor } from './format.ts'
-import { computeTally, percent, stepTic, TIC_RATE } from './rules.ts'
+import { TIC_RATE } from './common.ts'
+import { computeTally, percent, stepTic } from './rules.ts'
 import type { Game } from './rules.ts'
 import { gameOf, input, run } from './testkit.ts'
 

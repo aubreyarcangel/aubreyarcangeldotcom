@@ -789,7 +789,7 @@ function toolSprites(kind: ToolKind, draw: ToolDraw): ToolSprites {
 type Eyes = 'dot' | 'happy' | 'wince' | 'wide' | 'off'
 type Mouth = 'smile' | 'grin' | 'wobble' | 'none'
 
-/** The CRT pair partner, in the same frame as art.ts's faces. */
+/** The CRT pair partner. */
 function face(eyes: Eyes, mouth: Mouth, look = 0, warm = false, sweat = false): Surface {
   const p = new Pix(32, 32)
   const C = '#d8d0b8'

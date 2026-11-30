@@ -2,11 +2,10 @@
  * Floor 1 knowledge shared by the bots in balance.ts and browser.ts: angles,
  * breadth-first paths over tiles, the route's goals and named rooms.
  */
+import { TAU } from '../../src/apps/slop/common.ts'
 import { DIRS } from '../../src/apps/slop/rules.ts'
 import type { Entity, Game, KeyId } from '../../src/apps/slop/rules.ts'
 
-export const DEG = Math.PI / 180
-const TAU = Math.PI * 2
 
 /** Angle wrapped to -PI..PI. */
 export const wrap = (a: number) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI
