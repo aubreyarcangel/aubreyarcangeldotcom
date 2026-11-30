@@ -161,13 +161,14 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   // ---- open the game from the desktop and start the floor
   await load(c)
   await screen('00-desktop')
-  // The game's code loads on first open, so wait for its canvas; open once more if the first try is lost.
+  // The game's code loads on first open, so wait for its canvas. Headless Chrome
+  // can sit on input sent in the first seconds after a load, so a lost open is
+  // retried soon; the window is a singleton, so a late one does no harm.
   const canvasRect = `(() => { const e = document.querySelector('.slop canvas'); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height } : null })()`
-  await openApp(c, 'Slop 3D', phone)
-  let canvas = await waitFor<Box>(c, canvasRect)
-  if (!canvas) {
-    await openApp(c, 'Slop 3D', phone)
-    canvas = await waitFor<Box>(c, canvasRect)
+  let canvas: Box | null = null
+  for (let i = 0; i < 6 && !canvas; i++) {
+    if (!(await c.evaluate(`!!document.querySelector('.slop')`))) await openApp(c, 'Slop 3D', phone)
+    canvas = await waitFor<Box>(c, canvasRect, 2500)
   }
   if (!canvas) throw new Error('the game window did not open')
   await sleep(300)
