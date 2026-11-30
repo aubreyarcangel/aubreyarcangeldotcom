@@ -5,10 +5,11 @@
  * Each problem stands still until it notices the player (sight within its
  * field of view, or hearing a token-using tool in a connected area), then
  * works toward the player tile by tile, opening plain doors on the way, and
- * attacks the player's context. All timings are in 70 Hz tics and distances
+ * attacks the player's context. Trash Mountain, the boss, stays put instead
+ * and spawns slop of its own. All timings are in 70 Hz tics and distances
  * in tiles.
  */
-import { MSG, rnd, say, tileGap, wrapAngle } from './common.ts'
+import { MSG, rnd, say, TIC_RATE, tileGap, wrapAngle } from './common.ts'
 import type { Actor, ActorState, Game, Level, ProblemKind } from './rules.ts'
 
 // ---------------------------------------------------------------- constants
@@ -37,14 +38,26 @@ export const PROBLEM_SPECS: Record<
   slop: { hp: 25, chaseSpeed: 1536 * SPEED, points: 100, dropsTokens: true, opensDoors: true, feelsPain: true },
   hallucination: { hp: 50, chaseSpeed: 2560 * SPEED, points: 400, dropsTokens: true, opensDoors: true, feelsPain: true },
   loop: { hp: 1, chaseSpeed: 3000 * SPEED, points: 200, dropsTokens: false, opensDoors: false, feelsPain: false },
+  trashmountain: { hp: 600, chaseSpeed: 0, points: 5000, dropsTokens: true, opensDoors: false, feelsPain: false },
 }
+
+/** Trash Mountain spawns a slop this often (tics) from half its starting value up... */
+export const BOSS_SPAWN_TICS = 6 * TIC_RATE
+/** ...and this often below half, when it also throws files. */
+export const BOSS_SPAWN_TICS_HALF = 4 * TIC_RATE
+/** Most slop of its own it keeps alive at once. */
+export const BOSS_MAX_SPAWNED = 4
+/** Chance (of 256) per thinking tic below half that it throws files when it has a clear line. */
+export const BOSS_THROW_CHANCE = 3
+/** Context a thrown file takes: this plus 0..15. */
+export const BOSS_THROW_DAMAGE = 6
 
 /** One frame of a problem's animation. `act` fires as the step ends. */
 interface Step {
   frame: number
   tics: number
   think: boolean
-  act?: 'ranged' | 'close'
+  act?: 'ranged' | 'close' | 'throw'
 }
 const st = (frame: number, tics: number, think = false, act?: Step['act']): Step => ({ frame, tics, think, act })
 
@@ -55,11 +68,13 @@ const ATTACK: Record<ProblemKind, readonly Step[]> = {
   slop: [st(0, 20), st(1, 20, false, 'ranged'), st(0, 20)],
   hallucination: [st(0, 6), st(1, 20, false, 'ranged'), st(0, 10)],
   loop: [st(0, 10), st(1, 10, false, 'close'), st(1, 10), st(0, 10), st(0, 10)],
+  trashmountain: [st(0, 20), st(1, 16, false, 'throw'), st(1, 10), st(0, 14)],
 }
 const RESOLVING: Record<ProblemKind, readonly Step[]> = {
   slop: [st(0, 15), st(1, 15), st(2, 15)],
   hallucination: [st(0, 11), st(1, 11), st(2, 11)],
   loop: [st(0, 15), st(1, 15), st(2, 15)],
+  trashmountain: [st(0, 24), st(1, 24), st(2, 24)],
 }
 
 function stepsFor(a: Actor): readonly Step[] | null {
@@ -298,6 +313,8 @@ export function spawnProblems(level: Level, areas: Areas): Actor[] {
       dist: 0,
       door: -1,
       area: areas.of[ty * n + tx],
+      parent: -1,
+      spawnTics: BOSS_SPAWN_TICS,
     }
   })
 }
@@ -337,14 +354,18 @@ export const effectOn = (a: Actor, amount: number) => (a.alerted ? amount : amou
 /** Apply a tool's effect (see `effectOn`). Returns true if resolved. */
 export function damageProblem(game: Game, a: Actor, amount: number): boolean {
   if (!isLive(a)) return false
+  const before = a.hp
   a.hp -= effectOn(a, amount)
   const actor = indexOf(game, a)
+  const spec = PROBLEM_SPECS[a.kind]
   if (a.hp <= 0) {
-    const spec = PROBLEM_SPECS[a.kind]
     enter(a, 'resolving')
     a.door = -1
-    game.score += spec.points
-    game.resolved++
+    // Spawned in play: tokens as usual, but no points and no part in the Resolved ratio.
+    if (a.parent < 0) {
+      game.score += spec.points
+      game.resolved++
+    }
     if (spec.dropsTokens) {
       game.entities.push({
         kind: 'pickup',
@@ -356,14 +377,29 @@ export function damageProblem(game: Game, a: Actor, amount: number): boolean {
       })
     }
     game.events.push({ type: 'resolved', kind: a.kind, actor })
+    if (a.kind === 'trashmountain') {
+      say(game, MSG.backlogCleared)
+      resolveSpawned(game, actor)
+    }
     return true
   }
+  if (a.kind === 'trashmountain' && before * 2 >= spec.hp && a.hp * 2 < spec.hp)
+    game.events.push({ type: 'bossHalf', kind: a.kind, actor })
   notice(game, a)
   if (PROBLEM_SPECS[a.kind].feelsPain) {
     enter(a, 'pain')
     game.events.push({ type: 'pain', kind: a.kind, actor })
   }
   return false
+}
+
+/** Everything problem `parent` spawned goes with it: resolved, with no tokens, points or events. */
+function resolveSpawned(game: Game, parent: number): void {
+  for (const o of game.actors) {
+    if (o.parent !== parent || !isLive(o)) continue
+    enter(o, 'resolving')
+    o.door = -1
+  }
 }
 
 /** Take context from the player. `from` is the problem responsible. */
@@ -588,6 +624,80 @@ function thinkStand(game: Game, a: Actor): void {
   a.reaction = a.kind === 'slop' ? 1 + (rnd(game) >> 2) : a.kind === 'hallucination' ? 2 : 1 + (rnd(game) >> 3)
 }
 
+// ---------------------------------------------------------------- Trash Mountain
+
+/** Below half its starting value: spawns faster and throws files. */
+const bossHalf = (a: Actor) => a.hp * 2 < PROBLEM_SPECS[a.kind].hp
+
+/**
+ * Put a fresh slop, already after the player, on a free floor tile next to
+ * problem `a`. False if there is no room.
+ */
+function spawnSlop(game: Game, a: Actor): boolean {
+  const lv = game.level
+  const n = lv.size
+  const p = game.player
+  const floor = (x: number, y: number) =>
+    x >= 0 && y >= 0 && x < n && y < n && lv.walls[y * n + x] === 0 && lv.doorAt[y * n + x] < 0
+  const first = rnd(game) & 7
+  for (let k = 0; k < 8; k++) {
+    const d = (first + k) & 7
+    const x = a.tx + DX[d]
+    const y = a.ty + DY[d]
+    if (!floor(x, y) || claimed(game, a, x, y)) continue
+    // No squeezing out between two walls on a diagonal.
+    if (d & 1 && (!floor(x, a.ty) || !floor(a.tx, y))) continue
+    if (Math.abs(x + 0.5 - p.x) < MIN_ACTOR_DIST && Math.abs(y + 0.5 - p.y) < MIN_ACTOR_DIST) continue
+    const slop: Actor = {
+      kind: 'slop',
+      x: x + 0.5,
+      y: y + 0.5,
+      facing: Math.atan2(p.y - y - 0.5, p.x - x - 0.5),
+      state: 'stand',
+      frame: 0,
+      hp: PROBLEM_SPECS.slop.hp,
+      alerted: false,
+      firstMove: false,
+      reaction: 0,
+      step: 0,
+      tics: 0,
+      speed: 0,
+      dir: NONE,
+      tx: x,
+      ty: y,
+      dist: 0,
+      door: -1,
+      area: areaAt(game, x + 0.5, y + 0.5, a.area),
+      parent: indexOf(game, a),
+      spawnTics: 0,
+    }
+    game.actors.push(slop)
+    notice(game, slop)
+    return true
+  }
+  return false
+}
+
+/** Every tic once it has noticed the player: turn to face them and keep the slop coming. */
+function bossTic(game: Game, a: Actor): void {
+  const p = game.player
+  a.facing = Math.atan2(p.y - a.y, p.x - a.x)
+  a.dir = (Math.round(a.facing / (Math.PI / 4)) + 8) & 7
+  if (--a.spawnTics > 0) return
+  const self = indexOf(game, a)
+  let live = 0
+  for (const o of game.actors) if (o.parent === self && isLive(o)) live++
+  if (live < BOSS_MAX_SPAWNED) spawnSlop(game, a)
+  a.spawnTics = bossHalf(a) ? BOSS_SPAWN_TICS_HALF : BOSS_SPAWN_TICS
+}
+
+/** Trash Mountain never moves; below half it throws files when it has a clear line. */
+function thinkBoss(game: Game, a: Actor): void {
+  if (!bossHalf(a) || !game.areaLinked[a.area]) return
+  const p = game.player
+  if (lineClear(game, a.x, a.y, p.x, p.y) && rnd(game) < BOSS_THROW_CHANCE) enter(a, 'attack')
+}
+
 // ---------------------------------------------------------------- attacks
 
 function rangedAttack(game: Game, a: Actor): void {
@@ -601,6 +711,20 @@ function rangedAttack(game: Game, a: Actor): void {
   const hit = rnd(game) < chance
   game.events.push({ type: 'attack', kind: a.kind, actor: indexOf(game, a), hit })
   if (hit) hurtPlayer(game, rnd(game) >> (gap < 2 ? 2 : gap < 4 ? 3 : 4), a)
+}
+
+/** A thrown armful of files: falls off less with distance than slop's, and hits harder. */
+function throwFiles(game: Game, a: Actor): void {
+  if (!game.areaLinked[a.area]) return
+  const p = game.player
+  if (!lineClear(game, a.x, a.y, p.x, p.y)) return
+  const [px, py] = playerTile(game)
+  const gap = tileGap(a.tx, a.ty, px, py)
+  const running = p.thrust >= RUN_THRESHOLD
+  const chance = (running ? 176 : 256) - gap * (playerSees(game, a) ? 8 : 4)
+  const hit = rnd(game) < chance
+  game.events.push({ type: 'attack', kind: a.kind, actor: indexOf(game, a), hit })
+  if (hit) hurtPlayer(game, BOSS_THROW_DAMAGE + (rnd(game) >> 4), a)
 }
 
 function closeAttack(game: Game, a: Actor): void {
@@ -621,12 +745,14 @@ function updateProblem(game: Game, a: Actor): void {
     return
   }
   if (a.state === 'resolved') return
+  if (a.kind === 'trashmountain' && a.state !== 'resolving') bossTic(game, a)
   let steps = stepsFor(a)!
   a.tics--
   while (a.tics <= 0) {
     const act = steps[a.step].act
     if (act === 'ranged') rangedAttack(game, a)
     else if (act === 'close') closeAttack(game, a)
+    else if (act === 'throw') throwFiles(game, a)
     if (++a.step >= steps.length) {
       if (a.state === 'resolving') {
         enter(a, 'resolved')
@@ -642,6 +768,7 @@ function updateProblem(game: Game, a: Actor): void {
   }
   if (steps[a.step].think) {
     if (a.kind === 'loop') thinkLoop(game, a)
+    else if (a.kind === 'trashmountain') thinkBoss(game, a)
     else thinkChase(game, a)
   }
 }

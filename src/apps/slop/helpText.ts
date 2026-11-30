@@ -99,6 +99,11 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
             description: 'Fast, low to the ground, and keeps coming back for another turn.',
             sprite: 'problem:loop',
           },
+          {
+            name: 'Trash Mountain',
+            description: 'The boss. A backlog of unreviewed generated files, folded into one very large pile.',
+            sprite: 'problem:trashmountain',
+          },
         ],
       },
     ],

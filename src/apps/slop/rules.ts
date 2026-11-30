@@ -92,7 +92,7 @@ export type WallId = (typeof WALL)[keyof typeof WALL]
 
 export type KeyId = 'approval' | 'api'
 export type Lock = KeyId | null
-export type SpawnType = 'slop' | 'hallucination' | 'loop'
+export type SpawnType = 'slop' | 'hallucination' | 'loop' | 'trashmountain'
 /** The kinds of problem; same as the spawn types. */
 export type ProblemKind = SpawnType
 export type ToolId = 'linter' | 'unittest' | 'evals' | 'verifier'
@@ -120,6 +120,7 @@ export type DoorState = 'closed' | 'opening' | 'open' | 'closing'
  *        (vertical if the tiles north and south are walls, horizontal if east and west are)
  *   'a'  Approval key  'k' API key
  *   's' / 'h' / 'l'  slop / hallucination / loop problem, standing on floor
+ *   'x'  Trash Mountain (the boss): stays put, piles out more slop
  *   't' +8 tokens     'c' context +20%   'z' compaction (context to 100%)
  *   'm' SKILL.md (faster for 30 s)       'b' sandbox (half damage for 30 s)
  *   'g' GPU (treasure) 'f' floppy backup (+500 points)
@@ -141,7 +142,7 @@ const WALL_CHARS: Record<string, WallId> = {
 }
 const DOOR_CHARS: Record<string, Lock> = { D: null, Y: 'approval', I: 'api' }
 const KEY_CHARS: Record<string, KeyId> = { a: 'approval', k: 'api' }
-const SPAWN_CHARS: Record<string, SpawnType> = { s: 'slop', h: 'hallucination', l: 'loop' }
+const SPAWN_CHARS: Record<string, SpawnType> = { s: 'slop', h: 'hallucination', l: 'loop', x: 'trashmountain' }
 const PICKUP_CHARS: Record<string, PickupKind> = {
   t: 'tokens',
   c: 'context',
@@ -329,6 +330,14 @@ export interface Actor extends Point {
   door: number
   /** Area (see Areas) it was last in. */
   area: number
+  /**
+   * Index in `Game.actors` of the problem that spawned it during play, or -1
+   * for one placed on the map. Spawned ones give no points and count for
+   * nothing in the floor's Resolved ratio.
+   */
+  parent: number
+  /** Trash Mountain: tics until it spawns its next slop. */
+  spawnTics: number
 }
 
 export interface Player extends Point {
@@ -423,6 +432,8 @@ export type GameEvent =
   | { type: 'attack'; kind: ProblemKind; actor: number; hit: boolean }
   | { type: 'pain'; kind: ProblemKind; actor: number }
   | { type: 'resolved'; kind: ProblemKind; actor: number }
+  /** Trash Mountain fell below half its starting value. */
+  | { type: 'bossHalf'; kind: ProblemKind; actor: number }
   | { type: 'hurt'; amount: number; from: number }
   | { type: 'powerupEnded'; item: 'skill' | 'sandbox' }
   /** A push wall started sliding from tile (x, y). */
@@ -468,6 +479,7 @@ export interface Game {
   floorStart: Loadout
   /** Cosmetic running cost of tokens spent, in cents. */
   costCents: number
+  /** Problems placed on the map that are resolved, and how many there are; spawned ones are not counted. */
   resolved: number
   problemsTotal: number
   gpus: number

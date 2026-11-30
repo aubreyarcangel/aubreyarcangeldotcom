@@ -172,7 +172,7 @@ export function chooseFace(game: Game, ui: ViewUi): Surface {
 
 /** The pooled sprite at `i`, added (as a placeholder) when the pool is one short. */
 function pooled(pool: WorldSprite[], i: number, placeholder: Surface): WorldSprite {
-  if (i === pool.length) pool.push({ x: 0, y: 0, surface: placeholder, flash: 0 })
+  if (i === pool.length) pool.push({ x: 0, y: 0, surface: placeholder, flash: 0, scale: 1 })
   return pool[i]
 }
 
@@ -190,7 +190,9 @@ export function buildExtras(game: Game, ui: ViewUi): ViewExtras {
     const s = pooled(pool, n++, art.keys.api)
     s.x = a.x
     s.y = a.y
-    s.surface = actorFrame(sp.problems[a.kind], a)
+    const set = sp.problems[a.kind]
+    s.surface = actorFrame(set, a)
+    s.scale = a.state === 'resolved' ? 1 : (set.scale ?? 1)
     s.flash = a.state === 'pain' ? 0.6 : 0
   }
   for (const e of game.entities) {
@@ -199,6 +201,7 @@ export function buildExtras(game: Game, ui: ViewUi): ViewExtras {
     s.x = e.x
     s.y = e.y
     s.surface = e.kind === 'key' ? art.keys[e.key] : sp.pickups[PICKUP_ART[e.item]]
+    s.scale = 1
     s.flash = 0
   }
   const list = out.sprites

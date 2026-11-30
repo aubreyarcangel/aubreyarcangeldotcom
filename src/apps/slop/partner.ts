@@ -13,6 +13,8 @@ export type PartnerCue =
   | 'idle'
   | 'floorComplete'
   | 'restart'
+  | 'bossSighted'
+  | 'bossHalf'
 
 /** How long a line stays up. */
 export const LINE_TICS = 3 * TIC_RATE
@@ -62,11 +64,23 @@ export const PARTNER_LINES: Record<PartnerCue, readonly string[]> = {
     "I'D GIVE THAT FIVE STARS",
   ],
   restart: ['WHERE WERE WE?'],
+  /** Trash Mountain notices the player. */
+  bossSighted: ['NOBODY REVIEWED ANY OF IT'],
+  /** Trash Mountain falls below half. */
+  bossHalf: ['THAT IS A LOT OF FILES'],
 }
 
 const CHATTY: ReadonlySet<PartnerCue> = new Set(['resolved', 'hurt'])
 /** These replace a line that is still showing (a retry from the tally must not keep the last floor's line). */
-const IMPORTANT: ReadonlySet<PartnerCue> = new Set(['floorStart', 'lowContext', 'floorComplete', 'restart', 'secret'])
+const IMPORTANT: ReadonlySet<PartnerCue> = new Set([
+  'floorStart',
+  'lowContext',
+  'floorComplete',
+  'restart',
+  'secret',
+  'bossSighted',
+  'bossHalf',
+])
 
 export interface Partner {
   /** Ask for a line. Returns it if shown now, or null if suppressed. */

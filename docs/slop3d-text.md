@@ -8,7 +8,10 @@ The owner-approved spec for Slop 3D (`src/apps/slop/`). Every section above "App
 - A 320x200 canvas. Two floors (Floor 1, The Harness; Floor 2, The Software Factory) and one difficulty level.
 - Health is CONTEXT, 0 to 100; at 0 the floor restarts. Ammo is TOKENS: start 8, max 99. Treasure is GPUs. COST is a cosmetic running counter (cents per token: Linter 0, Unit Test 2, Eval Suite 3, Formal Verifier 5).
 - Four tools in slots 1 to 4: Linter (close range, no tokens), Unit Test, Eval Suite, Formal Verifier (one token per use each). The player starts with the Linter and the Unit Test.
-- Three problems: Slop, Hallucination, Runaway Loop. Problems are "resolved" into a tidy file with a green tick.
+- Problems:
+  - Slop, Hallucination, Runaway Loop.
+  - Trash Mountain (map character `x`), the boss: 600 hit points, 5000 points, drops tokens (+4). It never moves, is drawn 1.75 tiles tall and wide, and turns to face the player once it has noticed them. From then on it spawns a Slop on a free floor tile next to itself every 6 s, with at most 4 of its own alive at once. Below half (under 300) it spawns every 4 s and also throws files: a ranged attack of 6 to 21 context. Its Slop drop tokens when resolved but give no points and do not count toward Resolved; resolving Trash Mountain resolves every Slop it spawned and shows `BACKLOG CLEARED`. It never blocks DEPLOY.
+- Problems are "resolved" into a tidy file with a green tick.
 - Pickups:
   - Tokens +8; tokens dropped by some resolved problems +4; never past 99.
   - Context +20%, up to 100. Compaction restores context to 100. Both stay on the floor at full context.
@@ -16,13 +19,13 @@ The owner-approved spec for Slop 3D (`src/apps/slop/`). Every section above "App
   - GPU: +100 points. Floppy disk: +500 points.
   - Eval Suite and Formal Verifier: the tool plus 6 tokens. A tool already owned while tokens are at 99 stays on the floor.
   - Approval key and API key open their doors.
-- The exit is the DEPLOY wall switch; it always works. Flipping it opens the tally: time against the floor's par (Floor 1 180 s, Floor 2 135 s), Resolved, GPUs and Secrets ratios (+10000 each at 100%), +500 per whole second under par, score and best. "Next Floor" goes on to the next floor; on the last floor it is disabled.
+- The exit is the DEPLOY wall switch; it always works. Flipping it opens the tally: time against the floor's par (Floor 1 180 s, Floor 2 135 s), Resolved (the problems placed on the floor), GPUs and Secrets ratios (+10000 each at 100%), +500 per whole second under par, score and best. "Next Floor" goes on to the next floor; on the last floor it is disabled.
 - Floors:
   - Next Floor carries over the score (with the tally's bonuses), tokens, tools and the tool chosen. Context carries over too, raised to at least 50. Keys and power-ups stay behind; GPUs and COST count per floor.
   - When the context window is exceeded, and on Retry Floor, the floor starts over with what it began with.
   - Records keep a best score per floor (the run total at the end of that floor).
   - Floor 2 is a build pipeline: intake, assembly lines, parts store, build hall, QA lab, API-key office, staging and the release room with DEPLOY. Its Eval Suite is by the assembly lines' door; its two secrets hold a floppy disk and SKILL.md. Its problems are Floor 1's three kinds.
-- An AI pair partner: a face in the status bar that gets more cheerful as more of the floor is resolved (a third, two thirds), winces when hurt, looks worried at low context, smiles after a resolve and at the end; and one-liners for the cues below.
+- An AI pair partner: a face in the status bar that gets more cheerful as more of the floor is resolved (a third, two thirds, counting the problems placed on the floor), winces when hurt, looks worried at low context, smiles after a resolve and at the end; and one-liners for the cues below.
 - Phone controls: a left pad (move and turn, push to the edge to run), CHECK, USE, TOOL, SOUND and `?` buttons.
 - The game pauses on window blur, a hidden tab, minimize, open help and Esc.
 - Secret push walls: Use on a suspicious wall slides it two tiles.
@@ -77,6 +80,7 @@ Transient messages (`MSG` in `common.ts`):
 | Approval door opens | `LOOKS GOOD TO ME` |
 | API-key door opens | `APPROVED` |
 | Secret found | `UNDOCUMENTED FEATURE FOUND` |
+| Trash Mountain resolved | `BACKLOG CLEARED` |
 | Tool out of tokens | `OUT OF TOKENS` |
 | Context drops below 25 | `LOW CONTEXT` |
 | Sound toggled in play | `SOUND ON` / `SOUND OFF` |
@@ -97,6 +101,8 @@ Each cue picks one line at random, never the same twice in a row.
 - Idle 20 s: `STILL THERE?`, `THE FLOOR WON'T TIDY ITSELF`, `I HAVE OPINIONS ON THIS WALL`, `WAITING FOR INPUT...`, `I'M NOT TIMING OUT. YOU?`, `SHALL I SUMMARIZE?`
 - Floor complete: `FLOOR CLEAN. SHIP IT`, `ZERO OPEN TICKETS`, `TESTS PASS. REALLY PASS.`, `DEPLOY AND LOG OFF`, `GOOD WORK. GO TO BED`, `I'D GIVE THAT FIVE STARS`
 - Restart after context exceeded: `WHERE WERE WE?`
+- Trash Mountain notices the player: `NOBODY REVIEWED ANY OF IT`
+- Trash Mountain drops below half: `THAT IS A LOT OF FILES`
 
 ## Context-exceeded screen
 
@@ -141,6 +147,7 @@ Mixed case (`helpText.ts`). Opened by H, F1 or the `?` button.
 | Slop | Shambling generated filler. Plenty of it, none of it urgent. |
 | Hallucination | Appears from nowhere without a sound. Entirely confident, entirely wrong. Needs a source. |
 | Runaway Loop | Fast, low to the ground, and keeps coming back for another turn. |
+| Trash Mountain | The boss. A backlog of unreviewed generated files, folded into one very large pile. |
 
 Note: Resolved problems turn into a tidy file with a green tick.
 
@@ -194,11 +201,10 @@ In `README.md`:
 Owner-approved content for later work. Its absence from the game is expected, not a bug.
 
 - Floor 3, with the model line `MODEL: STILL NUMBER ONE`.
-- Four more problems, for the help panel when they exist:
+- Three more problems, for the help panel when they exist:
 
   | Name | Description |
   |---|---|
   | Sub-agent | Never works alone. Arrives in packs, each one sure it was delegated. |
   | Overthinker | Slow, and takes a lot of tool calls to resolve. Considering its options. |
   | Green PR | Looks fine. Passes the checks it was shown. Is not fine. Needs better evals. |
-  | Trash Mountain | The boss. A backlog of unreviewed generated files, folded into one very large pile. |

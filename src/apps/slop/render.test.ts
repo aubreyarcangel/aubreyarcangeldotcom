@@ -336,6 +336,35 @@ describe('sprites', () => {
     const lum = (c: number) => (c & 0xff) + ((c >>> 8) & 0xff) + ((c >>> 16) & 0xff)
     assert.ok(lum(px(flash, 160)) > lum(px(plain, 160)))
   })
+
+  it('grow with their scale: twice the scale stands twice as tall and wide, on the same floor line', () => {
+    const one = block('#808080')
+    assert.ok(sameFrame(paintOf(look(), [{ ...at(6.5, 4.5, one), scale: 1 }]), paintOf(look(), [at(6.5, 4.5, one)])))
+    // A 64-pixel frame at scale 2 covers what a 128-pixel frame covers at scale 1.
+    const big = paintOf(look(), [{ ...at(6.5, 4.5, one), scale: 2 }])
+    assert.ok(sameFrame(big, paintOf(look(), [at(6.5, 4.5, block('#808080', 128, 128))])))
+    const extent = (f: Surface) => {
+      const bg = paintOf(look())
+      let top = VIEW_H
+      let bottom = -1
+      let left = SCREEN_W
+      let right = -1
+      for (let y = 0; y < VIEW_H; y++)
+        for (let x = 0; x < SCREEN_W; x++)
+          if (px(f, x, y) !== px(bg, x, y)) {
+            top = Math.min(top, y)
+            bottom = Math.max(bottom, y)
+            left = Math.min(left, x)
+            right = Math.max(right, x)
+          }
+      return { h: bottom - top + 1, w: right - left + 1, bottom }
+    }
+    const small = extent(paintOf(look(), [at(6.5, 4.5, one)]))
+    const large = extent(big)
+    assert.equal(large.bottom, small.bottom)
+    assert.ok(Math.abs(large.h - 2 * small.h) <= 2, `heights ${small.h} and ${large.h}`)
+    assert.ok(Math.abs(large.w - 2 * small.w) <= 2, `widths ${small.w} and ${large.w}`)
+  })
 })
 
 // ---------------------------------------------------------------- status bar
