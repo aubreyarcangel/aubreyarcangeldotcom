@@ -56,6 +56,7 @@ const CHECKS: Record<string, string> = {
   pause: 'the game pauses when its window loses focus and resumes on click',
   help: 'H (desktop) or the ? button (phone) opens help and holds game time; Esc or Close shuts it, the window stays open',
   'esc-pause': 'Esc during play shows the paused screen and keeps the window open; a key or tap resumes',
+  pad: 'a pad touch whose lift never comes does not lock the pad; the next touch steers, and lifting it stops (phone)',
   secret: 'Use on the wall at (20,53) from the west slides it to (22,53) with UNDOCUMENTED FEATURE FOUND; the Formal Verifier behind it can be picked up',
 }
 const ROUTE_CHECKS = ['problem', 'tool-use', 'resolved', 'hurt', 'pickup', 'tally']
@@ -495,6 +496,29 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     const after = await ticsIn500()
     pass('esc-pause', paused && pausedTics === 0 && open && resumed && after > 0,
       `Esc: paused ${paused}, tics per 0.5 s ${pausedTics}, window ${open ? 'open' : 'gone'}; ${phone ? 'tap' : 'W'}: resumed ${resumed}, tics per 0.5 s ${after}`)
+  }
+
+  // ---- pad: a touch whose lift never comes (phones drop it) must not lock the pad; the next touch takes it
+  if (wanted.has('pad')) {
+    await releaseAll()
+    const pad = phone ? await c.rect(`document.querySelector('.slop-pad')`) : null
+    if (!pad) pass('pad', !phone, phone ? 'no pad on the page' : 'phone only: no pad at desktop size')
+    else {
+      const padNow = `({ ...window.__slopRef.current.pad, nub: document.querySelector('.slop-nub').style.transform })`
+      // The lost touch: down at the pad's upper left, no lift. A synthetic pointer, so nothing else ends it.
+      await c.evaluate(`document.querySelector('.slop-pad').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 99, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, clientX: ${pad.x - pad.w * 0.45}, clientY: ${pad.y - pad.h * 0.45} }))`)
+      const orphan = await c.evaluate(padNow)
+      // A real touch at the pad's top: straight ahead, no turn.
+      await c.touch('touchStart', [{ x: pad.x, y: pad.y - pad.h * 0.4, id: 3 }])
+      await sleep(150)
+      const held = await c.evaluate(padNow)
+      await c.touch('touchEnd', [])
+      await sleep(150)
+      const lifted = await c.evaluate(padNow)
+      const fmt = (p: { forward: number; turn: number; nub: string }) => `forward ${p.forward.toFixed(2)} turn ${p.turn.toFixed(2)}`
+      pass('pad', orphan.turn < 0 && held.forward > 0.5 && held.turn === 0 && lifted.forward === 0 && lifted.turn === 0 && /\(0px, 0px\)/.test(lifted.nub),
+        `lost touch: ${fmt(orphan)}; new touch at the top: ${fmt(held)}; lifted: ${fmt(lifted)}, nub ${lifted.nub}`)
+    }
   }
 
   // ---- secret: walk to (19,53), face east, Use; the wall rests at (22,53); take the Formal Verifier at (21,53)

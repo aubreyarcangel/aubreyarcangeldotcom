@@ -79,6 +79,7 @@ export function TouchControls({ on, soundOn }: { on: ControlHandlers; soundOn: b
         }}
         onPointerUp={release}
         onPointerCancel={release}
+        onLostPointerCapture={release}
         onContextMenu={(e) => e.preventDefault()}
       >
         {label}
@@ -93,7 +94,8 @@ export function TouchControls({ on, soundOn }: { on: ControlHandlers; soundOn: b
         className='slop-pad'
         aria-hidden
         onPointerDown={(e) => {
-          if (padPointer.current !== null) return
+          // A new touch always takes the pad. Phones can drop the lift of an earlier touch
+          // (a second finger, a system gesture), and waiting for it would lock the pad for good.
           capture(e)
           padPointer.current = e.pointerId
           track(e)
@@ -103,6 +105,7 @@ export function TouchControls({ on, soundOn }: { on: ControlHandlers; soundOn: b
         }}
         onPointerUp={releasePad}
         onPointerCancel={releasePad}
+        onLostPointerCapture={releasePad}
         onContextMenu={(e) => e.preventDefault()}
       >
         <span className='slop-arrow slop-arrow--up' />
