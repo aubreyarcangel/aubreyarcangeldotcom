@@ -56,9 +56,11 @@ const CHECKS: Record<string, string> = {
   pause: 'the game pauses when its window loses focus and resumes on click',
   help: 'H (desktop) or the ? button (phone) opens help and holds game time; Esc or Close shuts it, the window stays open',
   'esc-pause': 'Esc during play shows the paused screen and keeps the window open; a key or tap resumes',
-  pad: 'a pad touch whose lift never comes does not lock the pad; the next touch steers, and lifting it stops (phone)',
+  pad: 'phone only: a touch whose lift never comes, or whose capture is lost, does not lock the pad or CHECK; after a second finger lifts, the first takes them back',
   secret: 'Use on the wall at (20,53) from the west slides it to (22,53) with UNDOCUMENTED FEATURE FOUND; the Formal Verifier behind it can be picked up',
 }
+/** Checks of the touch controls, which a desktop page does not have. */
+const PHONE_CHECKS = ['pad']
 const ROUTE_CHECKS = ['problem', 'tool-use', 'resolved', 'hurt', 'pickup', 'tally']
 /** What a pixel check found: whether the game drew it, and the numbers behind that. */
 interface Verdict { ok: boolean; /** Nothing to judge yet (the sprite is out of view, the tool idle, the flash spent): not a failure. */ inconclusive?: boolean; detail: string; /** Frames to save when it fails: what the page drew, and what the painter did. */ frames?: Record<string, Surface> }
@@ -130,10 +132,11 @@ for (const size of sizes) {
     : { size, check: 'console', ok: false, detail: 'no page to read' })
 }
 
-// Every wanted check reports at every size; a check that never got to run fails.
+// Every wanted check reports at every size it runs at (phone checks only at phone size); a check that never got to run fails.
 if (!pageMode) {
   for (const size of sizes) {
     for (const check of wanted) {
+      if (size === 'desktop' && PHONE_CHECKS.includes(check)) continue
       if (!rows.some((r) => r.size === size && r.check === check)) rows.push({ size, check, ok: false, detail: 'no result: the run ended before this check' })
     }
   }
@@ -498,26 +501,80 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       `Esc: paused ${paused}, tics per 0.5 s ${pausedTics}, window ${open ? 'open' : 'gone'}; ${phone ? 'tap' : 'W'}: resumed ${resumed}, tics per 0.5 s ${after}`)
   }
 
-  // ---- pad: a touch whose lift never comes (phones drop it) must not lock the pad; the next touch takes it
-  if (wanted.has('pad')) {
+  // ---- pad: touches the phone loses track of must not lock the pad or CHECK; a second finger must not steal them for good
+  if (wanted.has('pad') && phone) {
     await releaseAll()
-    const pad = phone ? await c.rect(`document.querySelector('.slop-pad')`) : null
-    if (!pad) pass('pad', !phone, phone ? 'no pad on the page' : 'phone only: no pad at desktop size')
+    const pad = await c.rect(`document.querySelector('.slop-pad')`)
+    if (!pad || !fireBtn) pass('pad', false, 'no pad or CHECK button on the page')
     else {
-      const padNow = `({ ...window.__slopRef.current.pad, nub: document.querySelector('.slop-nub').style.transform })`
-      // The lost touch: down at the pad's upper left, no lift. A synthetic pointer, so nothing else ends it.
+      type Pad = { forward: number; turn: number; nub: string; fire: boolean }
+      const now = (): Promise<Pad> => c.evaluate(`({ ...window.__slopRef.current.pad, fire: window.__slopRef.current.touchFire, nub: document.querySelector('.slop-nub').style.transform })`)
+      const fmt = (p: Pad) => `forward ${p.forward.toFixed(2)} turn ${p.turn.toFixed(2)}`
+      const still = (p: Pad) => p.forward === 0 && p.turn === 0 && /\(0px, 0px\)/.test(p.nub)
+      const top = { x: pad.x, y: pad.y - pad.h * 0.4 }
+      const right = { x: pad.x + pad.w * 0.4, y: pad.y }
+      const parts: string[] = []
+      let ok = true
+      const step = (good: boolean, detail: string) => {
+        ok &&= good
+        parts.push(`${good ? '' : 'WRONG '}${detail}`)
+      }
+
+      // 1. A lift that never comes: a synthetic pointer down at the upper left, never lifted. The next touch takes the pad.
       await c.evaluate(`document.querySelector('.slop-pad').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 99, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, clientX: ${pad.x - pad.w * 0.45}, clientY: ${pad.y - pad.h * 0.45} }))`)
-      const orphan = await c.evaluate(padNow)
-      // A real touch at the pad's top: straight ahead, no turn.
-      await c.touch('touchStart', [{ x: pad.x, y: pad.y - pad.h * 0.4, id: 3 }])
+      const orphan = await now()
+      await c.touch('touchStart', [{ ...top, id: 3 }])
       await sleep(150)
-      const held = await c.evaluate(padNow)
-      await c.touch('touchEnd', [])
+      const taken = await now()
+      await c.touch('touchEnd', [{ ...top, id: 3 }])
       await sleep(150)
-      const lifted = await c.evaluate(padNow)
-      const fmt = (p: { forward: number; turn: number; nub: string }) => `forward ${p.forward.toFixed(2)} turn ${p.turn.toFixed(2)}`
-      pass('pad', orphan.turn < 0 && held.forward > 0.5 && held.turn === 0 && lifted.forward === 0 && lifted.turn === 0 && /\(0px, 0px\)/.test(lifted.nub),
-        `lost touch: ${fmt(orphan)}; new touch at the top: ${fmt(held)}; lifted: ${fmt(lifted)}, nub ${lifted.nub}`)
+      const lifted = await now()
+      step(orphan.turn < 0 && taken.forward > 0.5 && taken.turn === 0 && still(lifted), `lost lift ${fmt(orphan)}, new touch ${fmt(taken)}, lifted ${fmt(lifted)}`)
+
+      // 2. A second finger on the pad steers; once it lifts, the first takes the pad back when it moves.
+      await c.touch('touchStart', [{ ...top, id: 3 }])
+      await c.touch('touchStart', [{ ...top, id: 3 }, { ...right, id: 4 }])
+      await sleep(150)
+      const second = await now()
+      await c.touch('touchEnd', [{ ...right, id: 4 }])
+      await c.touch('touchMove', [{ x: top.x + 1, y: top.y, id: 3 }])
+      await sleep(150)
+      const back = await now()
+      await c.touch('touchEnd', [{ x: top.x + 1, y: top.y, id: 3 }])
+      await sleep(150)
+      step(second.turn > 0.5 && back.forward > 0.5 && back.turn === 0 && still(await now()), `second finger ${fmt(second)}, first again ${fmt(back)}`)
+
+      // 3. The browser stops tracking a held touch (lost pointer capture): the pad and CHECK let go.
+      await c.evaluate(`window.__slopDowns = []; document.addEventListener('pointerdown', (e) => window.__slopDowns.push(e.pointerId), true)`)
+      await c.touch('touchStart', [{ ...top, id: 3 }, { x: fireBtn.x, y: fireBtn.y, id: 5 }])
+      // The browser grants capture at a touch's next event: move once so the controls hold it.
+      await c.touch('touchMove', [{ x: top.x, y: top.y + 1, id: 3 }, { x: fireBtn.x, y: fireBtn.y + 1, id: 5 }])
+      await sleep(150)
+      const holding = await now()
+      await c.evaluate(`(() => { const [p, f] = window.__slopDowns.slice(-2); document.querySelector('.slop-pad').releasePointerCapture(p); document.querySelector('.slop-btn--fire').releasePointerCapture(f) })()`)
+      // The browser reports the loss at the touches' next event.
+      await c.touch('touchMove', [{ x: top.x + 1, y: top.y, id: 3 }, { x: fireBtn.x + 1, y: fireBtn.y, id: 5 }])
+      await sleep(150)
+      const dropped = await now()
+      await c.touch('touchEnd', [{ x: top.x + 1, y: top.y, id: 3 }, { x: fireBtn.x + 1, y: fireBtn.y, id: 5 }])
+      await sleep(150)
+      step(holding.forward > 0.5 && holding.fire && still(dropped) && !dropped.fire, `held: ${fmt(holding)}, CHECK ${holding.fire ? 'on' : 'off'}; capture lost: ${fmt(dropped)}, CHECK ${dropped.fire ? 'on' : 'off'}`)
+
+      // 4. Two fingers on CHECK: the second lifting leaves the first firing once it moves.
+      const f1 = { x: fireBtn.x - 20, y: fireBtn.y, id: 5 }
+      const f2 = { x: fireBtn.x + 20, y: fireBtn.y, id: 6 }
+      await c.touch('touchStart', [f1])
+      await c.touch('touchStart', [f1, f2])
+      await c.touch('touchEnd', [f2])
+      await c.touch('touchMove', [{ ...f1, x: f1.x + 1 }])
+      await sleep(100)
+      const firing = (await now()).fire
+      await c.touch('touchEnd', [{ ...f1, x: f1.x + 1 }])
+      await sleep(100)
+      const stopped = !(await now()).fire
+      step(firing && stopped, `CHECK with a second finger lifted: ${firing ? 'firing' : 'stopped'}, after both lift: ${stopped ? 'stopped' : 'firing'}`)
+
+      pass('pad', ok, parts.join('; '))
     }
   }
 

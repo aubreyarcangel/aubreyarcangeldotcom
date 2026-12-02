@@ -23,7 +23,14 @@ export interface ControlHandlers {
 export function TouchControls({ on, soundOn }: { on: ControlHandlers; soundOn: boolean }) {
   const padRef = useRef<HTMLDivElement>(null)
   const nubRef = useRef<HTMLDivElement>(null)
+  /** The touch steering the pad. */
   const padPointer = useRef<number | null>(null)
+  /** Every touch that went down on the pad and has not been seen to lift; a dropped lift leaves its id here, harmlessly. */
+  const padDown = useRef(new Set<number>())
+  /** The touch holding each button, by label. */
+  const buttonPointer = useRef(new Map<string, number>())
+  /** CHECK's touches not seen to lift, as padDown is for the pad. */
+  const fireDown = useRef(new Set<number>())
 
   const setPad = (forward: number, turn: number, run: boolean, nx: number, ny: number) => {
     on.pad(forward, turn, run)
@@ -47,6 +54,7 @@ export function TouchControls({ on, soundOn }: { on: ControlHandlers; soundOn: b
     setPad(-axis(dy), axis(dx), m >= PAD_RUN, dx * radius * 0.55, dy * radius * 0.55)
   }
   const releasePad = (e: PointerEvent<HTMLDivElement>) => {
+    padDown.current.delete(e.pointerId)
     if (e.pointerId !== padPointer.current) return
     padPointer.current = null
     setPad(0, 0, false, 0, 0)
@@ -62,8 +70,13 @@ export function TouchControls({ on, soundOn }: { on: ControlHandlers; soundOn: b
     }
   }
 
-  const button = (label: string, cls: string, down: () => void, up: () => void) => {
+  /** A button. With `hold` (CHECK), touches are kept as on the pad, and one still down takes the button back when it moves. */
+  const button = (label: string, cls: string, down: () => void, up: () => void, hold = false) => {
     const release = (e: PointerEvent<HTMLButtonElement>) => {
+      if (hold) fireDown.current.delete(e.pointerId)
+      // Only the touch holding the button lets it go, not another finger lifting off it.
+      if (buttonPointer.current.get(label) !== e.pointerId) return
+      buttonPointer.current.delete(label)
       delete e.currentTarget.dataset.down
       up()
     }
@@ -73,7 +86,16 @@ export function TouchControls({ on, soundOn }: { on: ControlHandlers; soundOn: b
         tabIndex={-1}
         className={`slop-btn ${cls}`}
         onPointerDown={(e) => {
+          // A new touch takes the button, as on the pad: a dropped lift must not hold it for good.
           capture(e)
+          if (hold) fireDown.current.add(e.pointerId)
+          buttonPointer.current.set(label, e.pointerId)
+          e.currentTarget.dataset.down = ''
+          down()
+        }}
+        onPointerMove={(e) => {
+          if (!hold || !fireDown.current.has(e.pointerId) || buttonPointer.current.has(label)) return
+          buttonPointer.current.set(label, e.pointerId)
           e.currentTarget.dataset.down = ''
           down()
         }}
@@ -97,10 +119,13 @@ export function TouchControls({ on, soundOn }: { on: ControlHandlers; soundOn: b
           // A new touch always takes the pad. Phones can drop the lift of an earlier touch
           // (a second finger, a system gesture), and waiting for it would lock the pad for good.
           capture(e)
+          padDown.current.add(e.pointerId)
           padPointer.current = e.pointerId
           track(e)
         }}
         onPointerMove={(e) => {
+          // A touch still down takes the pad back when it moves, once the touch that took it over lifts.
+          if (padPointer.current === null && padDown.current.has(e.pointerId)) padPointer.current = e.pointerId
           if (e.pointerId === padPointer.current) track(e)
         }}
         onPointerUp={releasePad}
@@ -120,6 +145,7 @@ export function TouchControls({ on, soundOn }: { on: ControlHandlers; soundOn: b
           'slop-btn--fire',
           () => on.fire(true),
           () => on.fire(false),
+          true,
         )}
         <div className='slop-row'>
           {button('USE', 'slop-btn--use', on.use, () => {})}
