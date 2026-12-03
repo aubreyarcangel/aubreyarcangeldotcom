@@ -159,13 +159,13 @@ for (const [size, log] of Object.entries(consoleBySize)) {
 }
 const failed = rows.filter((r) => !r.ok).length
 console.log(`\n${failed ? `${failed} failed` : 'All passed'}. Screenshots in ${rel(OUT)}/`)
-if (failed && serve) console.log(`\n--- vite preview log (${rel(PREVIEW_LOG)})\n${readFileSync(PREVIEW_LOG, 'utf8')}`)
 process.exitCode = failed ? 1 : 0
 
 /**
  * --serve: run `vite preview` on dist/ until this script exits, logging to
- * PREVIEW_LOG. It is spawned detached so the exit hook can stop its whole
- * process group; a busy port or a missing build ends the run with the reason.
+ * PREVIEW_LOG, which is printed if the run fails. It is spawned detached so
+ * the exit hook can stop its whole process group, and a signal exits through
+ * that hook too; a busy port or a missing build ends the run with the reason.
  */
 async function startPreview(): Promise<void> {
   if (!existsSync(join(ROOT, 'dist', 'index.html'))) {
@@ -174,7 +174,7 @@ async function startPreview(): Promise<void> {
   }
   const busy = await fetch(url).then(() => true, () => false)
   if (busy) {
-    console.error(`--serve: something already answers at ${url}. Stop it, or drop --serve to test it.`)
+    console.error(`--serve: something already answers at ${url} (the site-production preview?). Stop it, or drop --serve to test what it serves.`)
     process.exit(1)
   }
   const log = openSync(PREVIEW_LOG, 'w')
@@ -184,7 +184,12 @@ async function startPreview(): Promise<void> {
   vite.unref()
   let exited = false
   vite.on('exit', () => { exited = true })
-  process.on('exit', () => {
+  vite.on('error', (e) => {
+    console.error(`--serve: could not start vite preview: ${e.message}`)
+    process.exit(1)
+  })
+  process.on('exit', (code) => {
+    if (code !== 0) console.log(`\n--- vite preview log (${rel(PREVIEW_LOG)})\n${readFileSync(PREVIEW_LOG, 'utf8')}`)
     if (exited || vite.pid === undefined) return
     try {
       process.kill(-vite.pid, 'SIGTERM')
@@ -192,7 +197,8 @@ async function startPreview(): Promise<void> {
       vite.kill('SIGTERM')
     }
   })
-  for (let i = 0; i < 100 && !exited; i++) {
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => process.exit(130))
+  for (let i = 0; i < 300 && !exited; i++) {
     try {
       await fetch(url)
       return
@@ -200,7 +206,7 @@ async function startPreview(): Promise<void> {
       await sleep(100)
     }
   }
-  console.error(`--serve: vite preview did not answer at ${url}${exited ? ' (it exited; is the port in use?)' : ''}.\n${readFileSync(PREVIEW_LOG, 'utf8')}`)
+  console.error(`--serve: vite preview did not answer at ${url}${exited ? ' (it exited; is the port in use?)' : ''}.`)
   process.exit(1)
 }
 
