@@ -264,6 +264,14 @@ async function connect(port: number, exited: Promise<void>) {
       await sleep(40)
     }
   }
+  /**
+   * Real touch input. `id` is the touch's identifier; the page sees pointerId
+   * values of its own, so record them from the page to act on a pointer.
+   * - touchEnd lifts only the points listed; an empty list lifts every touch.
+   * - setPointerCapture takes effect, and releasePointerCapture is reported
+   *   (gotpointercapture / lostpointercapture), only at the pointer's next
+   *   event: send a touchMove before and after to see either.
+   */
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number; id: number }[]) =>
     send('Input.dispatchTouchEvent', { type, touchPoints: points })
   const tap = async (x: number, y: number, ms = 60, id = 7) => {

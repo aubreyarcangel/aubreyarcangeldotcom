@@ -24,7 +24,8 @@ export const rel = (path: string) => relative(ROOT, path) || '.'
 /**
  * The site a served production build answers on: `npx vite preview --port
  * 4173 --strictPort`, the `site-production` config in .claude/launch.json.
- * The PR check serves on the same port; lib.test.ts keeps the three in step.
+ * `browser.ts --serve` (and so slop:smoke and the PR check) serves on it too;
+ * lib.test.ts keeps them in step.
  */
 export const PREVIEW_PORT = 4173
 export const PREVIEW_URL = `http://localhost:${PREVIEW_PORT}/`
