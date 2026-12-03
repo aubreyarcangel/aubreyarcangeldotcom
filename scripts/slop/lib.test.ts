@@ -104,15 +104,16 @@ describe('writePng', () => {
 })
 
 describe('preview port', () => {
-  it('matches the site-production launch config and the PR check', () => {
+  it('matches the site-production launch config, and the PR check serves through slop:smoke', () => {
     const launch = JSON.parse(readFileSync(join(ROOT, '.claude/launch.json'), 'utf8')) as { configurations: { name: string; runtimeArgs: string[] }[] }
     const prod = launch.configurations.find((c) => c.name === 'site-production')
     assert.ok(prod, 'no site-production config')
     assert.equal(prod.runtimeArgs[prod.runtimeArgs.indexOf('--port') + 1], String(PREVIEW_PORT))
     const check = readFileSync(join(ROOT, '.github/workflows/check.yml'), 'utf8')
-    const ports = [...check.matchAll(/(?:--port |localhost:)(\d+)/g)].map((m) => Number(m[1]))
-    assert.ok(ports.length >= 2, 'check.yml serves and polls a port')
-    for (const p of ports) assert.equal(p, PREVIEW_PORT)
+    assert.match(check, /npm run slop:smoke/)
+    assert.doesNotMatch(check, /--port |localhost:\d/, 'check.yml should leave serving to slop:smoke --serve')
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
+    assert.match(pkg.scripts['slop:smoke'], /--serve/)
   })
 })
 

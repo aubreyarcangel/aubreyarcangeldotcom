@@ -10,10 +10,13 @@
  * or the wrong thing, fails them.
  *
  * Serve a build first:  npm run build && npx vite preview --port 4173 --strictPort
- * (the port is PREVIEW_PORT in lib.ts)
+ * (the port is PREVIEW_PORT in lib.ts), or pass --serve. `npm run slop:smoke`
+ * builds and passes --serve, so it needs nothing running.
  *
  * Usage: node scripts/slop/browser.ts [flags]
  *   --url=http://localhost:4173/   the served site
+ *   --serve                        serve the current dist/ with vite preview for the run and stop it
+ *                                  after; the port must be free, and dist/ is not rebuilt
  *   --size=desktop|phone           one size (default: both)
  *   --check=pause,tools            only these checks (default: all; see CHECKS)
  *   --seed=1|N|random              the page's Math.random is replaced by a seeded generator
@@ -24,7 +27,8 @@
  *                                  its desktop icon label, take one screenshot (desktop
  *                                  size unless --size is given)
  */
-import { readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { existsSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { areaAt, isLive, lineClear, playerSees } from '../../src/apps/slop/actors.ts'
 import { SCREEN_H, SCREEN_W } from '../../src/apps/slop/art.ts'
@@ -42,7 +46,7 @@ import { bearing, bestToolSlot, navigate, nearestProblem, newNav, roomOf } from 
 import type { RouteGoal } from './floor.ts'
 import { hurtFlashOf, matchHurtTint, matchMessage, matchSprite, matchTool, surfaceOf, toolFrames } from './pixels.ts'
 import type { SpriteCandidate, Tint } from './pixels.ts'
-import { cliArgs, outDir, parseSeed, PREVIEW_URL, rel, SERVE_HINT, seededRandomScript, usageError, writePng } from './lib.ts'
+import { cliArgs, outDir, parseSeed, PREVIEW_PORT, PREVIEW_URL, rel, ROOT, SERVE_HINT, seededRandomScript, usageError, writePng } from './lib.ts'
 
 const CHECKS: Record<string, string> = {
   problem: 'a live problem on screen a few tiles ahead; its sprite is on the canvas',
@@ -78,7 +82,9 @@ const MIN_FLASH = 3
 const SIZES = { desktop: { w: 1280, h: 800, phone: false }, phone: { w: 375, h: 700, phone: true } }
 type Size = keyof typeof SIZES
 
-const { flags } = cliArgs(['url', 'size', 'check', 'seed', 'page', 'open', 'wait'])
+const { flags } = cliArgs(['url', 'serve', 'size', 'check', 'seed', 'page', 'open', 'wait'])
+const serve = flags.has('serve')
+if (serve && flags.has('url')) usageError('--serve serves on the preview port; it does not take --url')
 const url = flags.get('url') ?? PREVIEW_URL
 let seed: number | null = 1
 try {
@@ -98,10 +104,12 @@ interface Row { size: Size; check: string; ok: boolean; detail: string }
 const rows: Row[] = []
 const consoleBySize: Record<string, { level: string; text: string }[]> = {}
 
+const PREVIEW_LOG = join(OUT, 'vite-preview.log')
+if (serve) await startPreview()
 try {
   await fetch(url)
 } catch {
-  console.error(`Nothing is served at ${url}. Start a build first:\n  ${SERVE_HINT}`)
+  console.error(`Nothing is served at ${url}. Start a build first:\n  ${SERVE_HINT}\nor pass --serve.`)
   process.exit(1)
 }
 
@@ -151,7 +159,50 @@ for (const [size, log] of Object.entries(consoleBySize)) {
 }
 const failed = rows.filter((r) => !r.ok).length
 console.log(`\n${failed ? `${failed} failed` : 'All passed'}. Screenshots in ${rel(OUT)}/`)
+if (failed && serve) console.log(`\n--- vite preview log (${rel(PREVIEW_LOG)})\n${readFileSync(PREVIEW_LOG, 'utf8')}`)
 process.exitCode = failed ? 1 : 0
+
+/**
+ * --serve: run `vite preview` on dist/ until this script exits, logging to
+ * PREVIEW_LOG. It is spawned detached so the exit hook can stop its whole
+ * process group; a busy port or a missing build ends the run with the reason.
+ */
+async function startPreview(): Promise<void> {
+  if (!existsSync(join(ROOT, 'dist', 'index.html'))) {
+    console.error('--serve: no build in dist/. Run npm run build first.')
+    process.exit(1)
+  }
+  const busy = await fetch(url).then(() => true, () => false)
+  if (busy) {
+    console.error(`--serve: something already answers at ${url}. Stop it, or drop --serve to test it.`)
+    process.exit(1)
+  }
+  const log = openSync(PREVIEW_LOG, 'w')
+  const vite = spawn(join(ROOT, 'node_modules', '.bin', 'vite'), ['preview', '--port', String(PREVIEW_PORT), '--strictPort'], {
+    cwd: ROOT, stdio: ['ignore', log, log], detached: true,
+  })
+  vite.unref()
+  let exited = false
+  vite.on('exit', () => { exited = true })
+  process.on('exit', () => {
+    if (exited || vite.pid === undefined) return
+    try {
+      process.kill(-vite.pid, 'SIGTERM')
+    } catch {
+      vite.kill('SIGTERM')
+    }
+  })
+  for (let i = 0; i < 100 && !exited; i++) {
+    try {
+      await fetch(url)
+      return
+    } catch {
+      await sleep(100)
+    }
+  }
+  console.error(`--serve: vite preview did not answer at ${url}${exited ? ' (it exited; is the port in use?)' : ''}.\n${readFileSync(PREVIEW_LOG, 'utf8')}`)
+  process.exit(1)
+}
 
 // ---- shared steps
 

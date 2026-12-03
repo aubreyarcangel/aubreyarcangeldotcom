@@ -23,7 +23,7 @@
     "slop:sprites": "node scripts/slop/sheet.ts",
     "slop:balance": "node scripts/slop/balance.ts",
     "slop:browser": "node scripts/slop/browser.ts",
-    "slop:smoke": "node scripts/slop/browser.ts --check=help,esc-pause,pause,tools,pad"
+    "slop:smoke": "npm run build && node scripts/slop/browser.ts --serve --check=help,esc-pause,pause,tools,pad"
   },
   "dependencies": {
     "@react95/core": "^10.4.8",

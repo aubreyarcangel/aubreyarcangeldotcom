@@ -25,20 +25,10 @@ jobs:
       - name: Check
         run: npm run check
 
-      - name: Build
-        run: npm run build
-
-      # Fast headless-Chrome checks against the built site; ubuntu-latest ships Google Chrome.
-      # The port is PREVIEW_PORT in scripts/slop/lib.ts.
+      # Builds, serves the build and runs fast headless-Chrome checks against it; ubuntu-latest ships Google Chrome.
       - name: Browser smoke test
         timeout-minutes: 10
-        run: |
-          npx vite preview --port 4173 --strictPort > "$RUNNER_TEMP/vite-preview.log" 2>&1 &
-          for i in $(seq 1 30); do
-            curl -sf -o /dev/null http://localhost:4173/ && break
-            sleep 1
-          done
-          npm run slop:smoke || { echo "--- vite preview log"; cat "$RUNNER_TEMP/vite-preview.log"; exit 1; }
+        run: npm run slop:smoke
 
       - name: Upload smoke screenshots
         if: failure()

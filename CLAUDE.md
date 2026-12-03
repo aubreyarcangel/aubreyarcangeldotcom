@@ -2,7 +2,7 @@
 
 - Done means `npm run check` passes. Beyond types, lint and tests it guards game names, tone words, British spelling and message length (`src/textGuards.test.ts`).
 - Before a PR that changes code is opened, review the change with `/code-review` against a freshly fetched `origin/main`, split by area when the diff is large. Reviewers judge against `CODING_STANDARDS.md`.
-- The PR check also runs `npm run slop:smoke` against a served build: run it before pushing a change that affects browser behavior.
+- The PR check also runs `npm run slop:smoke`, which builds, serves and checks in headless Chrome: run it before pushing a change that affects browser behavior.
 - Merging to `main` deploys the live site.
 - `HANDOFF.md` holds local notes and stays out of git.
 
