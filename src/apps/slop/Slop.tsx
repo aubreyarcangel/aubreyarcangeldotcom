@@ -5,20 +5,17 @@ import { useWindows } from '../../wm/context.ts'
 import { NARROW_QUERY } from '../../wm/placement.ts'
 import type { AppComponentProps, AppPropsMap } from '../types.ts'
 import { SCREEN_H, SCREEN_W } from './art.ts'
-import { MSG, say } from './common.ts'
 import { HelpPanel } from './HelpPanel.tsx'
 import { NO_CANVAS_MESSAGE } from './helpText.ts'
 import { routeKey } from './keys.ts'
 import { VIEW_H } from './render.ts'
-import { dialogUp, screenOf, startSession, TOUCH_AIM_ASSIST } from './session.ts'
-import type { TallyView } from './session.ts'
+import { NO_DIALOGS, startSession } from './session.ts'
 import type { Session } from './session.ts'
 import { createSfx } from './sfx.ts'
 import { createSound } from './sound.ts'
 import { TallyDialog } from './TallyDialog.tsx'
 import { TouchControls } from './TouchControls.tsx'
 import type { ControlHandlers } from './TouchControls.tsx'
-import { nextToolSlot } from './view.ts'
 // The shared Win95 rules first: Slop.css builds on them.
 import './win95.css'
 import './Slop.css'
@@ -54,21 +51,17 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
   const narrow = useMedia(NARROW_QUERY)
   const portrait = useMedia('(orientation: portrait)')
   const overlayControls = touch && !portrait
-  const [tally, setTally] = useState<TallyView | null>(null)
+  // The session holds which dialogs are up and reports each change here.
+  const [{ tally, help }, setDialogs] = useState(NO_DIALOGS)
   // Off unless turned on before; no audio is created until a key press or tap.
   const [sound] = useState(() => createSound(createSfx()))
   const [soundOn, setSoundOn] = useState(() => sound.enabled())
   useEffect(() => () => sound.dispose(), [sound])
-  const [help, setHelp] = useState(false)
   const [noCanvas, setNoCanvas] = useState(false)
 
   useLayoutEffect(() => {
     touchRef.current = touch
-    const s = sessionRef.current
-    if (s) {
-      s.game.aimAssist = touch ? TOUCH_AIM_ASSIST : 0
-      s.kick()
-    }
+    sessionRef.current?.touchChanged()
   }, [touch])
 
   // Game loop, pause tracking, mouse look.
@@ -83,7 +76,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       sessionRef,
       touchRef,
       unlockedAt,
-      setTally,
+      onDialogs: setDialogs,
     })
     if (!stop) setNoCanvas(true)
     return stop ?? undefined
@@ -118,19 +111,16 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     return () => ro.disconnect()
   }, [fill])
 
-  /** True if the session is on a screen where any key or tap moves on. */
-  const waiting = (s: Session) => s.mode === 'title' || s.game.phase === 'exceeded'
+  /** Hand an input to the session, if there is one. */
+  const send = (act: (s: Session) => void) => {
+    const s = sessionRef.current
+    if (s) act(s)
+  }
 
   /** M or the phone's sound button. Runs inside the key press or tap, so audio may start. */
   const toggleSound = () => {
-    const s = sessionRef.current
-    // The help panel and the tally dialog own input while they are up.
-    if (s && dialogUp(s)) return
-    const on = sound.toggle()
-    setSoundOn(on)
-    if (!s) return
-    if (s.mode === 'game' && s.game.phase === 'playing') say(s.game, on ? MSG.soundOn : MSG.soundOff)
-    s.kick()
+    send((s) => s.toggleSound())
+    setSoundOn(sound.enabled())
   }
 
   const focusRoot = () => rootRef.current?.focus({ preventScroll: true })
@@ -147,26 +137,17 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       (dialog.querySelector<HTMLElement>('[data-initial-focus]') ?? dialog).focus({ preventScroll: true })
   }
 
-  const openHelp = () => {
-    const s = sessionRef.current
-    if (!s || dialogUp(s)) return
-    s.helpOpen = true
-    setHelp(true)
-    s.kick()
-  }
+  const openHelp = () => send((s) => s.openHelp())
   const closeHelp = () => {
-    const s = sessionRef.current
-    if (s) s.helpOpen = false
-    setHelp(false)
+    send((s) => s.closeHelp())
     focusRoot()
-    s?.kick()
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const s = sessionRef.current
     if (!s) return
     const lockGuard = !!document.pointerLockElement || performance.now() - unlockedAt.current < UNLOCK_GUARD_MS
-    const act = routeKey({ screen: screenOf(s), helpOpen: s.helpOpen, tallyOpen: s.tallyOpen, lockGuard }, e.code, {
+    const act = routeKey({ screen: s.screen, helpOpen: s.helpOpen, tallyOpen: s.tallyOpen, lockGuard }, e.code, {
       ctrl: e.ctrlKey,
       alt: e.altKey,
       meta: e.metaKey,
@@ -176,10 +157,6 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
     // Handled here: the browser and the window frame (Esc closes it) leave it alone.
     e.preventDefault()
     if (act.kind === 'swallow') return
-    if (!dialogUp(s)) {
-      sound.unlock()
-      s.lastInputAt = performance.now()
-    }
     switch (act.kind) {
       case 'closeHelp':
         closeHelp()
@@ -187,53 +164,44 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       case 'focusDialog':
         openDialog()?.querySelector<HTMLElement>('[data-initial-focus]')?.focus({ preventScroll: true })
         return
+    }
+    // A game key (no dialog is up): it may be the press that starts audio.
+    sound.unlock()
+    switch (act.kind) {
       case 'pause':
         s.pause()
-        return
-      case 'resume':
-        s.resume()
         return
       case 'sound':
         toggleSound()
         return
       case 'help':
-        openHelp()
+        s.openHelp()
         return
-      case 'advance':
-        s.advance()
+      case 'press':
+        s.press()
         return
       case 'use':
-        s.useQueued = true
-        s.kick()
+        s.use()
         return
       case 'tool':
-        s.toolQueued = act.slot
+        s.pickTool(act.slot)
         return
       case 'hold':
-        s.keys.add(act.code)
+        s.hold(act.code, true)
     }
   }
-  const onKeyUp = (e: KeyboardEvent<HTMLDivElement>) => {
-    sessionRef.current?.keys.delete(e.code)
-  }
+  const onKeyUp = (e: KeyboardEvent<HTMLDivElement>) => send((s) => s.hold(e.code, false))
 
   const onViewPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     const s = sessionRef.current
-    if (!s || dialogUp(s)) return
-    s.lastInputAt = performance.now()
-    if (waiting(s)) {
-      if (e.pointerType !== 'mouse' || e.button === 0) s.advance()
-      return
-    }
-    // A click or tap after Esc resumes play; the next one uses the tool.
-    if (s.userPaused) {
-      s.resume()
-      return
-    }
-    if (e.pointerType !== 'mouse' || e.button !== 0 || s.game.phase !== 'playing') return
+    if (!s) return
+    // A tap starts the game or resumes it, and so does a left click, which in
+    // play also fires. Other mouse buttons only resume.
+    if (e.pointerType !== 'mouse') return s.press()
+    if (e.button !== 0) return s.press(false)
+    if (!s.fire('mouse', true)) return
     const canvas = e.currentTarget
     // A click always fires; when not yet locked it also asks for mouse look.
-    s.mouseFire = true
     try {
       canvas.setPointerCapture(e.pointerId)
     } catch {
@@ -248,49 +216,14 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       }
     }
   }
-  const onViewPointerUp = () => {
-    const s = sessionRef.current
-    if (s) s.mouseFire = false
-  }
+  const onViewPointerUp = () => send((s) => s.fire('mouse', false))
 
-  /** Touch buttons: on the title or retry screen any of them moves on. */
-  const withSession = (act: (s: Session) => void) => () => {
-    const s = sessionRef.current
-    if (!s || dialogUp(s)) return
-    s.lastInputAt = performance.now()
-    if (waiting(s)) s.advance()
-    else if (s.userPaused) s.resume()
-    else act(s)
-  }
+  /** Touch controls: the session decides what each may do (on the title or retry screen any of them starts). */
   const controls: ControlHandlers = {
-    pad: (forward, turn, run) => {
-      const s = sessionRef.current
-      if (!s) return
-      s.pad.forward = forward
-      s.pad.turn = turn
-      s.pad.run = run
-      if (forward || turn) {
-        s.lastInputAt = performance.now()
-        s.resume()
-      }
-      s.kick()
-    },
-    fire: (down) => {
-      const s = sessionRef.current
-      if (!s) return
-      if (!down) s.touchFire = false
-      else
-        withSession((x) => {
-          x.touchFire = true
-        })()
-    },
-    use: withSession((s) => {
-      s.useQueued = true
-      s.kick()
-    }),
-    tool: withSession((s) => {
-      s.toolQueued = nextToolSlot(s.game)
-    }),
+    pad: (forward, turn, run) => send((s) => s.move(forward, turn, run)),
+    fire: (down) => send((s) => s.fire('touch', down)),
+    use: () => send((s) => s.use()),
+    tool: () => send((s) => s.nextTool()),
     focus: focusGame,
     sound: toggleSound,
   }
@@ -298,13 +231,11 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
   const onRetry = () => {
     // Keep the keyboard on the game as the dialog's button goes away.
     focusRoot()
-    setTally(null)
-    sessionRef.current?.retry()
+    send((s) => s.retry())
   }
   const onNext = () => {
     focusRoot()
-    setTally(null)
-    sessionRef.current?.next()
+    send((s) => s.next())
   }
 
   return (
@@ -315,7 +246,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
       data-autofocus
       onKeyDown={onKeyDown}
       onKeyUp={onKeyUp}
-      onBlur={() => sessionRef.current?.keys.clear()}
+      onBlur={() => send((s) => s.releaseKeys())}
       onPointerDown={(e) => {
         // Clicks inside a dialog keep their own focus.
         if (!(e.target instanceof Element && e.target.closest(DIALOGS))) focusGame()

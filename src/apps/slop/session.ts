@@ -1,15 +1,16 @@
 /**
  * The Slop 3D session: the mutable game state and the frame loop around it
- * (pause tracking, focus policy, mouse look, partner and sound hooks). It
- * lives outside React state so input never re-renders; `Slop.tsx` owns the
- * React shell and talks to it through `Session`.
+ * (pause tracking, focus policy, mouse look, partner and sound hooks), and the
+ * one gate that decides what each input may do. It lives outside React state
+ * so input never re-renders; `Slop.tsx` owns the React shell, turns browser
+ * events into `Session` calls, and draws the dialogs `onDialogs` reports.
  */
 // Types only: @react95/core imports CSS, and the session tests load this file under Node.
 import type { ModalEvents } from '@react95/core'
 import { crossedLowContext } from './actors.ts'
 import { trackFloorComplete } from './analytics.ts'
 import type { Surface } from './art.ts'
-import { TIC_RATE } from './common.ts'
+import { MSG, say, TIC_RATE } from './common.ts'
 import type { Screen } from './keys.ts'
 import { FLOORS } from './floors.ts'
 import { createPartner } from './partner.ts'
@@ -23,7 +24,7 @@ import type { FullScreen, ScreenOpts } from './screens.ts'
 import type { Sound } from './sound.ts'
 import { createStill } from './still.ts'
 import { saveRecords } from './storage.ts'
-import { buildExtras, createViewUi, decayFlash, noteEvents, resetViewUi } from './view.ts'
+import { buildExtras, createViewUi, decayFlash, nextToolSlot, noteEvents, resetViewUi } from './view.ts'
 import type { ViewUi } from './view.ts'
 
 /** The pad turns at keyboard speed (full deflection = a held arrow key). */
@@ -31,7 +32,7 @@ const TOUCH_TURN = 1.0
 /** Radians of turn per pixel of locked-mouse movement. */
 const MOUSE_TURN = 0.0035
 /** Extra aiming half-angle on coarse pointers (about 6 degrees). */
-export const TOUCH_AIM_ASSIST = (6 * Math.PI) / 180
+const TOUCH_AIM_ASSIST = (6 * Math.PI) / 180
 /** The partner speaks up after this long without input. */
 const IDLE_MS = 20000
 /** A retry after the context window is exceeded is ignored for this long (a held key or tap in flight). */
@@ -44,61 +45,92 @@ const partnerNow = () => Math.floor((performance.now() * TIC_RATE) / 1000)
 
 export type Mode = 'title' | 'game'
 
-/** Mutable game session: lives outside React state so input never re-renders. */
+/** Where the tool is held from: a mouse click on the view, or the phone's CHECK. */
+export type FireSource = 'mouse' | 'touch'
+
+/**
+ * The game session, as the React shell sees it. The shell turns browser
+ * events into these calls and nothing more; the session decides what each
+ * one may do. Every input goes through one gate: while a dialog (help or the
+ * floor tally) is up it is ignored; on the title or retry screen it starts
+ * the game and does nothing else; while paused it resumes and does nothing
+ * else; otherwise it acts. Sound, help and Esc work on every screen, so they
+ * only meet the dialog rule. Letting go of a control always counts.
+ */
 export interface Session {
-  mode: Mode
+  /** The screen showing, for `routeKey`. */
+  readonly screen: Screen
   /** The floor being played, from 1 (an index into FLOORS plus one). */
-  floor: number
-  game: Game
-  clock: Clock
-  ui: ViewUi
-  partner: Partner
-  keys: Set<string>
-  pad: { forward: number; turn: number; run: boolean }
-  useQueued: boolean
-  /** Tool slot (1-4) to pick on the next tic, 0 for none. */
-  toolQueued: TicInput['selectTool']
-  mouseFire: boolean
-  touchFire: boolean
-  mouseTurn: number
-  /** The completion of the current game has been recorded. */
-  completed: boolean
-  /** performance.now() when the context window was exceeded, and of the last input. */
-  exceededAt: number
-  lastInputAt: number
-  /** The floor-complete dialog is up: game input is ignored. */
-  tallyOpen: boolean
-  /** The help panel is up: the game is paused and game input is ignored. */
-  helpOpen: boolean
-  /** Paused by Esc (or by leaving mouse look) during play, until a game key, click or tap. */
-  userPaused: boolean
-  /** Wake the loop, or redraw once if paused. */
-  kick: () => void
-  /** Leave the title, or retry after the context window was exceeded. */
-  advance: () => void
+  readonly floor: number
+  readonly game: Game
+  /** The floor-complete dialog is up. */
+  readonly tallyOpen: boolean
+  /** The help panel is up: the game is paused. */
+  readonly helpOpen: boolean
+  /**
+   * An input with no other meaning: a start key, or a tap or click on the
+   * view. With `starts` false (a mouse button other than the left) it resumes
+   * from a pause but does not leave the title or retry screen.
+   */
+  press(starts?: boolean): void
+  /** A movement, run or tool key (by `e.code`) goes down or up. */
+  hold(code: string, down: boolean): void
+  /** The touch pad: forward and turn, each -1..1, and whether it is pushed far enough to run. All zero is a release. */
+  move(forward: number, turn: number, run: boolean): void
+  /** The tool in hand, held or let go. A click fires only in play; returns true if this press is firing. */
+  fire(source: FireSource, down: boolean): boolean
+  /** Open a door or flip a switch (Space, E, USE). */
+  use(): void
+  /** Pick a tool by slot (the digit keys). */
+  pickTool(slot: 1 | 2 | 3 | 4): void
+  /** Pick the next tool owned (TOOL). */
+  nextTool(): void
+  /** M or the SOUND button. Call it inside the key press or tap, so audio may start. */
+  toggleSound(): void
+  /** H, F1 or the ? button. */
+  openHelp(): void
+  /** The help panel's Close, or Esc in it. */
+  closeHelp(): void
+  /** Esc during play. */
+  pause(): void
+  /** The keyboard went elsewhere: let go of every held key. */
+  releaseKeys(): void
   /** Start the floor over with the loadout it began with (the tally's Retry Floor). */
-  retry: () => void
+  retry(): void
   /** Go on to the next floor, if there is one (the tally's Next Floor). */
-  next: () => void
-  /** Pause play (Esc), and resume it. */
-  pause: () => void
-  resume: () => void
+  next(): void
+  /** `touchRef` changed: aim assist follows it. */
+  touchChanged(): void
 }
 
-/** The screen a key press lands on, for `routeKey`. */
-export const screenOf = (s: Session): Screen =>
-  s.mode === 'title'
-    ? 'title'
-    : s.game.phase === 'exceeded'
-      ? 'exceeded'
-      : s.game.phase === 'complete'
-        ? 'complete'
-        : s.userPaused
-          ? 'paused'
-          : 'playing'
+/** Which dialogs are up, for the shell to draw. A new object on every change. */
+export interface Dialogs {
+  /** The floor-complete dialog, or null. */
+  tally: TallyView | null
+  help: boolean
+}
+export const NO_DIALOGS: Dialogs = { tally: null, help: false }
 
-/** A dialog (the floor tally or help) is up and owns input: the game ignores it. */
-export const dialogUp = (s: Session) => s.tallyOpen || s.helpOpen
+/**
+ * A read-only view of the session for test bots (`scripts/slop/browser.ts`),
+ * kept on the game's root element under `DEBUG_KEY`. The app does not use it.
+ */
+export interface SessionDebug {
+  readonly mode: Mode
+  readonly floor: number
+  readonly game: Game
+  readonly ui: ViewUi
+  readonly tallyOpen: boolean
+  readonly helpOpen: boolean
+  /** Paused by Esc (or by leaving mouse look). */
+  readonly userPaused: boolean
+  /** The touch pad's reading (a copy). */
+  readonly pad: { forward: number; turn: number; run: boolean }
+  /** CHECK is held. */
+  readonly touchFire: boolean
+}
+/** The game root's property that holds its `SessionDebug`. */
+export const DEBUG_KEY = 'slopDebug'
 
 /** What the floor-complete dialog shows. */
 export interface TallyView {
@@ -142,7 +174,44 @@ export interface SessionEnv {
   touchRef: { current: boolean }
   /** performance.now() when mouse look was last released, for the Esc guard. */
   unlockedAt: { current: number }
-  setTally: (t: TallyView | null) => void
+  /** Called with the dialogs to show whenever one opens or closes. */
+  onDialogs: (d: Dialogs) => void
+}
+
+/**
+ * How far past the screens before play an input reaches:
+ * 'starts' (game inputs) starts the game, resumes, or acts;
+ * 'resumes' resumes or acts, and on the title or retry screen does nothing;
+ * 'anywhere' (sound, help, Esc) acts on every screen.
+ * A dialog stops all three.
+ */
+type Reach = 'starts' | 'resumes' | 'anywhere'
+
+/** The session's own state, behind `Session`. */
+interface State {
+  mode: Mode
+  floor: number
+  game: Game
+  clock: Clock
+  ui: ViewUi
+  partner: Partner
+  /** Held keys, by `e.code`. */
+  keys: Set<string>
+  pad: { forward: number; turn: number; run: boolean }
+  useQueued: boolean
+  /** Tool slot (1-4) to pick on the next tic, 0 for none. */
+  toolQueued: TicInput['selectTool']
+  mouseFire: boolean
+  touchFire: boolean
+  mouseTurn: number
+  /** The completion of the current game has been recorded. */
+  completed: boolean
+  /** performance.now() when the context window was exceeded, and of the last input. */
+  exceededAt: number
+  lastInputAt: number
+  dialogs: Dialogs
+  /** Paused by Esc (or by leaving mouse look) during play, until a game key, click or tap. */
+  userPaused: boolean
 }
 
 /**
@@ -150,7 +219,7 @@ export interface SessionEnv {
  * mouse look. Returns the stop function, or null if the canvas has no 2D context.
  */
 export function startSession(env: SessionEnv): (() => void) | null {
-  const { id, root, canvas, sound, subscribe, modalEvents, sessionRef, touchRef, unlockedAt, setTally } = env
+  const { id, root, canvas, sound, subscribe, modalEvents, sessionRef, touchRef, unlockedAt, onDialogs } = env
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
   /** Give the mouse back to the page. */
@@ -164,7 +233,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
     g.aimAssist = touchRef.current ? TOUCH_AIM_ASSIST : 0
     return g
   }
-  const s: Session = {
+  const s: State = {
     mode: 'title',
     floor: 1,
     game: fresh(1),
@@ -181,17 +250,29 @@ export function startSession(env: SessionEnv): (() => void) | null {
     completed: false,
     exceededAt: 0,
     lastInputAt: performance.now(),
-    tallyOpen: false,
-    helpOpen: false,
+    dialogs: NO_DIALOGS,
     userPaused: false,
-    kick: () => {},
-    advance: () => {},
-    retry: () => {},
-    next: () => {},
-    pause: () => {},
-    resume: () => {},
   }
-  sessionRef.current = s
+  let stopped = false
+
+  const setDialogs = (d: Partial<Dialogs>) => {
+    s.dialogs = { ...s.dialogs, ...d }
+    onDialogs(s.dialogs)
+  }
+  const dialogUp = () => s.dialogs.tally !== null || s.dialogs.help
+  const playing = () => s.mode === 'game' && s.game.phase === 'playing'
+  /** The title or the retry screen: the next input starts the game. */
+  const waiting = () => s.mode === 'title' || s.game.phase === 'exceeded'
+  const screen = (): Screen =>
+    s.mode === 'title'
+      ? 'title'
+      : s.game.phase === 'exceeded'
+        ? 'exceeded'
+        : s.game.phase === 'complete'
+          ? 'complete'
+          : s.userPaused
+            ? 'paused'
+            : 'playing'
 
   let focused = root.contains(document.activeElement)
   // The window frame says whether it is the front window: the game may load
@@ -201,7 +282,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
   let minimized = winFrame?.getAttribute('aria-hidden') === 'true'
   let raf = 0
   let last = 0
-  const paused = () => !focused || !modalActive || minimized || document.hidden || s.helpOpen || s.userPaused
+  const paused = () => !focused || !modalActive || minimized || document.hidden || s.dialogs.help || s.userPaused
   const none: Overlay = { kind: 'none' }
 
   const cue = (c: PartnerCue) => s.partner.cue(c, partnerNow())
@@ -225,30 +306,31 @@ export function startSession(env: SessionEnv): (() => void) | null {
     const t = g.tally
     const rec = saveRecords(t.score, s.floor)
     trackFloorComplete(s.floor, { timeSeconds: t.seconds, score: t.score })
-    s.tallyOpen = true
-    setTally({
-      floor: s.floor,
-      floorName: g.level.name,
-      model: FLOORS[s.floor - 1].model,
-      hasNextFloor: s.floor < FLOORS.length,
-      timeSeconds: t.seconds,
-      parSeconds: t.parSeconds,
-      resolved: t.resolved,
-      resolvedTotal: t.problems,
-      resolvedPct: t.resolvedPct,
-      gpus: t.gpus,
-      gpusTotal: t.gpusTotal,
-      gpuPct: t.gpuPct,
-      secrets: t.secrets,
-      secretsTotal: t.secretsTotal,
-      secretPct: t.secretPct,
-      timeBonus: t.timeBonus,
-      resolvedBonus: t.resolvedBonus,
-      gpuBonus: t.gpuBonus,
-      secretBonus: t.secretBonus,
-      score: t.score,
-      best: rec.best,
-      isNewBest: rec.isNewBest,
+    setDialogs({
+      tally: {
+        floor: s.floor,
+        floorName: g.level.name,
+        model: FLOORS[s.floor - 1].model,
+        hasNextFloor: s.floor < FLOORS.length,
+        timeSeconds: t.seconds,
+        parSeconds: t.parSeconds,
+        resolved: t.resolved,
+        resolvedTotal: t.problems,
+        resolvedPct: t.resolvedPct,
+        gpus: t.gpus,
+        gpusTotal: t.gpusTotal,
+        gpuPct: t.gpuPct,
+        secrets: t.secrets,
+        secretsTotal: t.secretsTotal,
+        secretPct: t.secretPct,
+        timeBonus: t.timeBonus,
+        resolvedBonus: t.resolvedBonus,
+        gpuBonus: t.gpuBonus,
+        secretBonus: t.secretBonus,
+        score: t.score,
+        best: rec.best,
+        isNewBest: rec.isNewBest,
+      },
     })
   }
 
@@ -353,7 +435,9 @@ export function startSession(env: SessionEnv): (() => void) | null {
     if (!paused() && animating()) raf = requestAnimationFrame(frame)
   }
 
-  s.kick = () => {
+  /** Wake the loop, or redraw once if paused. */
+  const kick = () => {
+    if (stopped) return
     if (paused()) {
       // Stop at once: a frame already queued would otherwise run one more step and leave sound playing.
       cancelAnimationFrame(raf)
@@ -384,8 +468,8 @@ export function startSession(env: SessionEnv): (() => void) | null {
     // The first tap or key may be the one that starts audio.
     sound.playWhenReady('menuStart')
   }
-  s.advance = () => {
-    if (s.tallyOpen) return
+  /** Leave the title, or retry after the context window was exceeded. */
+  const advance = () => {
     if (s.mode === 'title') {
       begin()
       cue('floorStart')
@@ -395,41 +479,192 @@ export function startSession(env: SessionEnv): (() => void) | null {
       begin()
       cue('restart')
     } else return
-    s.kick()
+    kick()
   }
-  s.retry = () => {
+  const resume = () => {
+    if (!s.userPaused) return
+    s.userPaused = false
+    kick()
+  }
+  const pauseNow = () => {
+    if (!playing() || s.userPaused) return
+    s.userPaused = true
+    kick()
+  }
+
+  /**
+   * The gate every input passes: true if it may act now. Under a dialog it is
+   * ignored; otherwise it counts as input (the partner's idle clock starts
+   * over), and before play it starts the game or resumes instead of acting.
+   */
+  const gate = (reach: Reach = 'starts'): boolean => {
+    if (stopped || dialogUp()) return false
+    s.lastInputAt = performance.now()
+    if (reach === 'anywhere') return true
+    if (waiting()) {
+      if (reach === 'starts') advance()
+      return false
+    }
+    if (s.userPaused) {
+      resume()
+      return false
+    }
+    return true
+  }
+
+  const press = (starts = true) => {
+    gate(starts ? 'starts' : 'resumes')
+  }
+  const hold = (code: string, down: boolean) => {
+    if (!down) s.keys.delete(code)
+    else if (gate()) s.keys.add(code)
+  }
+  const move = (forward: number, turn: number, run: boolean) => {
+    if (forward || turn) {
+      if (!gate()) return
+      s.pad.forward = forward
+      s.pad.turn = turn
+      s.pad.run = run
+      kick()
+    } else {
+      s.pad.forward = s.pad.turn = 0
+      s.pad.run = false
+    }
+  }
+  const fire = (source: FireSource, down: boolean): boolean => {
+    if (!down) {
+      if (source === 'mouse') s.mouseFire = false
+      else s.touchFire = false
+      return false
+    }
+    if (!gate()) return false
+    if (source === 'touch') s.touchFire = true
+    else if (s.game.phase === 'playing') s.mouseFire = true
+    else return false
+    return true
+  }
+  const use = () => {
+    if (!gate()) return
+    s.useQueued = true
+    kick()
+  }
+  const pickTool = (slot: 1 | 2 | 3 | 4) => {
+    if (gate()) s.toolQueued = slot
+  }
+  const nextTool = () => {
+    if (gate()) s.toolQueued = nextToolSlot(s.game)
+  }
+  const toggleSound = () => {
+    if (!gate('anywhere')) return
+    const on = sound.toggle()
+    if (playing()) say(s.game, on ? MSG.soundOn : MSG.soundOff)
+    kick()
+  }
+  const openHelp = () => {
+    if (!gate('anywhere')) return
+    setDialogs({ help: true })
+    kick()
+  }
+  const closeHelp = () => {
+    if (stopped || !s.dialogs.help) return
+    setDialogs({ help: false })
+    kick()
+  }
+  const pause = () => {
+    if (gate('anywhere')) pauseNow()
+  }
+  const retry = () => {
+    if (stopped) return
     restartFloor(s.game)
-    s.tallyOpen = false
+    setDialogs({ tally: null })
     begin()
     cue('floorStart')
-    s.kick()
+    kick()
   }
-  s.next = () => {
-    if (s.floor >= FLOORS.length || s.game.phase !== 'complete') return
+  const next = () => {
+    if (stopped || s.floor >= FLOORS.length || s.game.phase !== 'complete') return
     const carried = carryOver(s.game)
     s.floor++
     s.ui.floor = s.floor
     s.game = fresh(s.floor, carried)
-    s.tallyOpen = false
+    setDialogs({ tally: null })
     begin()
     cue('floorStart')
-    s.kick()
+    kick()
   }
-  const playing = () => s.mode === 'game' && s.game.phase === 'playing'
-  s.pause = () => {
-    if (!playing() || s.userPaused) return
-    s.userPaused = true
-    s.kick()
+  const touchChanged = () => {
+    s.game.aimAssist = touchRef.current ? TOUCH_AIM_ASSIST : 0
+    kick()
   }
-  s.resume = () => {
-    if (!s.userPaused) return
-    s.userPaused = false
-    s.kick()
+
+  const session: Session = {
+    get screen() {
+      return screen()
+    },
+    get floor() {
+      return s.floor
+    },
+    get game() {
+      return s.game
+    },
+    get tallyOpen() {
+      return s.dialogs.tally !== null
+    },
+    get helpOpen() {
+      return s.dialogs.help
+    },
+    press,
+    hold,
+    move,
+    fire,
+    use,
+    pickTool,
+    nextTool,
+    toggleSound,
+    openHelp,
+    closeHelp,
+    pause,
+    releaseKeys: () => s.keys.clear(),
+    retry,
+    next,
+    touchChanged,
   }
+  const debug: SessionDebug = {
+    get mode() {
+      return s.mode
+    },
+    get floor() {
+      return s.floor
+    },
+    get game() {
+      return s.game
+    },
+    get ui() {
+      return s.ui
+    },
+    get tallyOpen() {
+      return s.dialogs.tally !== null
+    },
+    get helpOpen() {
+      return s.dialogs.help
+    },
+    get userPaused() {
+      return s.userPaused
+    },
+    get pad() {
+      return { ...s.pad }
+    },
+    get touchFire() {
+      return s.touchFire
+    },
+  }
+  sessionRef.current = session
+  Object.defineProperty(root, DEBUG_KEY, { value: debug, configurable: true })
+  onDialogs(s.dialogs)
 
   const onFocusIn = () => {
     focused = true
-    s.kick()
+    kick()
   }
   // A newly opened window owns the keyboard, but the MS-DOS Prompt hands
   // focus back to its input a frame after launching us. Until the user
@@ -446,7 +681,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
       }, 0)
     }
     focused = false
-    s.kick()
+    kick()
   }
   /**
    * Forget what the canvas shows, so the next paint draws in full: a browser
@@ -455,7 +690,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
   const repaint = () => {
     still.reset()
     shownScreen = -1
-    s.kick()
+    kick()
   }
   const onVisibility = () => repaint()
   const onMouseMove = (e: MouseEvent) => {
@@ -468,7 +703,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
     if (document.pointerLockElement) return
     unlockedAt.current = performance.now()
     // Esc while mouse look is on: the browser takes the key and releases the lock. Pause, as for Esc.
-    if (playing() && !paused()) s.pause()
+    if (playing() && !paused()) pauseNow()
   }
   root.addEventListener('focusin', onFocusIn)
   root.addEventListener('focusout', onFocusOut)
@@ -481,29 +716,25 @@ export function startSession(env: SessionEnv): (() => void) | null {
   const unsubs = [
     subscribe(modalEvents.ModalVisibilityChanged, ({ id: active }) => {
       modalActive = active === id
-      s.kick()
+      kick()
     }),
     subscribe(modalEvents.MinimizeModal, ({ id: target }) => {
       if (target === id) minimized = true
-      s.kick()
+      kick()
     }),
     subscribe(modalEvents.RestoreModal, ({ id: target }) => {
       if (target === id) minimized = false
-      s.kick()
+      kick()
     }),
   ]
   if (!focused && modalActive && !minimized) root.focus({ preventScroll: true })
-  s.kick()
+  kick()
 
   return () => {
     cancelAnimationFrame(raf)
-    s.kick = () => {}
-    s.advance = () => {}
-    s.retry = () => {}
-    s.next = () => {}
-    s.pause = () => {}
-    s.resume = () => {}
+    stopped = true
     sessionRef.current = null
+    delete (root as unknown as Record<string, unknown>)[DEBUG_KEY]
     root.removeEventListener('focusin', onFocusIn)
     root.removeEventListener('focusout', onFocusOut)
     document.removeEventListener('visibilitychange', onVisibility)

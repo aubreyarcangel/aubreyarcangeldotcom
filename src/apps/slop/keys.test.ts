@@ -39,8 +39,8 @@ const NOT_START_KEYS = ['NumpadAdd', 'NumpadDecimal', 'Minus', 'Backquote', 'Bac
 
 describe('routeKey: title and context exceeded', () => {
   for (const screen of ['title', 'exceeded'] as const) {
-    it(`${screen}: any letter, digit, Space, Enter or arrow advances`, () => {
-      for (const code of START_KEYS) assert.equal(kind(at(screen), code), 'advance', code)
+    it(`${screen}: any letter, digit, Space, Enter or arrow is a press (the session starts the game)`, () => {
+      for (const code of START_KEYS) assert.equal(kind(at(screen), code), 'press', code)
     })
     it(`${screen}: browser keys pass through untouched`, () => {
       for (const code of BROWSER_KEYS) assert.equal(kind(at(screen), code), 'pass', code)
@@ -107,8 +107,9 @@ describe('routeKey: playing', () => {
 
 describe('routeKey: paused by Esc', () => {
   const s = at('paused')
-  it('any letter, digit, Space, Enter or arrow resumes', () => {
-    for (const code of START_KEYS) assert.equal(kind(s, code), 'resume', code)
+  it('any letter, digit, Space, Enter or arrow is a press (the session resumes)', () => {
+    for (const code of START_KEYS) assert.equal(kind(s, code), 'press', code)
+    assert.equal(kind(s, 'KeyW', { repeat: true }), 'swallow')
   })
   it('browser keys and Shift alone pass', () => {
     for (const code of [...BROWSER_KEYS, ...NOT_START_KEYS]) assert.equal(kind(s, code), 'pass', code)

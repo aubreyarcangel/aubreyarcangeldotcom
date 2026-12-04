@@ -2,7 +2,7 @@
  * Real-browser checks for Slop 3D against a served production build, in
  * headless Chrome at desktop (1280x800, keys and mouse) and phone (375x700,
  * touch) sizes. Input is real DevTools input; game state is only READ, through
- * React's fiber on `.slop`, so a route bot can play the floor and know when to
+ * the session's debug view on `.slop` (SessionDebug), so a route bot can play the floor and know when to
  * take each screenshot. The route checks that draw something (problem,
  * tool-use, resolved, hurt, pickup) also read the game canvas's pixels in the
  * same page task as the state and compare them with what the game's own
@@ -38,6 +38,7 @@ import { FLOORS } from '../../src/apps/slop/floors.ts'
 import { LEVEL1 } from '../../src/apps/slop/level1.ts'
 import { isLive, isShown } from '../../src/apps/slop/presence.ts'
 import { newGame, POWERUP_TICS } from '../../src/apps/slop/rules.ts'
+import { DEBUG_KEY } from '../../src/apps/slop/session.ts'
 import type { Actor, Door, Entity, Game, Player } from '../../src/apps/slop/rules.ts'
 import { getSprites } from '../../src/apps/slop/sprites.ts'
 import { aimTarget, aimTargets, LINTER_RANGE, toolSlot } from '../../src/apps/slop/tools.ts'
@@ -297,20 +298,16 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   if (!canvas) throw new Error('the game window did not open')
   await sleep(300)
   await screen('01-title')
+  // window.__slop: the session's read-only debug view (SessionDebug), looked up afresh on each read.
   await c.evaluate(`(() => {
-    const el = document.querySelector('.slop')
-    const k = Object.keys(el).find((k) => k.startsWith('__reactFiber$'))
-    for (let f = el[k]; f; f = f.return) {
-      for (let h = f.memoizedState; h && typeof h === 'object' && 'next' in h; h = h.next) {
-        const ref = h.memoizedState
-        if (ref && ref.current && ref.current.game && ref.current.keys) { window.__slopRef = ref; return true }
-      }
-    }
-    throw new Error('no game session on .slop')
+    const view = () => document.querySelector('.slop')?.[${JSON.stringify(DEBUG_KEY)}]
+    if (!view()) throw new Error('no game session on .slop')
+    Object.defineProperty(window, '__slop', { get: view, configurable: true })
+    return true
   })()`)
   // On the title screen no tic has run, so the game's generator still holds the seed it was made with.
-  note(`game seed ${await c.evaluate('window.__slopRef.current.game.rng')} (--seed=${seed ?? 'random'})`)
-  const SNAP = `(() => { const s = window.__slopRef.current; const g = s.game; const p = g.player; return {
+  note(`game seed ${await c.evaluate('window.__slop.game.rng')} (--seed=${seed ?? 'random'})`)
+  const SNAP = `(() => { const s = window.__slop; const g = s.game; const p = g.player; return {
     mode: s.mode, floor: s.floor, startContext: g.floorStart.context, phase: g.phase, tallyOpen: s.tallyOpen, tic: g.tic, msg: g.message, pickupFlash: s.ui.pickupFlash, resolved: g.resolved, aimAssist: g.aimAssist, exitOn: g.exitOn,
     pushwall: g.pushwall && { ...g.pushwall },
     p: { x: p.x, y: p.y, angle: p.angle, context: p.context, tokens: p.tokens, tool: p.tool, toolFrame: p.toolFrame, keys: { ...p.keys }, tools: { ...p.tools }, damageFlash: p.damageFlash, skillTics: p.skillTics, sandboxTics: p.sandboxTics },
@@ -327,7 +324,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     const r = await c.evaluate(`(() => {
       const s = ${SNAP}
       // The wall map too (secret walls move it): the pixel checks paint the whole scene from it.
-      s.walls = Array.from(window.__slopRef.current.game.level.walls)
+      s.walls = Array.from(window.__slop.game.level.walls)
       const cv = document.querySelector('.slop canvas')
       if (cv.width !== ${SCREEN_W} || cv.height !== ${SCREEN_H}) throw new Error('the game canvas is ' + cv.width + 'x' + cv.height)
       // Copy to a canvas of our own made for reading: reading the game's canvas again and again makes Chrome warn.
@@ -379,11 +376,11 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   }
   /** Copy the page's wall map (secret walls move it) into the local copy. */
   const syncWalls = async () => {
-    const walls: number[] = await c.evaluate(`Array.from(window.__slopRef.current.game.level.walls)`)
+    const walls: number[] = await c.evaluate(`Array.from(window.__slop.game.level.walls)`)
     g.level.walls.set(walls)
   }
   const ticsIn500 = (): Promise<number> =>
-    c.evaluate(`new Promise((r) => { const t = window.__slopRef.current.game.tic; setTimeout(() => r(window.__slopRef.current.game.tic - t), 500) })`)
+    c.evaluate(`new Promise((r) => { const t = window.__slop.game.tic; setTimeout(() => r(window.__slop.game.tic - t), 500) })`)
   const windowOpen = (): Promise<boolean> => c.evaluate(`!!document.querySelector('.slop canvas')`)
   const facing = (a: { x: number; y: number }, maxDeg: number, minDeg = 0) => {
     const b = Math.abs(bearing(g, a.x, a.y))
@@ -535,7 +532,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       if (b) await c.tap(b.x, b.y)
     } else await c.press('KeyH')
     await sleep(400)
-    const opened: boolean = await c.evaluate(`!!document.querySelector('.slop-help') && window.__slopRef.current.helpOpen`)
+    const opened: boolean = await c.evaluate(`!!document.querySelector('.slop-help') && window.__slop.helpOpen`)
     const heldTics = await ticsIn500()
     await screen('2-help')
     if (phone) {
@@ -543,7 +540,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       if (b) await c.tap(b.x, b.y)
     } else await c.press('Escape')
     await sleep(400)
-    const closed: boolean = await c.evaluate(`!document.querySelector('.slop-help') && !window.__slopRef.current.helpOpen`)
+    const closed: boolean = await c.evaluate(`!document.querySelector('.slop-help') && !window.__slop.helpOpen`)
     const open = await windowOpen()
     const after = await ticsIn500()
     pass('help', opened && heldTics === 0 && closed && open && after > 0,
@@ -555,14 +552,14 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     await releaseAll()
     await c.press('Escape')
     await sleep(400)
-    const paused: boolean = await c.evaluate(`window.__slopRef.current.userPaused`)
+    const paused: boolean = await c.evaluate(`window.__slop.userPaused`)
     const pausedTics = await ticsIn500()
     const open = await windowOpen()
     await screen('3-esc-paused')
     if (phone) await c.tap(canvas.x, canvas.y - canvas.h / 4)
     else await c.press('KeyW', 40)
     await sleep(400)
-    const resumed: boolean = !(await c.evaluate(`window.__slopRef.current.userPaused`))
+    const resumed: boolean = !(await c.evaluate(`window.__slop.userPaused`))
     const after = await ticsIn500()
     pass('esc-pause', paused && pausedTics === 0 && open && resumed && after > 0,
       `Esc: paused ${paused}, tics per 0.5 s ${pausedTics}, window ${open ? 'open' : 'gone'}; ${phone ? 'tap' : 'W'}: resumed ${resumed}, tics per 0.5 s ${after}`)
@@ -575,7 +572,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     if (!pad || !fireBtn) pass('pad', false, 'no pad or CHECK button on the page')
     else {
       type Pad = { forward: number; turn: number; nub: string; fire: boolean }
-      const now = (): Promise<Pad> => c.evaluate(`({ ...window.__slopRef.current.pad, fire: window.__slopRef.current.touchFire, nub: document.querySelector('.slop-nub').style.transform })`)
+      const now = (): Promise<Pad> => c.evaluate(`({ ...window.__slop.pad, fire: window.__slop.touchFire, nub: document.querySelector('.slop-nub').style.transform })`)
       const fmt = (p: Pad) => `forward ${p.forward.toFixed(2)} turn ${p.turn.toFixed(2)}`
       const still = (p: Pad) => p.forward === 0 && p.turn === 0 && /\(0px, 0px\)/.test(p.nub)
       const top = { x: pad.x, y: pad.y - pad.h * 0.4 }
@@ -685,7 +682,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       await sleep(150)
       msg = (await snap()).msg
       await screen('4-secret-pushed')
-      for (let i = 0; i < 60 && (await c.evaluate(`!!window.__slopRef.current.game.pushwall`)); i++) await sleep(100)
+      for (let i = 0; i < 60 && (await c.evaluate(`!!window.__slop.game.pushwall`)); i++) await sleep(100)
       await syncWalls()
       const wall = (x: number, y: number) => g.level.walls[y * g.level.size + x]
       const rest = !wall(20, 53) && !wall(21, 53) && !!wall(22, 53)
