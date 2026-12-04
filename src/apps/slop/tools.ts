@@ -5,8 +5,9 @@
  * loop back while fire is held. The eval suite works on every problem in
  * the aiming cone at once; the others on the nearest.
  */
-import { BODY_HALF_WIDTH, damageProblem, effectOn, IGNORES, isDisguised, isGone, isLive, lineClear } from './actors.ts'
+import { BODY_HALF_WIDTH, damageProblem, effectOn, lineClear } from './actors.ts'
 import { MSG, rnd, say, tileGap } from './common.ts'
+import { IGNORES, isLive, toolReaches, toolStopsAt } from './presence.ts'
 import type { Actor, Game, ToolId } from './rules.ts'
 
 /** Tools in slot order (slot 1 first). */
@@ -60,7 +61,7 @@ export function aimTargets(game: Game): Aim[] {
   const cone = AIM_HALF_ANGLE + Math.max(0, game.aimAssist)
   const found: Aim[] = []
   for (const a of game.actors) {
-    if (!isLive(a) || isGone(a)) continue
+    if (!toolReaches(a)) continue
     const dx = a.x - p.x
     const dy = a.y - p.y
     const ahead = dx * c + dy * s
@@ -83,8 +84,7 @@ export const aimTarget = (game: Game): Aim | null => aimTargets(game)[0] ?? null
  * lands on it only with nothing else in the cone.
  */
 function singleTarget(aimed: Aim[], tool: ToolId): Aim | null {
-  const passes = (t: Aim) => isDisguised(t.actor) && !!IGNORES[t.actor.kind]?.includes(tool)
-  return aimed.find((t) => !passes(t)) ?? aimed[0] ?? null
+  return aimed.find((t) => toolStopsAt(t.actor, tool)) ?? aimed[0] ?? null
 }
 
 function report(game: Game, target: Actor | null, amount: number, lost = target ? effectOn(target, amount) : 0): void {

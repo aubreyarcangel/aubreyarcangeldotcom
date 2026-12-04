@@ -2,17 +2,16 @@ import {
   areaAt,
   buildAreas,
   hurtPlayer,
-  isLive,
   linkAreas,
   MIN_ACTOR_DIST,
   rebuildAreas,
   spawnProblems,
   startFlickers,
   updateProblems,
-  walkedThrough,
 } from './actors.ts'
 import type { Areas } from './actors.ts'
 import { DEG, MESSAGE_TICS, MSG, say, TAU, TIC_RATE } from './common.ts'
+import { blocksPlayer, occupiesTile } from './presence.ts'
 import { giveTokens, giveTool, selectTool, updateTool } from './tools.ts'
 
 export { MESSAGE_TICS }
@@ -362,7 +361,7 @@ export interface Actor extends Point {
   parent: number
   /** Trash Mountain: tics until it spawns its next slop. */
   spawnTics: number
-  /** Flaky Test: tics into its there-and-gone cycle (see `isGone`); 0 for every other kind. */
+  /** Flaky Test: tics into its there-and-gone cycle (see `isGone` in `presence.ts`); 0 for every other kind. */
   flicker: number
 }
 
@@ -726,7 +725,7 @@ export function blockedAt(game: Game, x: number, y: number): boolean {
     if (e.active && e.blocks && Math.abs(e.x - x) < r + 0.5 && Math.abs(e.y - y) < r + 0.5) return true
   }
   for (const a of game.actors) {
-    if (!isLive(a) || walkedThrough(a)) continue
+    if (!blocksPlayer(a)) continue
     // Overlap is a gap under MIN_ACTOR_DIST on both axes. From outside, any
     // overlap blocks; from inside, only a move that closes the gap does.
     const gap = Math.max(Math.abs(a.x - x), Math.abs(a.y - y))
@@ -745,7 +744,7 @@ export function tileOccupied(game: Game, x: number, y: number): boolean {
     if (e.active && e.blocks && Math.floor(e.x) === x && Math.floor(e.y) === y) return true
   }
   for (const a of game.actors) {
-    if (!isLive(a)) continue
+    if (!occupiesTile(a)) continue
     if ((a.tx === x && a.ty === y) || (Math.floor(a.x) === x && Math.floor(a.y) === y)) return true
   }
   return false

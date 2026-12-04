@@ -1,17 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import {
-  enter,
-  FLAKY_BLINK,
-  FLAKY_CYCLE,
-  FLAKY_GONE,
-  FLAKY_TELL,
-  FLAKY_THERE,
-  isGone,
-  isShown,
-  notice,
-  PROBLEM_SPECS,
-} from './actors.ts'
+import { enter, notice, PROBLEM_SPECS } from './actors.ts'
+import { FLAKY_BLINK, FLAKY_CYCLE, FLAKY_GONE, FLAKY_TELL, FLAKY_THERE, isGone, isShown } from './presence.ts'
 import { blockedAt, stepTic } from './rules.ts'
 import type { Game } from './rules.ts'
 import { getSprites } from './sprites.ts'

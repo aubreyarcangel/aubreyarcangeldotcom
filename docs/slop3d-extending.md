@@ -5,9 +5,10 @@ The places a new problem or floor has to reach. Tests catch a missing room list,
 ## A new problem
 
 - `rules.ts`: the `SpawnType`, its map character in `SPAWN_CHARS` and the legend.
-- `actors.ts`: `PROBLEM_SPECS`, `ATTACK`, `RESOLVING`, and `IGNORES` if some tools pass through it.
+- `actors.ts`: `PROBLEM_SPECS`, `ATTACK` and `RESOLVING`.
+- `presence.ts`: `IGNORES` if some tools do nothing to it, and any trait that changes whether it is there (a disguise, a flicker): a state predicate, then its answer to each question there (blocks the player, holds its tile, occupies its tile, a tool reaches or stops at it, drawn, attacks, senses the player), and a row in `presence.test.ts`.
 - `sprites.ts` (check with `slop:sprites`), `sound.ts`, and a row in `helpText.ts`.
-- The bots: `nearestProblem` in `scripts/slop/floor.ts`, and `browser.ts` if the problem can hide or disguise itself.
+- The bots: `worthAiming` in `scripts/slop/floor.ts` (it asks `presence.ts`, so check it still picks the right targets), and `browser.ts` if the problem can hide or disguise itself.
 - A `<problem>.test.ts`, and its entry in `docs/slop3d-text.md`.
 
 ## A new floor

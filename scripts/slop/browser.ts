@@ -30,12 +30,13 @@
 import { spawn } from 'node:child_process'
 import { existsSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { areaAt, isLive, isShown, lineClear, playerSees } from '../../src/apps/slop/actors.ts'
+import { areaAt, lineClear, playerSees } from '../../src/apps/slop/actors.ts'
 import { SCREEN_H, SCREEN_W } from '../../src/apps/slop/art.ts'
 import type { Surface } from '../../src/apps/slop/art.ts'
 import { DEG, TIC_RATE } from '../../src/apps/slop/common.ts'
 import { FLOORS } from '../../src/apps/slop/floors.ts'
 import { LEVEL1 } from '../../src/apps/slop/level1.ts'
+import { isLive, isShown } from '../../src/apps/slop/presence.ts'
 import { newGame, POWERUP_TICS } from '../../src/apps/slop/rules.ts'
 import type { Actor, Door, Entity, Game, Player } from '../../src/apps/slop/rules.ts'
 import { getSprites } from '../../src/apps/slop/sprites.ts'
@@ -264,7 +265,8 @@ interface Snap {
   /** The wall map, read by look() only. */
   walls?: number[]
   p: Pick<Player, 'x' | 'y' | 'angle' | 'context' | 'tokens' | 'tool' | 'toolFrame' | 'keys' | 'tools' | 'damageFlash' | 'skillTics' | 'sandboxTics'>
-  actors: Pick<Actor, 'x' | 'y' | 'state' | 'frame' | 'kind' | 'alerted' | 'tx' | 'ty' | 'flicker'>[]
+  /** Whole copies: the page can gain problems during play (Trash Mountain's slop), and the local list is replaced by these. */
+  actors: Actor[]
   doors: Pick<Door, 'state' | 'steps'>[]
   ents: Entity[]
 }
@@ -305,7 +307,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     mode: s.mode, floor: s.floor, startContext: g.floorStart.context, phase: g.phase, tallyOpen: s.tallyOpen, tic: g.tic, msg: g.message, pickupFlash: s.ui.pickupFlash, resolved: g.resolved, aimAssist: g.aimAssist, exitOn: g.exitOn,
     pushwall: g.pushwall && { ...g.pushwall },
     p: { x: p.x, y: p.y, angle: p.angle, context: p.context, tokens: p.tokens, tool: p.tool, toolFrame: p.toolFrame, keys: { ...p.keys }, tools: { ...p.tools }, damageFlash: p.damageFlash, skillTics: p.skillTics, sandboxTics: p.sandboxTics },
-    actors: g.actors.map((a) => ({ x: a.x, y: a.y, state: a.state, frame: a.frame, kind: a.kind, alerted: a.alerted, tx: a.tx, ty: a.ty, flicker: a.flicker })),
+    actors: g.actors.map((a) => ({ ...a })),
     doors: g.doors.map((d) => ({ state: d.state, steps: d.steps })),
     ents: g.entities.map((e) => ({ ...e })),
   } })()`
@@ -361,7 +363,8 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     Object.assign(g.player, s.p)
     g.player.area = areaAt(g, s.p.x, s.p.y, g.player.area)
     s.doors.forEach((d, i) => Object.assign(g.doors[i], d))
-    s.actors.forEach((a, i) => Object.assign(g.actors[i], a))
+    // The page's list is the source: it can be longer than the floor's start (spawned slop).
+    g.actors = s.actors
     g.entities = s.ents
     g.aimAssist = s.aimAssist
     g.exitOn = s.exitOn

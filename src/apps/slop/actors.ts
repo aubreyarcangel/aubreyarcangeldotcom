@@ -11,7 +11,8 @@
  * timings are in 70 Hz tics and distances in tiles.
  */
 import { MSG, rnd, say, TIC_RATE, tileGap, wrapAngle } from './common.ts'
-import type { Actor, ActorState, Game, Level, ProblemKind, ToolId } from './rules.ts'
+import { canAttack, FLAKY_CYCLE, holdsTile, isLive, occupiesTile, sensesPlayer } from './presence.ts'
+import type { Actor, ActorState, Game, Level, ProblemKind } from './rules.ts'
 
 // ---------------------------------------------------------------- constants
 
@@ -53,20 +54,8 @@ export const PROBLEM_SPECS: Record<
  */
 export const PACK_RANGE = 3
 
-/** Tools that do nothing to a kind of problem (the hit still costs its token). */
-export const IGNORES: Partial<Record<ProblemKind, readonly ToolId[]>> = { greenpr: ['linter', 'unittest'] }
 /** A disguised Green PR shows itself when the player comes within this many tiles. */
 export const REVEAL_TILES = 2
-
-/** A Flaky Test is there for this many tics of its cycle (1.5 s)... */
-export const FLAKY_THERE = 105
-/** ...then gone for this many (1 s). */
-export const FLAKY_GONE = 70
-export const FLAKY_CYCLE = FLAKY_THERE + FLAKY_GONE
-/** The tell: over the last this many tics before it goes, it is drawn only on alternate steps... */
-export const FLAKY_TELL = 21
-/** ...of this many tics each. */
-export const FLAKY_BLINK = 4
 
 /** Context the Overthinker's one heavy hit takes, when it lands. */
 export const OVERTHINK_HIT = 25
@@ -170,33 +159,6 @@ function between(a: number, b: number): number {
   for (let d = 1; d < 8; d += 2) if (DX[d] === dx && DY[d] === dy) return d
   return NONE
 }
-
-/** Is this problem still in play (blocking, targetable, thinking)? */
-export const isLive = (a: Actor) => a.state !== 'resolving' && a.state !== 'resolved'
-
-/**
- * Is this a Green PR still passing for a resolved file? It stands still,
- * neither sees nor hears, and does not block the player, until the player
- * comes near or a tool that works on it lands.
- */
-export const isDisguised = (a: Actor) => a.kind === 'greenpr' && !a.alerted && isLive(a)
-
-/**
- * Is this a Flaky Test in the gone part of its cycle? Gone, it is not drawn,
- * no tool can reach it and its attacks do not happen, and the player and
- * other problems pass through it; it still notices, chases and moves.
- */
-export const isGone = (a: Actor) => a.kind === 'flakytest' && isLive(a) && a.flicker >= FLAKY_THERE
-
-/** Is it drawn this tic? Not while gone, nor on alternate FLAKY_BLINK steps of the tell before it goes. */
-export function isShown(a: Actor): boolean {
-  if (a.kind !== 'flakytest' || !isLive(a)) return true
-  const tell = a.flicker - (FLAKY_THERE - FLAKY_TELL)
-  return a.flicker < FLAKY_THERE && (tell < 0 || Math.floor(tell / FLAKY_BLINK) % 2 === 0)
-}
-
-/** Does the player walk through it right now (a disguised Green PR, a gone Flaky Test)? */
-export const walkedThrough = (a: Actor) => isDisguised(a) || isGone(a)
 
 // ---------------------------------------------------------------- areas
 
@@ -575,7 +537,7 @@ export function openDoorFor(game: Game, index: number): void {
 
 /** Is tile (x, y) taken by another problem? A gone Flaky Test takes none. */
 function claimed(game: Game, self: Actor, x: number, y: number): boolean {
-  for (const o of game.actors) if (o !== self && isLive(o) && !isGone(o) && o.tx === x && o.ty === y) return true
+  for (const o of game.actors) if (o !== self && holdsTile(o) && o.tx === x && o.ty === y) return true
   return false
 }
 
@@ -691,7 +653,7 @@ function settle(game: Game, a: Actor): void {
 function thinkChase(game: Game, a: Actor): void {
   const p = game.player
   let dodge = false
-  if (!isGone(a) && lineClear(game, a.x, a.y, p.x, p.y)) {
+  if (canAttack(a) && lineClear(game, a.x, a.y, p.x, p.y)) {
     const [px, py] = playerTile(game)
     const gap = tileGap(a.tx, a.ty, px, py)
     const chance = gap === 0 || (gap === 1 && a.dist < 0.25) ? 300 : 16 / gap
@@ -761,7 +723,7 @@ function thinkDisguised(game: Game, a: Actor): void {
 
 /** A standing problem watches and listens, then reacts after a short delay. */
 function thinkStand(game: Game, a: Actor): void {
-  if (isDisguised(a)) {
+  if (!sensesPlayer(a)) {
     thinkDisguised(game, a)
     return
   }
@@ -797,7 +759,7 @@ function spawnSlop(game: Game, a: Actor): boolean {
     const y = a.ty + DY[d]
     if (!floor(x, y) || claimed(game, a, x, y)) continue
     // Nor where a problem still stands while walking out of the tile.
-    if (game.actors.some((o) => isLive(o) && Math.floor(o.x) === x && Math.floor(o.y) === y)) continue
+    if (game.actors.some((o) => occupiesTile(o) && Math.floor(o.x) === x && Math.floor(o.y) === y)) continue
     // No squeezing out between two walls on a diagonal.
     if (d & 1 && (!floor(x, a.ty) || !floor(a.tx, y))) continue
     if (Math.abs(x + 0.5 - p.x) < MIN_ACTOR_DIST && Math.abs(y + 0.5 - p.y) < MIN_ACTOR_DIST) continue
@@ -857,8 +819,7 @@ function thinkBoss(game: Game, a: Actor): void {
 // ---------------------------------------------------------------- attacks
 
 function rangedAttack(game: Game, a: Actor): void {
-  // A Flaky Test that has gone mid-attack is not there to land it.
-  if (!game.areaLinked[a.area] || isGone(a)) return
+  if (!game.areaLinked[a.area]) return
   const p = game.player
   if (!lineClear(game, a.x, a.y, p.x, p.y)) return
   const [px, py] = playerTile(game)
@@ -920,10 +881,13 @@ function updateProblem(game: Game, a: Actor): void {
   a.tics--
   while (a.tics <= 0) {
     const act = steps[a.step].act
-    if (act === 'ranged') rangedAttack(game, a)
-    else if (act === 'close') closeAttack(game, a)
-    else if (act === 'heavy') heavyAttack(game, a)
-    else if (act === 'throw') throwFiles(game, a)
+    // A Flaky Test that has gone mid-attack is not there to land it.
+    if (act && canAttack(a)) {
+      if (act === 'ranged') rangedAttack(game, a)
+      else if (act === 'close') closeAttack(game, a)
+      else if (act === 'heavy') heavyAttack(game, a)
+      else if (act === 'throw') throwFiles(game, a)
+    }
     if (++a.step >= steps.length) {
       if (a.state === 'resolving') {
         enter(a, 'resolved')

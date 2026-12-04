@@ -9,8 +9,9 @@
  * (`noteEvents`), decays the pickup flash (`decayFlash`), sets the partner
  * line, and calls `buildExtras`.
  */
-import { isShown, LOW_CONTEXT, PONDER_FRAME } from './actors.ts'
+import { LOW_CONTEXT, PONDER_FRAME } from './actors.ts'
 import { getArt } from './art.ts'
+import { isShown } from './presence.ts'
 import type { Hud, ViewExtras, WorldSprite } from './render.ts'
 import { POWERUP_TICS, RUN_FORWARD } from './rules.ts'
 import type { Actor, Game, PickupKind, ToolId } from './rules.ts'
