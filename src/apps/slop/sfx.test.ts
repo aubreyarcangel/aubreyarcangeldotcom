@@ -543,3 +543,45 @@ describe('sfx player on iOS-like contexts', () => {
     assert.ok(good.length > 0 && good.every((s) => !s.cutShort), 'the next effect plays')
   })
 })
+
+describe('sfx player and the iPhone silent switch', () => {
+  /** Give the global navigator Safari's audioSession for one test. */
+  const withAudioSession = (t: TestContext, set?: (type: string) => void) => {
+    const session = {
+      current: 'auto',
+      get type() {
+        return this.current
+      },
+      set type(v: string) {
+        set?.(v)
+        this.current = v
+      },
+    }
+    Object.defineProperty(navigator, 'audioSession', { value: session, configurable: true })
+    t.after(() => {
+      delete (navigator as { audioSession?: unknown }).audioSession
+    })
+    return session
+  }
+
+  it('makes sound media (plays in silent mode) before the context exists, and hands it back on dispose()', (t) => {
+    const madeAtSet: number[] = []
+    const session = withAudioSession(t, () => madeAtSet.push(FakeContext.made.length))
+    const { sfx } = setUp('running')
+    const made = FakeContext.made.length
+    sfx.unlock()
+    assert.equal(session.type, 'playback')
+    assert.deepEqual(madeAtSet, [made], 'set once, before the context is made')
+    sfx.dispose()
+    assert.equal(session.type, 'auto')
+  })
+
+  it('a browser that refuses the session type still gets sound', (t) => {
+    withAudioSession(t, () => {
+      throw new Error('refused')
+    })
+    const { sfx, play } = setUp('running')
+    assert.doesNotThrow(() => sfx.unlock())
+    assert.ok(play().length > 0)
+  })
+})

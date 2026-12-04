@@ -399,6 +399,21 @@ function warmUp(c: AudioContext): void {
   }
 }
 
+/**
+ * Set Safari's audio session (iOS 16.4 and later; elsewhere there is none).
+ * 'playback' makes the game's sound media, like a video, so it plays in
+ * silent mode; 'auto' hands the choice back to the browser.
+ */
+function setAudioSession(type: 'playback' | 'auto'): void {
+  const nav = typeof navigator === 'undefined' ? undefined : (navigator as { audioSession?: { type: string } })
+  if (!nav?.audioSession) return
+  try {
+    nav.audioSession.type = type
+  } catch {
+    // A browser that refuses the type: sound follows its default.
+  }
+}
+
 /** The game's effect player. `Ctor` is for tests; by default the browser's AudioContext. */
 export function createSfx(Ctor?: AudioCtor): SfxPlayer {
   let ctx: AudioContext | null = null
@@ -468,6 +483,7 @@ export function createSfx(Ctor?: AudioCtor): SfxPlayer {
         ctx = input = noise = null
         const C = find()
         if (!C) return
+        setAudioSession('playback')
         try {
           const c = new C()
           ctx = c
@@ -528,6 +544,7 @@ export function createSfx(Ctor?: AudioCtor): SfxPlayer {
       const c = ctx
       ctx = input = noise = null
       if (c && c.state !== 'closed') c.close().catch(() => {})
+      if (c) setAudioSession('auto')
     },
   }
 }
