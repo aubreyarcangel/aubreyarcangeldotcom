@@ -706,6 +706,8 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   const routeWanted = ROUTE_CHECKS.filter((k) => wanted.has(k))
   const seen: Record<string, string> = {}
   let resets = 0
+  /** Where and why the route stopped short of the tally, for the tally check's failure message. */
+  let routeShort = ''
   if (routeWanted.length) {
     const pct = (v: number) => `${Math.round(v * 100)}%`
     /** Each context loss since the last exceeded screen: when, where, and what was close. */
@@ -828,8 +830,12 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     let switchedWithEvals = false
     const t0 = Date.now()
     const untilTally = wanted.has('tally')
-    while (Date.now() - t0 < 8 * 60 * 1000) {
+    const budget = 8 * 60 * 1000
+    let lastTile = -1, movedAt = Date.now()
+    while (Date.now() - t0 < budget) {
       s = await snap()
+      const tile = Math.floor(s.p.y) * g.level.size + Math.floor(s.p.x)
+      if (tile !== lastTile) [lastTile, movedAt] = [tile, Date.now()]
       if (s.tallyOpen || s.phase === 'complete') break
       if (!untilTally && routeWanted.every((k) => seen[k] || exhausted(k))) break
       if (s.phase === 'exceeded') {
@@ -901,6 +907,10 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     }
     await releaseAll()
     s = await snap()
+    if (!s.tallyOpen && s.phase !== 'complete') {
+      const why = Date.now() - t0 >= budget ? `out of its ${budget / 1000} s` : 'stopped early'
+      routeShort = `${why} in ${roomOf(g.level, s.p.x, s.p.y)} at (${s.p.x.toFixed(1)}, ${s.p.y.toFixed(1)}), heading for ${nav.goalKey || 'nothing'}, on that tile ${((Date.now() - movedAt) / 1000).toFixed(0)} s, keys ${JSON.stringify(s.p.keys)}, ${(s.tic / TIC_RATE).toFixed(0)} s game time`
+    }
     note(`route ended: phase ${s.phase}, tally ${s.tallyOpen ? 'open' : 'closed'}, ${(s.tic / TIC_RATE).toFixed(0)} s game time, ${resets} exceeded, ${s.resolved} resolved, context ${s.p.context}, tokens ${s.p.tokens}, ${(lookMs / 1000).toFixed(1)} s looking, looks that could not judge ${JSON.stringify(skips)}`)
     for (const k of routeWanted) {
       if (k === 'tally') continue
@@ -915,7 +925,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     await sleep(800)
     const focus = await c.evaluate(`(() => { const a = document.activeElement; return { text: a?.textContent, disabled: a?.disabled, inTally: !!a?.closest('.slop-tally') } })()`)
     await screen('7a-tally')
-    if (!s.tallyOpen) pass('tally', false, `the floor was not completed (phase ${s.phase})`)
+    if (!s.tallyOpen) pass('tally', false, `the floor was not completed (phase ${s.phase})${routeShort ? `: the bot ran ${routeShort}` : ''}`)
     else {
       const floorBefore = s.floor
       if (phone) await restartAfterTally()

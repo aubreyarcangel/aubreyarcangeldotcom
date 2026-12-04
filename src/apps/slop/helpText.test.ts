@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { ABOUT_TEXT, HELP_SECTIONS, helpSectionsFor, NO_CANVAS_MESSAGE, spriteSurface } from './helpText.ts'
 import type { SpriteKey } from './helpText.ts'
+import { PROBLEM_SPECS } from './actors.ts'
+import { TOOL_SLOTS } from './tools.ts'
 
 const entries = HELP_SECTIONS.flatMap((s) => s.groups.flatMap((g) => g.entries))
 
@@ -23,7 +25,7 @@ describe('help text', () => {
 
   it('draws every sprite key from a sprite that exists', () => {
     const keyed = entries.filter((e) => e.sprite)
-    assert.equal(keyed.length, 8 + 4 + 7 + 3, 'problems, tools, pickups, keys and the switch')
+    assert.equal(keyed.length, Object.keys(PROBLEM_SPECS).length + TOOL_SLOTS.length + 7 + 3, 'problems, tools, pickups, keys and the switch')
     for (const e of keyed) {
       const s = spriteSurface(e.sprite!)
       assert.ok(s && s.w > 0 && s.h > 0 && s.px.some((p) => p !== 0), `${e.name}: no sprite for ${e.sprite}`)

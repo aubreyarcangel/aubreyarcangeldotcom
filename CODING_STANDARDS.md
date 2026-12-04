@@ -23,7 +23,7 @@ Judgment calls for reviewing a change; `npm run check` enforces the mechanical r
 ## Spec
 
 - `docs/slop3d-text.md` is the spec for game text and behavior (pickup amounts, par time, controls). A change to either updates that file in the same change.
-- New or changed player-facing text is listed in the PR for the owner's approval.
+- New or changed player-facing text is listed in the PR; the owner reviews it after it ships.
 
 ## Everywhere
 

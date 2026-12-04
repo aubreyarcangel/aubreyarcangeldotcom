@@ -31,6 +31,12 @@ describe('walls', () => {
     for (let x = 0; x < SCREEN_W; x++) if (f.px[row + x] === ceiling) open++
     assert.equal(open, 0, `${open} columns show ceiling at the top of the view`)
   })
+
+  it('have a texture for every wall id, in rules.WALL order', () => {
+    const { walls } = getArt()
+    assert.equal(walls.length, Math.max(...Object.values(WALL)) + 1, 'art.ts walls: one texture per WALL id, plus the unused 0')
+    for (const [name, id] of Object.entries(WALL)) assert.ok(walls[id].px.some((p) => p !== 0), `no texture for WALL.${name}`)
+  })
 })
 
 describe('status readouts', () => {
