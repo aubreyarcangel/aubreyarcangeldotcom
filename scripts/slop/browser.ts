@@ -40,7 +40,7 @@ import { isLive, isShown } from '../../src/apps/slop/presence.ts'
 import { newGame, POWERUP_TICS } from '../../src/apps/slop/rules.ts'
 import type { Actor, Door, Entity, Game, Player } from '../../src/apps/slop/rules.ts'
 import { getSprites } from '../../src/apps/slop/sprites.ts'
-import { aimTarget, aimTargets, toolSlot } from '../../src/apps/slop/tools.ts'
+import { aimTarget, aimTargets, LINTER_RANGE, toolSlot } from '../../src/apps/slop/tools.ts'
 import { launchChrome, sleep } from './cdp.ts'
 import type { Box, Chrome, Page } from './cdp.ts'
 import { bearing, bestToolSlot, navigate, nearestProblem, newNav, roomOf } from './floor.ts'
@@ -69,6 +69,13 @@ const PHONE_CHECKS = ['pad']
 const ROUTE_CHECKS = ['problem', 'tool-use', 'resolved', 'hurt', 'pickup', 'tally']
 /** What a pixel check found: whether the game drew it, and the numbers behind that. */
 interface Verdict { ok: boolean; /** Nothing to judge yet (the sprite is out of view, the tool idle, the flash spent): not a failure. */ inconclusive?: boolean; detail: string; /** Frames to save when it fails: what the page drew, and what the painter did. */ frames?: Record<string, Surface> }
+/**
+ * How close the route bot walks in with the linter. This and its problem range,
+ * touch radius and cadences (in steps, not tics) differ from balance.ts: this
+ * bot acts on state one round trip old and one step spans several tics, while
+ * that one sees every tic exactly. The two sets were never tuned against each other.
+ */
+const LINTER_APPROACH = LINTER_RANGE - 0.3
 /** Pixel-check thresholds: the share of expected pixels the page must have exactly (the hurt tint included: the painter draws that view, sprites and all). */
 const SPRITE_MATCH = 0.85
 const TOOL_MATCH = 0.9
@@ -350,7 +357,6 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   // (and made again from the floor's level when the page moves to another floor).
   let g = newGame(LEVEL1, { seed: 1 })
   let botFloor = 1
-  const n = g.level.size
   const sync = (s: Snap) => {
     if (s.floor !== botFloor) {
       botFloor = s.floor
@@ -417,6 +423,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
   const control = async (s: Snap) => {
     sync(s)
     const p = g.player
+    const n = g.level.size
     step++
     const want = new Set<string>()
     let use = false
@@ -442,7 +449,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       }
       // The linter needs to be close; everything else keeps a little distance, more when context is low.
       if (p.tool === 'linter') {
-        if (bd > 1.2) want.add('KeyW')
+        if (bd > LINTER_APPROACH) want.add('KeyW')
       } else if (bd < 1.6 || (p.context < 35 && bd < 3)) want.add('KeyS')
     } else {
       fireToggle = false
@@ -680,7 +687,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
       await screen('4-secret-pushed')
       for (let i = 0; i < 60 && (await c.evaluate(`!!window.__slopRef.current.game.pushwall`)); i++) await sleep(100)
       await syncWalls()
-      const wall = (x: number, y: number) => g.level.walls[y * n + x]
+      const wall = (x: number, y: number) => g.level.walls[y * g.level.size + x]
       const rest = !wall(20, 53) && !wall(21, 53) && !!wall(22, 53)
       detail = `status "${msg}"; walls at x 20/21/22 on row 53: ${wall(20, 53)}/${wall(21, 53)}/${wall(22, 53)}`
       ok = msg === 'UNDOCUMENTED FEATURE FOUND' && rest
