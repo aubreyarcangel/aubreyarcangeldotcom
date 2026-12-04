@@ -1,10 +1,11 @@
 /**
  * Key routing for the game window, kept free of the DOM so it can be tested.
- * `routeKey` turns one keydown into one action; Slop.tsx carries it out.
+ * `routeKey` says whether a keydown is the game's and which input it is;
+ * Slop.tsx hands that input to the session, whose gate decides what it may
+ * do (a start key on the title starts the game, during a pause it resumes).
  * Every action except 'pass' calls preventDefault, which also keeps the key
  * from the window frame (it ignores handled keys, so Esc does not close it).
  */
-import type { TicInput } from './rules.ts'
 
 /** Which screen the game is on when the key arrives. */
 export type Screen = 'title' | 'playing' | 'paused' | 'exceeded' | 'complete'
@@ -33,13 +34,12 @@ export type KeyAction =
   /** Esc on the tally: keep the window open and put focus on its main button. */
   | { kind: 'focusDialog' }
   | { kind: 'pause' }
-  | { kind: 'resume' }
   | { kind: 'sound' }
   | { kind: 'help' }
-  /** Leave the title, or retry after the context window was exceeded. */
-  | { kind: 'advance' }
+  /** A start key on the title, retry or paused screen: it starts the game or resumes. */
+  | { kind: 'press' }
   | { kind: 'use' }
-  | { kind: 'tool'; slot: TicInput['selectTool'] }
+  | { kind: 'tool'; slot: 1 | 2 | 3 | 4 }
   /** A held key: movement, run or the tool. */
   | { kind: 'hold'; code: string }
 
@@ -100,16 +100,13 @@ export function routeKey(state: KeyState, code: string, mods: KeyMods): KeyActio
   if (mods.ctrl || mods.alt || mods.meta) return PASS
   if (code === 'KeyM') return mods.repeat ? SWALLOW : { kind: 'sound' }
   if (code === 'KeyH') return mods.repeat ? SWALLOW : { kind: 'help' }
-  if (screen === 'title' || screen === 'exceeded') {
+  // Before play any start key is the game's, and a held one must not start it twice.
+  if (screen === 'title' || screen === 'exceeded' || screen === 'paused') {
     if (!isStartKey(code)) return PASS
-    return mods.repeat ? SWALLOW : { kind: 'advance' }
-  }
-  if (screen === 'paused') {
-    if (!isStartKey(code)) return PASS
-    return mods.repeat ? SWALLOW : { kind: 'resume' }
+    return mods.repeat ? SWALLOW : { kind: 'press' }
   }
   if (screen !== 'playing' || !GAME_CODES.has(code)) return PASS
   if (code === 'Space' || code === 'KeyE') return mods.repeat ? SWALLOW : { kind: 'use' }
-  if (code.startsWith('Digit')) return { kind: 'tool', slot: Number(code.slice(5)) as TicInput['selectTool'] }
+  if (code.startsWith('Digit')) return { kind: 'tool', slot: Number(code.slice(5)) as 1 | 2 | 3 | 4 }
   return { kind: 'hold', code }
 }

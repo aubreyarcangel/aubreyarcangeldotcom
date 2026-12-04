@@ -8,8 +8,8 @@ const PAD_DEAD = 0.15
 const PAD_RUN = 0.92
 
 export interface ControlHandlers {
-  /** Analog pad: forward and turn, each -1..1, and whether it is pushed far enough to run. */
-  pad: (forward: number, turn: number, run: boolean) => void
+  /** Analog pad: forward and turn, each -1..1, whether it is pushed far enough to run, and whether this is a new touch. */
+  pad: (forward: number, turn: number, run: boolean, fresh: boolean) => void
   fire: (down: boolean) => void
   use: () => void
   /** Pick the next owned tool. */
@@ -32,15 +32,15 @@ export function TouchControls({ on, soundOn }: { on: ControlHandlers; soundOn: b
   /** CHECK's touches not seen to lift, as padDown is for the pad. */
   const fireDown = useRef(new Set<number>())
 
-  const setPad = (forward: number, turn: number, run: boolean, nx: number, ny: number) => {
-    on.pad(forward, turn, run)
+  const setPad = (forward: number, turn: number, run: boolean, nx: number, ny: number, fresh = false) => {
+    on.pad(forward, turn, run, fresh)
     if (nubRef.current) nubRef.current.style.transform = `translate(${nx}px, ${ny}px)`
     if (padRef.current) {
       if (run) padRef.current.dataset.run = ''
       else delete padRef.current.dataset.run
     }
   }
-  const track = (e: PointerEvent<HTMLDivElement>) => {
+  const track = (e: PointerEvent<HTMLDivElement>, fresh = false) => {
     const r = padRef.current!.getBoundingClientRect()
     const radius = r.width / 2
     let dx = (e.clientX - (r.left + radius)) / radius
@@ -51,7 +51,7 @@ export function TouchControls({ on, soundOn }: { on: ControlHandlers; soundOn: b
       dy /= m
     }
     const axis = (v: number) => (Math.abs(v) < PAD_DEAD ? 0 : (v - Math.sign(v) * PAD_DEAD) / (1 - PAD_DEAD))
-    setPad(-axis(dy), axis(dx), m >= PAD_RUN, dx * radius * 0.55, dy * radius * 0.55)
+    setPad(-axis(dy), axis(dx), m >= PAD_RUN, dx * radius * 0.55, dy * radius * 0.55, fresh)
   }
   const releasePad = (e: PointerEvent<HTMLDivElement>) => {
     padDown.current.delete(e.pointerId)
@@ -121,7 +121,7 @@ export function TouchControls({ on, soundOn }: { on: ControlHandlers; soundOn: b
           capture(e)
           padDown.current.add(e.pointerId)
           padPointer.current = e.pointerId
-          track(e)
+          track(e, true)
         }}
         onPointerMove={(e) => {
           // A touch still down takes the pad back when it moves, once the touch that took it over lifts.

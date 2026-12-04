@@ -21,7 +21,7 @@ import { FLOORS } from '../../src/apps/slop/floors.ts'
 import { isLive } from '../../src/apps/slop/presence.ts'
 import { idleInput, newGame, parseLevel, playSeconds, stepTic, RUN_TURN_DEG } from '../../src/apps/slop/rules.ts'
 import type { Actor, Tally, TicInput } from '../../src/apps/slop/rules.ts'
-import { toolSlot } from '../../src/apps/slop/tools.ts'
+import { LINTER_RANGE, toolSlot } from '../../src/apps/slop/tools.ts'
 import { bestToolSlot, exitRoom, navigate, nearestProblem, newNav, roomOf, wrap } from './floor.ts'
 import { cliArgs, outDir, positiveInt, rel, usageError } from './lib.ts'
 
@@ -48,6 +48,13 @@ const lastRoom = exitRoom(level)
 const verbose = args.flags.has('verbose')
 /** Context below which the bot stops fighting in the last room and goes for DEPLOY. */
 const BAIL_CONTEXT = 50
+/**
+ * How close it walks in with the linter. This and the problem range, touch
+ * radius and cadences below differ from browser.ts, which acts on state one
+ * round trip old with several tics per step; this bot sees every tic exactly.
+ * The two sets were never tuned against each other.
+ */
+const LINTER_APPROACH = LINTER_RANGE - 0.2
 
 interface Skill {
   name: string
@@ -135,8 +142,10 @@ function play(seed: number, sk: Skill): Stats {
         const diff = turnToward(Math.atan2(target.y - p.y, target.x - p.x) + jitter)
         // It uses the tool once it believes it is on target (its own jittered aim).
         if (Math.abs(diff) < 2 * DEG) inp.fire = p.toolFrame >= 0 ? p.tool === 'evals' || p.tool === 'verifier' : !p.fireHeld
-        if (p.tool === 'linter' && bd > 1.3) inp.forward = 1
-        else if (bd < 1.6) inp.forward = -1
+        // The linter walks in and holds its ground; other tools back off when touched.
+        if (p.tool === 'linter') {
+          if (bd > LINTER_APPROACH) inp.forward = 1
+        } else if (bd < 1.6) inp.forward = -1
       }
     } else if (hurtLook > 0) {
       hurtLook--

@@ -2,7 +2,8 @@
  * Floor knowledge shared by the bots in balance.ts and browser.ts: angles,
  * breadth-first paths over tiles, the route's goals and named rooms, and the
  * route bot's decisions (which tool, which problem, where to walk). The two
- * scripts differ only in how they turn a decision into input.
+ * scripts turn decisions into input differently and keep their own ranges and
+ * timings, so their results are not directly comparable.
  */
 import { lineClear, playerSees } from '../../src/apps/slop/actors.ts'
 import { TAU } from '../../src/apps/slop/common.ts'
