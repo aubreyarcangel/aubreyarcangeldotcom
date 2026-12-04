@@ -142,8 +142,10 @@ function play(seed: number, sk: Skill): Stats {
         const diff = turnToward(Math.atan2(target.y - p.y, target.x - p.x) + jitter)
         // It uses the tool once it believes it is on target (its own jittered aim).
         if (Math.abs(diff) < 2 * DEG) inp.fire = p.toolFrame >= 0 ? p.tool === 'evals' || p.tool === 'verifier' : !p.fireHeld
-        if (p.tool === 'linter' && bd > LINTER_APPROACH) inp.forward = 1
-        else if (bd < 1.6) inp.forward = -1
+        // The linter walks in and holds its ground; other tools back off when touched.
+        if (p.tool === 'linter') {
+          if (bd > LINTER_APPROACH) inp.forward = 1
+        } else if (bd < 1.6) inp.forward = -1
       }
     } else if (hurtLook > 0) {
       hurtLook--
