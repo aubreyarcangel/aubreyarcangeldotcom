@@ -75,8 +75,11 @@ export interface Session {
   press(starts?: boolean): void
   /** A movement, run or tool key (by `e.code`) goes down or up. */
   hold(code: string, down: boolean): void
-  /** The touch pad: forward and turn, each -1..1, and whether it is pushed far enough to run. All zero is a release. */
-  move(forward: number, turn: number, run: boolean): void
+  /**
+   * The touch pad: forward and turn, each -1..1, and whether it is pushed far enough to run. All zero is a release.
+   * `fresh` marks a new touch; a touch already down moves in play but never starts or resumes.
+   */
+  move(forward: number, turn: number, run: boolean, fresh?: boolean): void
   /** The tool in hand, held or let go. A click fires only in play; returns true if this press is firing. */
   fire(source: FireSource, down: boolean): boolean
   /** Open a door or flip a switch (Space, E, USE). */
@@ -182,10 +185,11 @@ export interface SessionEnv {
  * How far past the screens before play an input reaches:
  * 'starts' (game inputs) starts the game, resumes, or acts;
  * 'resumes' resumes or acts, and on the title or retry screen does nothing;
+ * 'held' (a thumb already on the pad) acts in play and nothing else;
  * 'anywhere' (sound, help, Esc) acts on every screen.
  * A dialog stops all three.
  */
-type Reach = 'starts' | 'resumes' | 'anywhere'
+type Reach = 'starts' | 'resumes' | 'held' | 'anywhere'
 
 /** The session's own state, behind `Session`. */
 interface State {
@@ -506,7 +510,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
       return false
     }
     if (s.userPaused) {
-      resume()
+      if (reach !== 'held') resume()
       return false
     }
     return true
@@ -519,9 +523,10 @@ export function startSession(env: SessionEnv): (() => void) | null {
     if (!down) s.keys.delete(code)
     else if (gate()) s.keys.add(code)
   }
-  const move = (forward: number, turn: number, run: boolean) => {
-    if (forward || turn) {
-      if (!gate()) return
+  const move = (forward: number, turn: number, run: boolean, fresh = false) => {
+    if (fresh || forward || turn) {
+      // Only a new touch starts or resumes: a thumb still down when the context runs out must not retry by itself.
+      if (!gate(fresh ? 'starts' : 'held')) return
       s.pad.forward = forward
       s.pad.turn = turn
       s.pad.run = run

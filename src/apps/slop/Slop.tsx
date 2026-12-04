@@ -220,7 +220,7 @@ export function Slop({ id }: AppComponentProps<AppPropsMap['slop']>) {
 
   /** Touch controls: the session decides what each may do (on the title or retry screen any of them starts). */
   const controls: ControlHandlers = {
-    pad: (forward, turn, run) => send((s) => s.move(forward, turn, run)),
+    pad: (forward, turn, run, fresh) => send((s) => s.move(forward, turn, run, fresh)),
     fire: (down) => send((s) => s.fire('touch', down)),
     use: () => send((s) => s.use()),
     tool: () => send((s) => s.nextTool()),

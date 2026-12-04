@@ -137,7 +137,7 @@ type Seen = ReturnType<typeof observe>
 /** Every game input, with what it does when it acts (beside DEPLOY, holding the Unit Test). */
 const INTENTS: { name: string; act: (s: Session) => void; acted: (before: Seen, after: Seen) => boolean }[] = [
   { name: 'a held key', act: (s) => s.hold('ArrowRight', true), acted: (b, a) => a.angle !== b.angle },
-  { name: 'the pad', act: (s) => s.move(0, 1, false), acted: (b, a) => a.angle !== b.angle },
+  { name: 'a new touch on the pad', act: (s) => s.move(0, 1, false, true), acted: (b, a) => a.angle !== b.angle },
   { name: 'a click', act: (s) => void s.fire('mouse', true), acted: (b, a) => a.using || a.tokens < b.tokens },
   { name: 'CHECK', act: (s) => void s.fire('touch', true), acted: (b, a) => a.using || a.tokens < b.tokens },
   { name: 'Use', act: (s) => s.use(), acted: (b, a) => b.phase === 'playing' && a.phase === 'complete' },
@@ -243,6 +243,23 @@ describe('session gate: what each input may do', () => {
     })
   }
 
+  it('a thumb already on the pad moves in play, but does not start, retry or resume', () => {
+    const s = env().session()
+    s.move(0, 1, false)
+    assert.equal(s.screen, 'title')
+    s.press()
+    const before = observe(s.game)
+    s.move(0, 1, false)
+    env().runFrames()
+    assert.notEqual(observe(s.game).angle, before.angle)
+    s.pause()
+    s.move(0, 1, false)
+    assert.equal(s.screen, 'paused')
+    s.press()
+    s.game.phase = 'exceeded'
+    s.move(0, 1, false)
+    assert.equal(s.screen, 'exceeded')
+  })
   it('a mouse button other than the left resumes from a pause, but does not leave the title', () => {
     const s = env().session()
     s.press(false)
