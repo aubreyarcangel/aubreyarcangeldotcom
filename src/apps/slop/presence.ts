@@ -75,8 +75,8 @@ export function isShown(a: Actor): boolean {
   return a.flicker < FLAKY_THERE && (tell < 0 || Math.floor(tell / FLAKY_BLINK) % 2 === 0)
 }
 
-/** Can it start or land an attack? Not when gone. */
-export const canAttack = (a: Actor) => isLive(a) && !isGone(a)
+/** Can it start or land an attack? Not when gone; a disguised Green PR only stands. */
+export const canAttack = (a: Actor) => isLive(a) && !isDisguised(a) && !isGone(a)
 
 /** Does it watch and listen for the player? Not when disguised; a gone Flaky Test still does. */
 export const sensesPlayer = (a: Actor) => isLive(a) && !isDisguised(a)

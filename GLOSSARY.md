@@ -6,7 +6,7 @@ A small first-person corridor game in which the player resolves AI failure modes
 
 **Problem**:
 One of the AI failure modes the player resolves on a floor.
-_Avoid_: Enemy, monster, actor
+_Avoid_: Enemy, monster
 
 **Live**:
 A **Problem** that has not yet begun resolving.

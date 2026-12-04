@@ -20,12 +20,12 @@ import { gameOf } from './testkit.ts'
 // A slop at (3,2), a Green PR at (6,2) and a Flaky Test at (9,2), all far from the player.
 const HALL = ['############E#', '#............#', '#.>s..w..u...#', '#............#', '##############']
 
-const kindOf = { slop: 0, greenpr: 1, flakytest: 2 } as const
+const spawnIndex = { slop: 0, greenpr: 1, flakytest: 2 } as const
 
 /** One problem from a fresh HALL, put in a state. */
-function stateOf(kind: keyof typeof kindOf, set: (g: Game, a: Actor) => void = () => {}): Actor {
+function stateOf(kind: keyof typeof spawnIndex, set: (g: Game, a: Actor) => void = () => {}): Actor {
   const g = gameOf(HALL)
-  const a = g.actors[kindOf[kind]]
+  const a = g.actors[spawnIndex[kind]]
   assert.equal(a.kind, kind)
   if (a.kind === 'flakytest') a.flicker = 0
   set(g, a)
@@ -48,10 +48,9 @@ const answers = (a: Actor) =>
 
 describe('presence', () => {
   // One row per state, one column per question (in QUESTIONS order).
-  // A disguised Green PR only stands, so its canAttack never comes up.
   const table: [string, () => Actor, string][] = [
     ['ordinary live problem', () => stateOf('slop'), 'yes yes yes yes yes yes yes yes yes'],
-    ['disguised Green PR', () => stateOf('greenpr'), 'no  yes yes yes no  yes yes yes no '],
+    ['disguised Green PR', () => stateOf('greenpr'), 'no  yes yes yes no  yes yes no  no '],
     ['found-out Green PR', () => stateOf('greenpr', notice), 'yes yes yes yes yes yes yes yes yes'],
     ['Flaky Test there', () => stateOf('flakytest'), 'yes yes yes yes yes yes yes yes yes'],
     [
