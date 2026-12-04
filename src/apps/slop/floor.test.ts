@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { buildAreas, isLive, lineClear, packsOf } from './actors.ts'
+import { buildAreas, lineClear, packsOf } from './actors.ts'
 import { TIC_RATE, wrapAngle } from './common.ts'
 import { FLOORS } from './floors.ts'
 import { LEVEL1 } from './level1.ts'
 import { LEVEL2 } from './level2.ts'
 import { LEVEL3 } from './level3.ts'
+import { isLive } from './presence.ts'
 import {
   carryOver,
   CARRY_MIN_CONTEXT,

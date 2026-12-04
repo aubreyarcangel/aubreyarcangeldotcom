@@ -16,9 +16,9 @@
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isLive } from '../../src/apps/slop/actors.ts'
 import { DEG, TIC_RATE } from '../../src/apps/slop/common.ts'
 import { FLOORS } from '../../src/apps/slop/floors.ts'
+import { isLive } from '../../src/apps/slop/presence.ts'
 import { idleInput, newGame, parseLevel, playSeconds, stepTic, RUN_TURN_DEG } from '../../src/apps/slop/rules.ts'
 import type { Actor, Tally, TicInput } from '../../src/apps/slop/rules.ts'
 import { toolSlot } from '../../src/apps/slop/tools.ts'

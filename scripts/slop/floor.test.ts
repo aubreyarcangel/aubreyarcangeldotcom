@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { FLAKY_THERE } from '../../src/apps/slop/actors.ts'
 import { LEVEL1 } from '../../src/apps/slop/level1.ts'
+import { FLAKY_THERE } from '../../src/apps/slop/presence.ts'
 import { newGame } from '../../src/apps/slop/rules.ts'
 import type { Game } from '../../src/apps/slop/rules.ts'
 import { gameOf } from '../../src/apps/slop/testkit.ts'

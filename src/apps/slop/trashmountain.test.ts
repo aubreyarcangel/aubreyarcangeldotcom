@@ -5,12 +5,12 @@ import {
   BOSS_SPAWN_TICS,
   BOSS_SPAWN_TICS_HALF,
   damageProblem,
-  isLive,
   notice,
   PROBLEM_SPECS,
 } from './actors.ts'
 import { MSG } from './common.ts'
 import { createPartner, PARTNER_LINES } from './partner.ts'
+import { isLive } from './presence.ts'
 import { computeTally, pressUse } from './rules.ts'
 import type { Actor, Game } from './rules.ts'
 import { cuesFor } from './sound.ts'
