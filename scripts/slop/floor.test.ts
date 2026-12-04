@@ -5,7 +5,8 @@ import { LEVEL1 } from '../../src/apps/slop/level1.ts'
 import { newGame } from '../../src/apps/slop/rules.ts'
 import type { Game } from '../../src/apps/slop/rules.ts'
 import { gameOf } from '../../src/apps/slop/testkit.ts'
-import { bestToolSlot, bfs, detourPath, navigate, nearestProblem, newNav, routeGoal } from './floor.ts'
+import { FLOORS } from '../../src/apps/slop/floors.ts'
+import { bestToolSlot, bfs, detourPath, exitRoom, navigate, nearestProblem, newNav, roomOf, routeGoal } from './floor.ts'
 
 /** A corridor west to east, a locked Approval door at x 6, a key behind the start. */
 const CORRIDOR = [
@@ -185,4 +186,16 @@ describe('navigate', () => {
     assert.equal(r.key, 'exit')
     assert.equal(r.atExit, true)
   })
+})
+
+describe('rooms', () => {
+  // Bot logs name rooms by floor.ts ROOMS; a floor without an entry prints ?(x,y) everywhere.
+  for (const { level } of FLOORS) {
+    it(`${level.name}: the start, DEPLOY and every problem are in a named room`, () => {
+      const g = newGame(level)
+      const unnamed = [g.player, ...g.actors].map((a) => roomOf(level, a.x, a.y)).filter((r) => r.startsWith('?'))
+      assert.deepEqual(unnamed, [], 'add the rooms to ROOMS in scripts/slop/floor.ts')
+      assert.ok(!exitRoom(level).startsWith('?'), 'no named room beside DEPLOY')
+    })
+  }
 })

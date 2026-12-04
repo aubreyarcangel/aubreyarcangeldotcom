@@ -36,6 +36,10 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Lets anyone confirm which commit is live: curl https://aubreyarcangel.com/version.txt
+      - name: Record the commit
+        run: echo "$GITHUB_SHA" > dist/version.txt
+
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
