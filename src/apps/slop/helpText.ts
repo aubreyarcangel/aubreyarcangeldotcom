@@ -73,8 +73,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
           { name: 'CHECK', description: 'Uses the tool in hand.' },
           { name: 'USE', description: 'Opens doors and flips the DEPLOY switch.' },
           { name: 'TOOL', description: 'Switches tools.' },
-          // added: Web Audio on iPhone is muted by silent mode.
-          { name: 'SOUND', description: 'Sound on or off. On iPhone, turn off silent mode to hear it.' },
+          { name: 'SOUND', description: 'Sound on or off.' },
           // added: the ? button opens this help.
           { name: '?', description: 'This help.' },
         ],

@@ -31,7 +31,7 @@ The owner-approved spec for Slop 3D (`src/apps/slop/`). Every section above "App
 - Phone controls: a left pad (move and turn, push to the edge to run), CHECK, USE, TOOL, SOUND and `?` buttons. A new touch on the pad or CHECK always takes it over, so a lift the phone never reports cannot leave either stuck; when that touch lifts, a finger still on the control takes it back as it moves.
 - The game pauses on window blur, a hidden tab, minimize, open help and Esc.
 - Secret push walls: Use on a suspicious wall slides it two tiles.
-- Synthesized sound (Web Audio, no audio files), off by default; on iPhone it follows the silent switch. With sound saved as on, the first tap or key that starts the game also starts audio and plays the start sound.
+- Synthesized sound (Web Audio, no audio files), off by default. On iPhone (iOS 16.4 and later) it plays in silent mode, as a video does; turning it on pauses music from other apps. With sound saved as on, the first tap or key that starts the game also starts audio and plays the start sound.
 - Help opens on H or F1 on a keyboard, or the `?` button on a phone.
 
 ## Title screen
@@ -141,7 +141,7 @@ Mixed case (`helpText.ts`). Opened by H, F1 or the `?` button.
 
 **Controls, Keyboard and mouse**: Arrows / WASD: Move. Shift: Run. Space or E: Use / open. F or click: Use tool. 1 2 3 4: Pick tool. H or F1: This help. M: Sound on or off. Sound is off by default.
 
-**Controls, Phone** (listed first on a touch screen): Left pad: Moves and turns. Push it to the edge to run. CHECK: Uses the tool in hand. USE: Opens doors and flips the DEPLOY switch. TOOL: Switches tools. SOUND: Sound on or off. On iPhone, turn off silent mode to hear it. ?: This help.
+**Controls, Phone** (listed first on a touch screen): Left pad: Moves and turns. Push it to the edge to run. CHECK: Uses the tool in hand. USE: Opens doors and flips the DEPLOY switch. TOOL: Switches tools. SOUND: Sound on or off. ?: This help.
 
 **Problems**
 
