@@ -712,7 +712,7 @@ export function tileBlocks(game: Game, tx: number, ty: number): boolean {
  * resolved file it passes for, and a Flaky Test is walked through while it
  * is gone. A problem that turned solid around the player (one came back, or
  * was found out, where the player stands) does not hold them: they can walk
- * out of it.
+ * out of it, though not further in.
  */
 export function blockedAt(game: Game, x: number, y: number): boolean {
   const p = game.player
@@ -727,8 +727,10 @@ export function blockedAt(game: Game, x: number, y: number): boolean {
   }
   for (const a of game.actors) {
     if (!isLive(a) || walkedThrough(a)) continue
-    if (Math.abs(a.x - p.x) < MIN_ACTOR_DIST && Math.abs(a.y - p.y) < MIN_ACTOR_DIST) continue
-    if (Math.abs(a.x - x) < MIN_ACTOR_DIST && Math.abs(a.y - y) < MIN_ACTOR_DIST) return true
+    // Overlap is a gap under MIN_ACTOR_DIST on both axes. From outside, any
+    // overlap blocks; from inside, only a move that closes the gap does.
+    const gap = Math.max(Math.abs(a.x - x), Math.abs(a.y - y))
+    if (gap < MIN_ACTOR_DIST && gap < Math.max(Math.abs(a.x - p.x), Math.abs(a.y - p.y))) return true
   }
   return false
 }

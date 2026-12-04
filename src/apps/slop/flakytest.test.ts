@@ -234,6 +234,20 @@ describe('Flaky Test', () => {
     assert.ok(g.player.x < 9.5, `the player is still at ${g.player.x}`)
   })
 
+  it('does not let a player it comes back around walk further in, or through it', () => {
+    const g = gameOf(HALL)
+    const a = flaky(g)
+    a.reaction = 1e9
+    at(g, 10.2, 2.5, 0)
+    a.flicker = FLAKY_CYCLE - 1
+    run(g, 1)
+    assert.equal(isGone(a), false)
+    assert.equal(blockedAt(g, 10.3, 2.5), true, 'closer to its middle')
+    assert.equal(blockedAt(g, 10.1, 2.5), false, 'back out the way they came')
+    run(g, 20, { forward: 1 })
+    assert.ok(g.player.x < a.x, `walked through to ${g.player.x}`)
+  })
+
   it('lets other problems pass through it while gone, and blocks them while there', () => {
     const passes = (flicker: number) => {
       const g = gameOf(CORRIDOR)
