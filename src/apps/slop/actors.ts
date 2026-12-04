@@ -7,7 +7,8 @@
  * works toward the player tile by tile, opening plain doors on the way, and
  * attacks the player's context. Sub-agents come in packs that notice
  * together. Trash Mountain, the boss, stays put instead and spawns slop of
- * its own. All timings are in 70 Hz tics and distances in tiles.
+ * its own. Flaky Tests flicker in and out on a cycle of their own. All
+ * timings are in 70 Hz tics and distances in tiles.
  */
 import { MSG, rnd, say, TIC_RATE, tileGap, wrapAngle } from './common.ts'
 import type { Actor, ActorState, Game, Level, ProblemKind, ToolId } from './rules.ts'
@@ -44,6 +45,7 @@ export const PROBLEM_SPECS: Record<
   // Drops tokens only as the last of its pack to be resolved (see damageProblem).
   subagent: { hp: 15, chaseSpeed: 2048 * SPEED, points: 100, dropsTokens: true, opensDoors: true, feelsPain: true },
   trashmountain: { hp: 600, chaseSpeed: 0, points: 5000, dropsTokens: true, opensDoors: false, feelsPain: false },
+  flakytest: { hp: 40, chaseSpeed: 1536 * SPEED, points: 250, dropsTokens: true, opensDoors: true, feelsPain: true },
 }
 /**
  * Sub-agents whose spawn tiles are at most this many tiles apart on both
@@ -55,6 +57,16 @@ export const PACK_RANGE = 3
 export const IGNORES: Partial<Record<ProblemKind, readonly ToolId[]>> = { greenpr: ['linter', 'unittest'] }
 /** A disguised Green PR shows itself when the player comes within this many tiles. */
 export const REVEAL_TILES = 2
+
+/** A Flaky Test is there for this many tics of its cycle (1.5 s)... */
+export const FLAKY_THERE = 105
+/** ...then gone for this many (1 s). */
+export const FLAKY_GONE = 70
+export const FLAKY_CYCLE = FLAKY_THERE + FLAKY_GONE
+/** The tell: over the last this many tics before it goes, it is drawn only on alternate steps... */
+export const FLAKY_TELL = 21
+/** ...of this many tics each. */
+export const FLAKY_BLINK = 4
 
 /** Context the Overthinker's one heavy hit takes, when it lands. */
 export const OVERTHINK_HIT = 25
@@ -112,6 +124,7 @@ const ATTACK: Record<ProblemKind, readonly Step[]> = {
   overthinker: [st(0, 100, false, 'heavy'), st(1, 40)],
   subagent: [st(0, 10), st(1, 16, false, 'ranged'), st(0, 14)],
   trashmountain: [st(0, 20), st(1, 16, false, 'throw'), st(1, 10), st(0, 14)],
+  flakytest: [st(0, 20), st(1, 20, false, 'ranged'), st(0, 20)],
 }
 /** Extra halvings of a ranged attack's damage, for problems with a light touch. */
 const RANGED_SOFTEN: Partial<Record<ProblemKind, number>> = { subagent: 2 }
@@ -123,6 +136,7 @@ const RESOLVING: Record<ProblemKind, readonly Step[]> = {
   overthinker: [st(0, 18), st(1, 18), st(2, 18)],
   subagent: [st(0, 10), st(1, 10), st(2, 10)],
   trashmountain: [st(0, 24), st(1, 24), st(2, 24)],
+  flakytest: [st(0, 15), st(1, 15), st(2, 15)],
 }
 
 function stepsFor(a: Actor): readonly Step[] | null {
@@ -166,6 +180,23 @@ export const isLive = (a: Actor) => a.state !== 'resolving' && a.state !== 'reso
  * comes near or a tool that works on it lands.
  */
 export const isDisguised = (a: Actor) => a.kind === 'greenpr' && !a.alerted && isLive(a)
+
+/**
+ * Is this a Flaky Test in the gone part of its cycle? Gone, it is not drawn,
+ * no tool can reach it and its attacks do not happen, and the player and
+ * other problems pass through it; it still notices, chases and moves.
+ */
+export const isGone = (a: Actor) => a.kind === 'flakytest' && isLive(a) && a.flicker >= FLAKY_THERE
+
+/** Is it drawn this tic? Not while gone, nor on alternate FLAKY_BLINK steps of the tell before it goes. */
+export function isShown(a: Actor): boolean {
+  if (a.kind !== 'flakytest' || !isLive(a)) return true
+  const tell = a.flicker - (FLAKY_THERE - FLAKY_TELL)
+  return a.flicker < FLAKY_THERE && (tell < 0 || Math.floor(tell / FLAKY_BLINK) % 2 === 0)
+}
+
+/** Does the player walk through it right now (a disguised Green PR, a gone Flaky Test)? */
+export const walkedThrough = (a: Actor) => isDisguised(a) || isGone(a)
 
 // ---------------------------------------------------------------- areas
 
@@ -396,8 +427,18 @@ export function spawnProblems(level: Level, areas: Areas): Actor[] {
       pack: packs[i],
       parent: -1,
       spawnTics: BOSS_SPAWN_TICS,
+      flicker: 0,
     }
   })
+}
+
+/**
+ * Start each Flaky Test at its own point in the cycle, from the seeded
+ * generator, so a group of them is out of step. Draws nothing on a floor
+ * without one.
+ */
+export function startFlickers(game: Game): void {
+  for (const a of game.actors) if (a.kind === 'flakytest') a.flicker = Math.floor((rnd(game) * FLAKY_CYCLE) / 256)
 }
 
 // ---------------------------------------------------------------- state changes
@@ -532,8 +573,9 @@ export function openDoorFor(game: Game, index: number): void {
 
 // ---------------------------------------------------------------- movement
 
+/** Is tile (x, y) taken by another problem? A gone Flaky Test takes none. */
 function claimed(game: Game, self: Actor, x: number, y: number): boolean {
-  for (const o of game.actors) if (o !== self && isLive(o) && o.tx === x && o.ty === y) return true
+  for (const o of game.actors) if (o !== self && isLive(o) && !isGone(o) && o.tx === x && o.ty === y) return true
   return false
 }
 
@@ -642,11 +684,14 @@ function settle(game: Game, a: Actor): void {
   a.area = areaAt(game, a.x, a.y, a.area)
 }
 
-/** Slop, hallucinations, overthinkers and sub-agents: attack when there is a clear line, otherwise close in. */
+/**
+ * Slop, hallucinations, overthinkers, sub-agents and Flaky Tests: attack when
+ * there is a clear line, otherwise close in. A gone Flaky Test only closes in.
+ */
 function thinkChase(game: Game, a: Actor): void {
   const p = game.player
   let dodge = false
-  if (lineClear(game, a.x, a.y, p.x, p.y)) {
+  if (!isGone(a) && lineClear(game, a.x, a.y, p.x, p.y)) {
     const [px, py] = playerTile(game)
     const gap = tileGap(a.tx, a.ty, px, py)
     const chance = gap === 0 || (gap === 1 && a.dist < 0.25) ? 300 : 16 / gap
@@ -727,7 +772,7 @@ function thinkStand(game: Game, a: Actor): void {
   }
   if (!game.areaLinked[a.area]) return
   if (!game.noise && !problemSees(game, a)) return
-  a.reaction = a.kind === 'slop' ? 1 + (rnd(game) >> 2) : a.kind === 'hallucination' ? 2 : 1 + (rnd(game) >> 3)
+  a.reaction = a.kind === 'slop' || a.kind === 'flakytest' ? 1 + (rnd(game) >> 2) : a.kind === 'hallucination' ? 2 : 1 + (rnd(game) >> 3)
 }
 
 // ---------------------------------------------------------------- Trash Mountain
@@ -780,6 +825,7 @@ function spawnSlop(game: Game, a: Actor): boolean {
       pack: -1,
       parent: indexOf(game, a),
       spawnTics: 0,
+      flicker: 0,
     }
     game.actors.push(slop)
     notice(game, slop)
@@ -811,7 +857,8 @@ function thinkBoss(game: Game, a: Actor): void {
 // ---------------------------------------------------------------- attacks
 
 function rangedAttack(game: Game, a: Actor): void {
-  if (!game.areaLinked[a.area]) return
+  // A Flaky Test that has gone mid-attack is not there to land it.
+  if (!game.areaLinked[a.area] || isGone(a)) return
   const p = game.player
   if (!lineClear(game, a.x, a.y, p.x, p.y)) return
   const [px, py] = playerTile(game)
@@ -862,6 +909,7 @@ function closeAttack(game: Game, a: Actor): void {
 // ---------------------------------------------------------------- tic
 
 function updateProblem(game: Game, a: Actor): void {
+  if (a.kind === 'flakytest' && isLive(a)) a.flicker = (a.flicker + 1) % FLAKY_CYCLE
   if (a.state === 'stand') {
     thinkStand(game, a)
     return

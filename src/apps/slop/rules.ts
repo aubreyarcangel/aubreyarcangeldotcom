@@ -2,13 +2,14 @@ import {
   areaAt,
   buildAreas,
   hurtPlayer,
-  isDisguised,
   isLive,
   linkAreas,
   MIN_ACTOR_DIST,
   rebuildAreas,
   spawnProblems,
+  startFlickers,
   updateProblems,
+  walkedThrough,
 } from './actors.ts'
 import type { Areas } from './actors.ts'
 import { DEG, MESSAGE_TICS, MSG, say, TAU, TIC_RATE } from './common.ts'
@@ -93,7 +94,15 @@ export type WallId = (typeof WALL)[keyof typeof WALL]
 
 export type KeyId = 'approval' | 'api'
 export type Lock = KeyId | null
-export type SpawnType = 'slop' | 'hallucination' | 'loop' | 'greenpr' | 'overthinker' | 'subagent' | 'trashmountain'
+export type SpawnType =
+  | 'slop'
+  | 'hallucination'
+  | 'loop'
+  | 'greenpr'
+  | 'overthinker'
+  | 'subagent'
+  | 'trashmountain'
+  | 'flakytest'
 /** The kinds of problem; same as the spawn types. */
 export type ProblemKind = SpawnType
 export type ToolId = 'linter' | 'unittest' | 'evals' | 'verifier'
@@ -125,6 +134,7 @@ export type DoorState = 'closed' | 'opening' | 'open' | 'closing'
  *   'o'  overthinker problem, standing on floor
  *   'n'  sub-agent; sub-agents near each other form a pack (actors.ts packsOf)
  *   'x'  Trash Mountain (the boss): stays put, piles out more slop
+ *   'u'  Flaky Test: flickers in and out of the floor on a cycle of its own
  *   't' +8 tokens     'c' context +20%   'z' compaction (context to 100%)
  *   'm' SKILL.md (faster for 30 s)       'b' sandbox (half damage for 30 s)
  *   'g' GPU (treasure) 'f' floppy backup (+500 points)
@@ -146,7 +156,7 @@ const WALL_CHARS: Record<string, WallId> = {
 }
 const DOOR_CHARS: Record<string, Lock> = { D: null, Y: 'approval', I: 'api' }
 const KEY_CHARS: Record<string, KeyId> = { a: 'approval', k: 'api' }
-const SPAWN_CHARS: Record<string, SpawnType> = { s: 'slop', h: 'hallucination', l: 'loop', w: 'greenpr', o: 'overthinker', n: 'subagent', x: 'trashmountain' }
+const SPAWN_CHARS: Record<string, SpawnType> = { s: 'slop', h: 'hallucination', l: 'loop', w: 'greenpr', o: 'overthinker', n: 'subagent', x: 'trashmountain', u: 'flakytest' }
 const PICKUP_CHARS: Record<string, PickupKind> = {
   t: 'tokens',
   c: 'context',
@@ -347,6 +357,8 @@ export interface Actor extends Point {
   parent: number
   /** Trash Mountain: tics until it spawns its next slop. */
   spawnTics: number
+  /** Flaky Test: tics into its there-and-gone cycle (see `isGone`); 0 for every other kind. */
+  flicker: number
 }
 
 export interface Player extends Point {
@@ -586,7 +598,7 @@ export function newGame(source: Level, opts: NewGameOptions = {}): Game {
   const floorStart = { ...(opts.loadout ?? startLoadout()) }
   floorStart.tools = { ...floorStart.tools }
   const { score, context, tokens, tool } = floorStart
-  return {
+  const game: Game = {
     level,
     source,
     player: {
@@ -641,6 +653,8 @@ export function newGame(source: Level, opts: NewGameOptions = {}): Game {
     areas,
     areaLinked: new Uint8Array(Math.max(1, areas.count)),
   }
+  startFlickers(game)
+  return game
 }
 
 /**
@@ -690,9 +704,13 @@ export function tileBlocks(game: Game, tx: number, ty: number): boolean {
 /**
  * Would the player's box centered at (x, y) overlap anything solid (walls,
  * closed doors, problems)? A disguised Green PR is walked over, like the
- * resolved file it passes for.
+ * resolved file it passes for, and a Flaky Test is walked through while it
+ * is gone. A problem that turned solid around the player (one came back, or
+ * was found out, where the player stands) does not hold them: they can walk
+ * out of it.
  */
 export function blockedAt(game: Game, x: number, y: number): boolean {
+  const p = game.player
   const r = PLAYER_RADIUS
   const x0 = Math.floor(x - r)
   const x1 = Math.floor(x + r)
@@ -703,7 +721,9 @@ export function blockedAt(game: Game, x: number, y: number): boolean {
     if (e.active && e.blocks && Math.abs(e.x - x) < r + 0.5 && Math.abs(e.y - y) < r + 0.5) return true
   }
   for (const a of game.actors) {
-    if (isLive(a) && !isDisguised(a) && Math.abs(a.x - x) < MIN_ACTOR_DIST && Math.abs(a.y - y) < MIN_ACTOR_DIST) return true
+    if (!isLive(a) || walkedThrough(a)) continue
+    if (Math.abs(a.x - p.x) < MIN_ACTOR_DIST && Math.abs(a.y - p.y) < MIN_ACTOR_DIST) continue
+    if (Math.abs(a.x - x) < MIN_ACTOR_DIST && Math.abs(a.y - y) < MIN_ACTOR_DIST) return true
   }
   return false
 }

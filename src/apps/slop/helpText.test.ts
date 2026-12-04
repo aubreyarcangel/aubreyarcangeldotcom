@@ -23,7 +23,7 @@ describe('help text', () => {
 
   it('draws every sprite key from a sprite that exists', () => {
     const keyed = entries.filter((e) => e.sprite)
-    assert.equal(keyed.length, 7 + 4 + 7 + 3, 'problems, tools, pickups, keys and the switch')
+    assert.equal(keyed.length, 8 + 4 + 7 + 3, 'problems, tools, pickups, keys and the switch')
     for (const e of keyed) {
       const s = spriteSurface(e.sprite!)
       assert.ok(s && s.w > 0 && s.h > 0 && s.px.some((p) => p !== 0), `${e.name}: no sprite for ${e.sprite}`)
@@ -35,7 +35,7 @@ describe('help text', () => {
     const problems = HELP_SECTIONS.find((s) => s.id === 'problems')!.groups[0]!.entries
     assert.deepEqual(
       problems.map((e) => e.name),
-      ['Slop', 'Hallucination', 'Runaway Loop', 'Green PR', 'Overthinker', 'Sub-agent', 'Trash Mountain'],
+      ['Slop', 'Hallucination', 'Runaway Loop', 'Green PR', 'Overthinker', 'Sub-agent', 'Flaky Test', 'Trash Mountain'],
     )
   })
 

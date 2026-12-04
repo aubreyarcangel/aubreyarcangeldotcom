@@ -13,7 +13,15 @@
 import { F3, F5, Pix, blit, hash, mix, onFloor, pack, surface } from './art.ts'
 import type { Surface } from './art.ts'
 
-export type ProblemKind = 'slop' | 'hallucination' | 'loop' | 'greenpr' | 'overthinker' | 'subagent' | 'trashmountain'
+export type ProblemKind =
+  | 'slop'
+  | 'hallucination'
+  | 'loop'
+  | 'greenpr'
+  | 'overthinker'
+  | 'subagent'
+  | 'trashmountain'
+  | 'flakytest'
 export type PickupKind =
   | 'tokens'
   | 'tokens_small'
@@ -938,6 +946,116 @@ function trashSprites(resolved: Surface): ProblemSprites {
   return set
 }
 
+// ---------------------------------------------------------------- Flaky Test
+
+const FT_BOARD = '#a8784a'
+const FT_PAPER = '#f4f2e6'
+const FT_CLIP = '#b8c0cc'
+const FT_LEG = '#6a5440'
+const FT_CROSS = '#d0483c'
+
+interface FtPose {
+  bob: number
+  step: number
+  lean: number
+  /** Which rows pass: the results swap from frame to frame. */
+  flip: number
+  /** How far the loose flakes have drifted (0..3). */
+  drift: number
+  arm: 'down' | 'raise' | 'fling'
+  eyes: 'shifty' | 'squeeze'
+}
+
+/** An X of two short strokes centered on (x, y), r pixels out. */
+function cross(p: Pix, x: number, y: number, r: number, col: string, w = 1): Pix {
+  return p.line(x - r, y - r, x + r, y + r, col, w).line(x - r, y + r, x + r, y - r, col, w)
+}
+
+/**
+ * A test report on a clipboard, on stubby legs: rows of results that cannot
+ * make up their minds, green ticks and red crosses trading places, and flakes
+ * chipping off its edges. Its eyes dart about, unsure whether it passed.
+ */
+function flakyTest(o: FtPose): Surface {
+  const p = new Pix(64, 64)
+  const y = o.bob
+  const l = o.lean
+  const lift = [[0, 2], [1, 1], [2, 0], [1, 1]][o.step & 3]
+  for (const [i, lx] of [[0, 24], [1, 36]]) {
+    const up = lift[i]
+    p.rect(lx, 52, 3, 9 - up, FT_LEG).rect(lx - 1, 60 - up, 5, 2, FT_LEG)
+  }
+  // The board, its top leaning with `lean`, the paper and the clip.
+  p.poly([[16 + l, 12 + y], [47 + l, 12 + y], [48, 54], [15, 54]], FT_BOARD)
+  p.poly([[19 + l, 16 + y], [44 + l, 16 + y], [45, 51], [18, 51]], FT_PAPER)
+  p.rect(25 + l, 8 + y, 14, 7, FT_CLIP).rect(29 + l, 6 + y, 6, 3, FT_CLIP).rect(30 + l, 7 + y, 4, 1, '!#5a6070')
+  // Chips missing from its edges.
+  for (const [cx, cy] of [[16, 20], [47, 30], [15, 44], [48, 47], [41, 54]]) {
+    const sh = Math.round((l * (54 - cy)) / 44)
+    const cyy = cy + (cy < 44 ? y : 0)
+    p.set(cx + sh, cyy, null).set(cx + sh, cyy + 1, null)
+  }
+  // Thin arms, one holding up or flinging a failed result.
+  p.line(15 + l, 30 + y, 11 + l, 40 + y, FT_LEG, 2)
+  if (o.arm === 'down') p.line(48 + l, 30 + y, 52 + l, 40 + y, FT_LEG, 2)
+  else if (o.arm === 'raise') p.line(48 + l, 28 + y, 53 + l, 16 + y, FT_LEG, 2)
+  else p.line(48 + l, 30 + y, 56 + l, 32 + y, FT_LEG, 2)
+  const body = p.bake()
+
+  // The report, flat on the paper: a header rule, the face and the results.
+  const q = new Pix(64, 64)
+  q.rect(21 + l, 17 + y, 21, 1, '!#5a8ad0')
+  // Worried, darting eyes under brows raised in the middle.
+  const ey = 22 + y
+  const look = o.flip & 1 ? 1 : -1
+  for (const [k, ex] of [[0, 27 + l], [1, 36 + l]]) {
+    if (o.eyes === 'squeeze') {
+      const d = k ? -1 : 1
+      q.line(ex - 2 * d, ey - 2, ex + d, ey, '!' + INK).line(ex + d, ey, ex - 2 * d, ey + 2, '!' + INK)
+      continue
+    }
+    q.ell(ex, ey, 3.6, 3.1, '!#a8a498').ell(ex, ey, 3, 2.5, '!#ffffff')
+    q.rect(ex - 1 + look, ey - 1, 2, 2, '!' + INK)
+    if (k) q.line(ex - 2, ey - 4, ex + 2, ey - 5, '!' + INK)
+    else q.line(ex - 2, ey - 5, ex + 2, ey - 4, '!' + INK)
+  }
+  for (let x = 29; x <= 35; x++) q.set(x + l, 27 + y + ((x >> 1) & 1), '!' + INK)
+  // The results: alternate rows pass and fail, and swap with `flip`.
+  for (let r = 0; r < 4; r++) {
+    const ry = 32 + r * 5
+    const sh = Math.round((l * (54 - ry)) / 44)
+    const yy = ry + (ry < 44 ? y : 0)
+    if ((r + o.flip) & 1) cross(q, 23 + sh, yy, 1.5, '!' + FT_CROSS)
+    else tick(q, 21 + sh, yy, 1, '!' + TICK, 1)
+    q.rect(28 + sh, yy, [12, 9, 14, 10][r], 1, '!#9aa4b4')
+  }
+  const report = q.bake({ outline: null, shade: false })
+
+  // Loose flakes drifting away, and the failed result it throws.
+  const f = new Pix(64, 64)
+  const d = o.drift
+  for (const [fx, fy, c] of [[11, 18, FT_PAPER], [51, 24, FT_BOARD], [9, 48, FT_BOARD], [54, 44, FT_PAPER]] as const)
+    f.rect(fx + (fx < 32 ? -d : d), fy + d * 2, 2, 2, c)
+  if (o.arm === 'raise') cross(f.ell(54 + l, 11 + y, 6, 6, FT_PAPER), 54 + l, 11 + y, 3, '!' + FT_CROSS, 2)
+  if (o.arm === 'fling') cross(f.ell(32, 34, 8, 7, FT_PAPER), 32, 34, 4, '!' + FT_CROSS, 2)
+  const flakes = f.bake()
+  if (o.arm === 'fling') burst(flakes, 32, 34, 10, 15, '#ffb0a8')
+  return stack(body, report, flakes)
+}
+
+function flakySprites(resolved: Surface): ProblemSprites {
+  const base: FtPose = { bob: 0, step: 1, lean: 0, flip: 0, drift: 0, arm: 'down', eyes: 'shifty' }
+  const walk = [
+    { bob: 0, step: 0, lean: -1, flip: 0, drift: 0 },
+    { bob: -1, step: 1, lean: 0, flip: 1, drift: 1 },
+    { bob: 0, step: 2, lean: 1, flip: 0, drift: 2 },
+    { bob: -1, step: 3, lean: 0, flip: 1, drift: 3 },
+  ].map((w) => flakyTest({ ...base, ...w }))
+  const attack = [flakyTest({ ...base, lean: -2, arm: 'raise', flip: 1 }), flakyTest({ ...base, lean: 2, arm: 'fling' })]
+  const pain = tint(flakyTest({ ...base, eyes: 'squeeze', lean: -1, drift: 2 }), '#ff8a7a', 0.3)
+  return problem(flakyTest(base), walk, attack, pain, TICK, resolved)
+}
+
 // ---------------------------------------------------------------- pickups (32x32, placed on the floor)
 
 function chips(p: Pix, x: number, base: number, n: number, col: string, mark = false): void {
@@ -1272,6 +1390,7 @@ export function getSprites(): Sprites {
       overthinker: overthinkerSprites(resolved),
       subagent: subSprites(resolved),
       trashmountain: trashSprites(resolved),
+      flakytest: flakySprites(resolved),
     },
     pickups: {
       tokens: onFloor(pkTokens()),

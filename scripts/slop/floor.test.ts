@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { FLAKY_THERE } from '../../src/apps/slop/actors.ts'
 import { LEVEL1 } from '../../src/apps/slop/level1.ts'
 import { newGame } from '../../src/apps/slop/rules.ts'
 import type { Game } from '../../src/apps/slop/rules.ts'
 import { gameOf } from '../../src/apps/slop/testkit.ts'
-import { bestToolSlot, bfs, detourPath, navigate, newNav, routeGoal } from './floor.ts'
+import { bestToolSlot, bfs, detourPath, navigate, nearestProblem, newNav, routeGoal } from './floor.ts'
 
 /** A corridor west to east, a locked Approval door at x 6, a key behind the start. */
 const CORRIDOR = [
@@ -130,6 +131,17 @@ describe('bestToolSlot', () => {
     assert.equal(bestToolSlot(p), 4)
     p.tokens = 0
     assert.equal(bestToolSlot(p), 1)
+  })
+})
+
+describe('nearestProblem', () => {
+  it('skips a Flaky Test while it is gone', () => {
+    const g = gameOf(['#########E#', '#.>...u...#', '###########'])
+    const a = g.actors[0]
+    a.flicker = 0
+    assert.equal(nearestProblem(g, 12, 1.8)?.actor, a)
+    a.flicker = FLAKY_THERE
+    assert.equal(nearestProblem(g, 12, 1.8), null)
   })
 })
 

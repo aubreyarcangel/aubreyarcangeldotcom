@@ -5,7 +5,7 @@
  * loop back while fire is held. The eval suite works on every problem in
  * the aiming cone at once; the others on the nearest.
  */
-import { BODY_HALF_WIDTH, damageProblem, effectOn, IGNORES, isDisguised, isLive, lineClear } from './actors.ts'
+import { BODY_HALF_WIDTH, damageProblem, effectOn, IGNORES, isDisguised, isGone, isLive, lineClear } from './actors.ts'
 import { MSG, rnd, say, tileGap } from './common.ts'
 import type { Actor, Game, ToolId } from './rules.ts'
 
@@ -48,7 +48,11 @@ interface Aim {
   ahead: number
 }
 
-/** Every live problem in the aiming cone with a clear line, nearest first (ties in actor order). */
+/**
+ * Every live problem in the aiming cone with a clear line, nearest first
+ * (ties in actor order). A gone Flaky Test is not there to aim at: a use
+ * goes past it, and the Eval Suite's cone leaves it out.
+ */
 export function aimTargets(game: Game): Aim[] {
   const p = game.player
   const c = Math.cos(p.angle)
@@ -56,7 +60,7 @@ export function aimTargets(game: Game): Aim[] {
   const cone = AIM_HALF_ANGLE + Math.max(0, game.aimAssist)
   const found: Aim[] = []
   for (const a of game.actors) {
-    if (!isLive(a)) continue
+    if (!isLive(a) || isGone(a)) continue
     const dx = a.x - p.x
     const dy = a.y - p.y
     const ahead = dx * c + dy * s

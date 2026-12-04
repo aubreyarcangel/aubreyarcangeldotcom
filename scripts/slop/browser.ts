@@ -30,7 +30,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { areaAt, isLive, lineClear, playerSees } from '../../src/apps/slop/actors.ts'
+import { areaAt, isLive, isShown, lineClear, playerSees } from '../../src/apps/slop/actors.ts'
 import { SCREEN_H, SCREEN_W } from '../../src/apps/slop/art.ts'
 import type { Surface } from '../../src/apps/slop/art.ts'
 import { DEG, TIC_RATE } from '../../src/apps/slop/common.ts'
@@ -264,7 +264,7 @@ interface Snap {
   /** The wall map, read by look() only. */
   walls?: number[]
   p: Pick<Player, 'x' | 'y' | 'angle' | 'context' | 'tokens' | 'tool' | 'toolFrame' | 'keys' | 'tools' | 'damageFlash' | 'skillTics' | 'sandboxTics'>
-  actors: Pick<Actor, 'x' | 'y' | 'state' | 'frame' | 'kind' | 'alerted' | 'tx' | 'ty'>[]
+  actors: Pick<Actor, 'x' | 'y' | 'state' | 'frame' | 'kind' | 'alerted' | 'tx' | 'ty' | 'flicker'>[]
   doors: Pick<Door, 'state' | 'steps'>[]
   ents: Entity[]
 }
@@ -305,7 +305,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
     mode: s.mode, floor: s.floor, startContext: g.floorStart.context, phase: g.phase, tallyOpen: s.tallyOpen, tic: g.tic, msg: g.message, pickupFlash: s.ui.pickupFlash, resolved: g.resolved, aimAssist: g.aimAssist, exitOn: g.exitOn,
     pushwall: g.pushwall && { ...g.pushwall },
     p: { x: p.x, y: p.y, angle: p.angle, context: p.context, tokens: p.tokens, tool: p.tool, toolFrame: p.toolFrame, keys: { ...p.keys }, tools: { ...p.tools }, damageFlash: p.damageFlash, skillTics: p.skillTics, sandboxTics: p.sandboxTics },
-    actors: g.actors.map((a) => ({ x: a.x, y: a.y, state: a.state, frame: a.frame, kind: a.kind, alerted: a.alerted, tx: a.tx, ty: a.ty })),
+    actors: g.actors.map((a) => ({ x: a.x, y: a.y, state: a.state, frame: a.frame, kind: a.kind, alerted: a.alerted, tx: a.tx, ty: a.ty, flicker: a.flicker })),
     doors: g.doors.map((d) => ({ state: d.state, steps: d.steps })),
     ents: g.entities.map((e) => ({ ...e })),
   } })()`
@@ -863,7 +863,7 @@ async function runChecks(c: Page, size: Size): Promise<void> {
           noteLoss(s)
         }
       }
-      const live = g.actors.find((a) => isLive(a) && playerSees(g, a) && dist(a) < 7 && facing(a, 12))
+      const live = g.actors.find((a) => isLive(a) && isShown(a) && playerSees(g, a) && dist(a) < 7 && facing(a, 12))
       if (live) await looked(await capture('problem', `${live.kind} (${live.state}) ${dist(live).toFixed(1)} tiles ahead in ${roomOf(g.level, p.x, p.y)}`, () => verifyActor(g.actors.indexOf(live), false), true))
       const aim = p.toolFrame >= 0 && p.toolFrame <= 1 && p.tool !== 'linter' ? aimTarget(g) : null
       if (aim && aim.ahead < 5) await looked(await capture('tool-use', `${p.tool} frame ${p.toolFrame} aimed at ${aim.actor.kind} (${aim.actor.state})`, verifyToolFrame, false))

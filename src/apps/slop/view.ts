@@ -9,7 +9,7 @@
  * (`noteEvents`), decays the pickup flash (`decayFlash`), sets the partner
  * line, and calls `buildExtras`.
  */
-import { LOW_CONTEXT, PONDER_FRAME } from './actors.ts'
+import { isShown, LOW_CONTEXT, PONDER_FRAME } from './actors.ts'
 import { getArt } from './art.ts'
 import type { Hud, ViewExtras, WorldSprite } from './render.ts'
 import { POWERUP_TICS, RUN_FORWARD } from './rules.ts'
@@ -184,10 +184,11 @@ export function buildExtras(game: Game, ui: ViewUi): ViewExtras {
   const out = ui.extras
   const p = game.player
 
-  // World sprites: every problem (resolved ones stay on the floor) and every active key or pickup.
+  // World sprites: every problem (resolved ones stay on the floor; a Flaky Test only while shown) and every active key or pickup.
   let n = 0
   const pool = ui.pool
   for (const a of game.actors) {
+    if (!isShown(a)) continue
     const s = pooled(pool, n++, art.keys.api)
     s.x = a.x
     s.y = a.y
