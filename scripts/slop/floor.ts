@@ -4,12 +4,13 @@
  * route bot's decisions (which tool, which problem, where to walk). The two
  * scripts differ only in how they turn a decision into input.
  */
-import { IGNORES, isDisguised, isLive, lineClear, playerSees } from '../../src/apps/slop/actors.ts'
+import { IGNORES, isDisguised, isGone, isLive, lineClear, playerSees } from '../../src/apps/slop/actors.ts'
 import { TAU } from '../../src/apps/slop/common.ts'
 import { DIRS } from '../../src/apps/slop/rules.ts'
 import type { Actor, Entity, Game, KeyId, Level, Player } from '../../src/apps/slop/rules.ts'
 import { LEVEL1 } from '../../src/apps/slop/level1.ts'
 import { LEVEL2 } from '../../src/apps/slop/level2.ts'
+import { LEVEL3 } from '../../src/apps/slop/level3.ts'
 import { TOOL_SLOTS } from '../../src/apps/slop/tools.ts'
 
 
@@ -112,7 +113,8 @@ export const bestToolSlot = (p: Player): 1 | 2 | 3 | 4 => (p.tokens > 0 ? (p.too
 /**
  * The nearest live problem the bot reacts to: one in view within `range`
  * tiles, or one within `touch` tiles with a clear line (behind or beside it),
- * leaving out a disguised Green PR and any its best tool would not affect.
+ * leaving out a disguised Green PR, a Flaky Test while it is gone, and any
+ * its best tool would not affect.
  * Returns the actor and its distance, or null.
  */
 export function nearestProblem(g: Game, range: number, touch: number): { actor: Actor; dist: number } | null {
@@ -120,8 +122,8 @@ export function nearestProblem(g: Game, range: number, touch: number): { actor: 
   let best: Actor | null = null
   let bd = 1e9
   for (const a of g.actors) {
-    // A disguised Green PR goes unnoticed, and one its best tool cannot touch is left alone.
-    if (!isLive(a) || isDisguised(a) || IGNORES[a.kind]?.includes(TOOL_SLOTS[bestToolSlot(p) - 1])) continue
+    // A disguised Green PR goes unnoticed, as does a gone Flaky Test, and one its best tool cannot touch is left alone.
+    if (!isLive(a) || isDisguised(a) || isGone(a) || IGNORES[a.kind]?.includes(TOOL_SLOTS[bestToolSlot(p) - 1])) continue
     const d = Math.hypot(a.x - p.x, a.y - p.y)
     if (d > range || d >= bd) continue
     if (!(playerSees(g, a) || (d < touch && lineClear(g, p.x, p.y, a.x, a.y)))) continue
@@ -202,10 +204,26 @@ const ROOMS2: Room[] = [
   ['release room', 31, 3, 60, 13],
 ]
 
+/** Named rooms of floor 3. */
+const ROOMS3: Room[] = [
+  ['on-call bridge', 3, 50, 14, 60],
+  ['production hall', 3, 30, 40, 48],
+  ['change board', 42, 38, 60, 48],
+  ['floppy closet', 50, 50, 56, 54],
+  ['APPROVE? door', 20, 29, 20, 29],
+  ['canary cages', 3, 15, 29, 28],
+  ['secrets vault', 31, 15, 44, 27],
+  ['SKILL.md closet', 46, 21, 52, 26],
+  ['incident room', 3, 3, 48, 13],
+  ['release booth', 50, 3, 60, 13],
+  ['rollout ramp', 54, 15, 60, 33],
+]
+
 /** By level name, so a variant of a floor (balance.ts VARIANT) keeps its rooms. */
 const ROOMS = new Map<string, Room[]>([
   [LEVEL1.name, ROOMS1],
   [LEVEL2.name, ROOMS2],
+  [LEVEL3.name, ROOMS3],
 ])
 
 /** The named room of `level` at (x, y), or `?(x,y)`. */

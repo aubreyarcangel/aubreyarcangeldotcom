@@ -114,6 +114,11 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
             sprite: 'problem:subagent',
           },
           {
+            name: 'Flaky Test',
+            description: 'Passes. Fails. Passes. Only there some of the time, so catch it while it is.',
+            sprite: 'problem:flakytest',
+          },
+          {
             name: 'Trash Mountain',
             description: 'The boss. A backlog of unreviewed generated files, folded into one very large pile.',
             sprite: 'problem:trashmountain',

@@ -118,6 +118,7 @@ const ALERT: Record<ProblemKind, SfxName | null> = {
   overthinker: 'slopAlert',
   subagent: 'loopAlert',
   trashmountain: 'slopAlert',
+  flakytest: 'slopAlert',
 }
 const ATTACK: Record<ProblemKind, SfxName> = {
   slop: 'slopAttack',
@@ -128,6 +129,7 @@ const ATTACK: Record<ProblemKind, SfxName> = {
   subagent: 'loopAttack',
   // Trash Mountain flings files the way slop does, only more of them.
   trashmountain: 'slopAttack',
+  flakytest: 'slopAttack',
 }
 /** The floor-complete jingle starts this long after the DEPLOY switch. */
 const JINGLE_DELAY = 0.45

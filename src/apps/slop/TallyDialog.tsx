@@ -105,7 +105,7 @@ export function TallyDialog({ tally: t, onNext, onRetry }: TallyDialogProps) {
             Retry Floor
           </button>
         </div>
-        {!hasNextFloor && <p className='tally-note'>More floors coming soon.</p>}
+        {!hasNextFloor && <p className='tally-note'>{"That's every floor. Production is stable. For now."}</p>}
       </div>
     </div>
   )

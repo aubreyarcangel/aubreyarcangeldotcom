@@ -11,6 +11,7 @@ import { surface, fillRect, pack, SCREEN_W, SCREEN_H } from '../../src/apps/slop
 import type { Surface } from '../../src/apps/slop/art.ts'
 import { LEVEL1 } from '../../src/apps/slop/level1.ts'
 import { LEVEL2 } from '../../src/apps/slop/level2.ts'
+import { LEVEL3 } from '../../src/apps/slop/level3.ts'
 import { createPainter, blankHud } from '../../src/apps/slop/render.ts'
 import type { Hud, ViewExtras, WorldSprite } from '../../src/apps/slop/render.ts'
 import { idleInput, newGame, stepTic, PUSH_TICS } from '../../src/apps/slop/rules.ts'
@@ -31,8 +32,8 @@ const sp = getSprites()
 const P = sp.problems
 const painter = createPainter()
 const frame = surface(SCREEN_W, SCREEN_H)
-const game = newGame(LEVEL1)
-const game2 = newGame(LEVEL2)
+const games = [newGame(LEVEL1), newGame(LEVEL2), newGame(LEVEL3)]
+const game = games[0]
 const written: string[] = []
 const save = (s: Surface, name: string, k = K) => written.push(writePng(s, join(OUT, `${name}.png`), k))
 
@@ -57,14 +58,14 @@ interface View {
   over?: (frame: Surface) => void
   /** Door opening, 0 (closed) .. 64 (open), for every door. */
   doors?: number
-  /** Floor 2 instead of floor 1, drawn with its own problems and pickups unless `sprites` is given. */
-  floor2?: boolean
+  /** Floor 2 or 3 instead of floor 1, drawn with its own problems and pickups unless `sprites` is given. */
+  floor?: 2 | 3
 }
 function view(v: View) {
-  const g = v.floor2 ? game2 : game
+  const g = games[(v.floor ?? 1) - 1]
   ;[g.player.x, g.player.y, g.player.angle] = v.at
   for (const d of g.doors) d.steps = v.doors ?? 0
-  const ex: ViewExtras = { sprites: v.sprites ?? (v.floor2 ? buildExtras(g, createViewUi(2)).sprites : []), toolView: sp.tools.unittest.idle, hurtFlash: 0, pickupFlash: 0, hud: hud(v.hud), ...v.extras }
+  const ex: ViewExtras = { sprites: v.sprites ?? (v.floor ? buildExtras(g, createViewUi(v.floor)).sprites : []), toolView: sp.tools.unittest.idle, hurtFlash: 0, pickupFlash: 0, hud: hud(v.hud), ...v.extras }
   painter.paint(frame, g, ex, { kind: 'none' })
   v.over?.(frame)
   save(frame, v.name)
@@ -143,14 +144,18 @@ view({ name: 'view-i-overlong-message', at: [3.5, Y, 0], hud: { message: 'A MESS
 
 // ---- floor 2: its walls (pipeline panels, QA lab tiles, conveyors) and the release room.
 const DEG = Math.PI / 180
-view({ name: 'view-f2-build-hall', floor2: true, at: [33.5, 46.5, 150 * DEG], hud: { floor: 2 } })
-view({ name: 'view-f2-qa-lab', floor2: true, at: [33.5, 28.5, -45 * DEG], hud: { floor: 2 } })
-view({ name: 'view-f2-assembly', floor2: true, at: [4.5, 47.5, -60 * DEG], hud: { floor: 2 } })
-view({ name: 'view-f2-release-room', floor2: true, at: [44.5, 11.5, -60 * DEG], hud: { floor: 2 } })
-view({ name: 'view-f2-boss', floor2: true, at: [41.5, 9.5, 10 * DEG], hud: { floor: 2 } })
-view({ name: 'view-f2-pack', floor2: true, at: [38.5, 44.5, -90 * DEG], hud: { floor: 2 } })
-view({ name: 'view-f2-overthinker', floor2: true, at: [33.5, 22.5, 0], hud: { floor: 2 } })
-view({ name: 'view-f2-green-pr', floor2: true, at: [10.5, 20.5, -60 * DEG], hud: { floor: 2 } })
+view({ name: 'view-f2-build-hall', floor: 2, at: [33.5, 46.5, 150 * DEG], hud: { floor: 2 } })
+view({ name: 'view-f2-qa-lab', floor: 2, at: [33.5, 28.5, -45 * DEG], hud: { floor: 2 } })
+view({ name: 'view-f2-assembly', floor: 2, at: [4.5, 47.5, -60 * DEG], hud: { floor: 2 } })
+view({ name: 'view-f2-release-room', floor: 2, at: [44.5, 11.5, -60 * DEG], hud: { floor: 2 } })
+view({ name: 'view-f2-boss', floor: 2, at: [41.5, 9.5, 10 * DEG], hud: { floor: 2 } })
+view({ name: 'view-f2-pack', floor: 2, at: [38.5, 44.5, -90 * DEG], hud: { floor: 2 } })
+view({ name: 'view-f2-overthinker', floor: 2, at: [33.5, 22.5, 0], hud: { floor: 2 } })
+view({ name: 'view-f2-green-pr', floor: 2, at: [10.5, 20.5, -60 * DEG], hud: { floor: 2 } })
+view({ name: 'view-f3-hall', floor: 3, at: [8.5, 47.5, -60 * DEG], hud: { floor: 3 } })
+view({ name: 'view-f3-canary', floor: 3, at: [20.5, 27.5, -100 * DEG], hud: { floor: 3 } })
+view({ name: 'view-f3-incident', floor: 3, at: [8.5, 12.5, -30 * DEG], hud: { floor: 3 } })
+view({ name: 'view-f3-ramp', floor: 3, at: [57.5, 16.5, 90 * DEG], hud: { floor: 3 } })
 
 // ---- the kitchenette's secret wall (20,53), pushed east from (19,53) by the real rules, caught mid-slide.
 {

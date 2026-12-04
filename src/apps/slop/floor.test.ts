@@ -5,6 +5,7 @@ import { TIC_RATE, wrapAngle } from './common.ts'
 import { FLOORS } from './floors.ts'
 import { LEVEL1 } from './level1.ts'
 import { LEVEL2 } from './level2.ts'
+import { LEVEL3 } from './level3.ts'
 import {
   carryOver,
   CARRY_MIN_CONTEXT,
@@ -243,9 +244,77 @@ describe('level 2 layout', () => {
   })
 })
 
+describe('level 3 layout', () => {
+  const lv = LEVEL3
+  const n = lv.size
+  const count = (item: PickupKind) => lv.pickups.filter((p) => p.item === item).length
+  const idx = (p: Point) => Math.floor(p.y) * n + Math.floor(p.x)
+  const all = reachable(lv, lv.start, { approval: true, api: true })
+  const sealed = reachable(lv, lv.start, { approval: true, api: true }, { pushWalls: false })
+  const inSecret = (p: Point) => !sealed[idx(p)]
+
+  it('has the planned counts and par', () => {
+    assert.deepEqual(
+      ['tokens', 'context', 'compaction', 'skill', 'sandbox', 'gpu', 'floppy', 'tool_evals', 'tool_verifier'].map((k) =>
+        count(k as PickupKind),
+      ),
+      [15, 7, 1, 1, 1, 5, 1, 1, 1],
+    )
+    assert.equal(lv.secrets.length, 2)
+    assert.equal(lv.parSeconds, 110)
+  })
+
+  it('everything is reachable with the keys; the floppy disk and SKILL.md only by pushing walls', () => {
+    for (const p of [...lv.pickups, ...lv.keys, ...lv.spawns]) assert.equal(all[idx(p)], 1, `${p.x},${p.y}`)
+    assert.deepEqual(lv.pickups.filter(inSecret).map((p) => p.item).sort(), ['floppy', 'skill'])
+    for (const s of lv.spawns) assert.ok(!inSecret(s), 'no problems in secrets')
+  })
+
+  it('holds every kind of problem: eight Flaky Tests, two packs of three, two Overthinkers, three Green PRs, Trash Mountain', () => {
+    const kinds: Record<string, number> = {}
+    for (const sp of lv.spawns) kinds[sp.type] = (kinds[sp.type] ?? 0) + 1
+    assert.deepEqual(
+      [kinds.slop, kinds.hallucination, kinds.loop, kinds.subagent, kinds.overthinker, kinds.greenpr, kinds.trashmountain, kinds.flakytest],
+      [8, 2, 5, 6, 2, 3, 1, 8],
+    )
+    const packs = packsOf(lv, buildAreas(lv)).filter((k) => k >= 0)
+    assert.deepEqual(
+      [...new Set(packs)].map((k) => packs.filter((x) => x === k).length),
+      [3, 3],
+    )
+  })
+
+  it('Trash Mountain stands in the incident room, in view just inside both doors in, with open floor around it', () => {
+    const boss = lv.spawns.find((sp) => sp.type === 'trashmountain')!
+    const g = newGame(lv)
+    for (const [x, y] of [[10, 13], [38, 13]]) assert.ok(lineClear(g, x + 0.5, y + 0.5, boss.x, boss.y), `seen from ${x},${y}`)
+    for (let y = Math.floor(boss.y) - 1; y <= Math.floor(boss.y) + 1; y++)
+      for (let x = Math.floor(boss.x) - 1; x <= Math.floor(boss.x) + 1; x++) assert.equal(lv.walls[y * n + x], 0, `wall at ${x},${y}`)
+  })
+
+  it('the eval suite is early: in reach of the start with no keys', () => {
+    const evals = lv.pickups.find((p) => p.item === 'tool_evals')!
+    assert.equal(reachable(lv, lv.start, {})[idx(evals)], 1)
+  })
+
+  it('the Approval, then the API key, then DEPLOY, each behind the one before', () => {
+    const key = (k: KeyId) => idx(lv.keys.find((e) => e.key === k)!)
+    const beside = (r: Uint8Array) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => r[(lv.exit.y + dy) * n + lv.exit.x + dx])
+    const none = reachable(lv, lv.start, {})
+    const approval = reachable(lv, lv.start, { approval: true })
+    assert.deepEqual([none[key('approval')], none[key('api')], approval[key('api')]], [1, 0, 1])
+    assert.deepEqual([beside(none), beside(approval), beside(all)], [false, false, true])
+  })
+
+  it('pickups never share a tile with a key, a spawn or the start', () => {
+    const taken = new Set([...lv.keys, ...lv.spawns, lv.start].map(idx))
+    for (const p of lv.pickups) assert.ok(!taken.has(idx(p)), `${p.item} at ${p.x},${p.y}`)
+  })
+})
+
 describe('the floor list', () => {
-  it('runs Floor 1 then Floor 2, each with its own model line', () => {
-    assert.deepEqual(FLOORS.map((f) => f.level), [LEVEL1, LEVEL2])
+  it('runs Floor 1, Floor 2, then Floor 3, each with its own model line', () => {
+    assert.deepEqual(FLOORS.map((f) => f.level), [LEVEL1, LEVEL2, LEVEL3])
     assert.equal(new Set(FLOORS.map((f) => f.model)).size, FLOORS.length)
     for (const f of FLOORS) assert.ok(f.model.length <= 28)
   })

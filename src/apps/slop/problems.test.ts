@@ -32,6 +32,7 @@ describe('problem spawns', () => {
       ['h', 'hallucination', 50],
       ['l', 'loop', 1],
       ['n', 'subagent', 15],
+      ['u', 'flakytest', 40],
     ] as const) {
       const g = gameOf(hall(c))
       const a = problem(g)
@@ -310,7 +311,7 @@ describe('resolving', () => {
   })
 
   it('resolves into a tidy file: points, a token drop, three frames, then a non-blocking decoration', () => {
-    for (const [c, kind] of [['s', 'slop'], ['h', 'hallucination'], ['l', 'loop'], ['n', 'subagent']] as const) {
+    for (const [c, kind] of [['s', 'slop'], ['h', 'hallucination'], ['l', 'loop'], ['n', 'subagent'], ['u', 'flakytest']] as const) {
       const g = gameOf(hall(c))
       const a = problem(g)
       notice(g, a)

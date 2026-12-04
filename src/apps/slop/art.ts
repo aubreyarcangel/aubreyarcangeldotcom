@@ -442,6 +442,45 @@ function texLab(): Surface {
   return p.bake(flat)
 }
 
+/** Production hall: dark block wall, a lit PROD sign, cable tray and a hazard stripe. */
+function texHall(): Surface {
+  const p = new Pix(64, 64)
+  p.rect(0, 0, 64, 64, '#2a3140')
+  for (let y = 0; y < 48; y += 8) {
+    p.rect(0, y, 64, 1, '!#20262f')
+    for (let x = (y >> 3) & 1 ? 8 : 0; x < 64; x += 16) p.rect(x, y, 1, 8, '!#20262f')
+  }
+  p.rect(0, 4, 64, 3, '#5a6474').rect(0, 5, 64, 1, '!#3c4450')
+  for (let x = 2; x < 64; x += 5) p.rect(x, 7, 1, 2, '!#ffc23a')
+  p.rect(16, 16, 32, 13, '!#14181e').rect(17, 17, 30, 11, '!#3a1010').txt('PROD', 20, 19, '!#ff5a4a', F5)
+  for (const x of [8, 54]) p.rect(x, 20, 2, 2, '!#47f07a')
+  p.rect(0, 48, 64, 8, '#d8a830')
+  for (let x = -8; x < 64; x += 8) p.poly([[x, 56], [x + 4, 48], [x + 8, 48], [x + 4, 56]], '!#1c1c1c')
+  p.rect(0, 56, 64, 8, '#20262f')
+  return p.bake(flat)
+}
+
+/** Incident room: a monitor wall, one graph spiking, the others flat and green. */
+function texNoc(): Surface {
+  const p = new Pix(64, 64)
+  p.rect(0, 0, 64, 64, '#1c2028')
+  const screens: [number, number][] = [[3, 4], [33, 4], [3, 30], [33, 30]]
+  for (const [i, [x, y]] of screens.entries()) {
+    p.rect(x, y, 28, 22, '#3c4450').rect(x + 2, y + 2, 24, 18, '!#0b1410')
+    for (let gx = x + 2; gx < x + 26; gx += 6) p.rect(gx, y + 2, 1, 18, '!#13241a')
+    const spike = i === 1
+    let py = y + 14
+    for (let k = 0; k < 24; k++) {
+      const ny = spike ? (k >= 12 && k < 16 ? y + 4 : y + 14 - (k % 3 === 0 ? 1 : 0)) : y + 14 - (hash(i, k) % 3)
+      p.line(x + 2 + k, py, x + 3 + k, ny, spike && k >= 11 && k < 16 ? '!#ff5a4a' : '!#47f07a')
+      py = ny
+    }
+  }
+  p.rect(0, 56, 64, 8, '#2c333d')
+  for (let x = 4; x < 64; x += 12) p.rect(x, 58, 6, 2, '!#4fb6ff')
+  return p.bake(flat)
+}
+
 /** Approvals office: beige wall, dado rail, a pinned review checklist. */
 function texOffice(): Surface {
   const p = new Pix(64, 64)
@@ -580,7 +619,7 @@ export function getArt(): Art {
   if (art) return art
   const panel = texPanel()
   art = {
-    walls: [panel, panel, texRack(), texCrate(), texBay(), texConveyor(), texOffice(), texVault(), texDeploy(false), texPipeline(), texLab()],
+    walls: [panel, panel, texRack(), texCrate(), texBay(), texConveyor(), texOffice(), texVault(), texDeploy(false), texPipeline(), texLab(), texHall(), texNoc()],
     deployOn: texDeploy(true),
     doors: { plain: texDoorPlain(), approval: texDoorApproval(), api: texDoorApi() },
     jamb: texJamb(),
