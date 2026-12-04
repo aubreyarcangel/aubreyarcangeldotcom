@@ -12,16 +12,8 @@
  */
 import { F3, F5, Pix, blit, hash, mix, onFloor, pack, surface } from './art.ts'
 import type { Surface } from './art.ts'
+import type { ProblemKind } from './rules.ts'
 
-export type ProblemKind =
-  | 'slop'
-  | 'hallucination'
-  | 'loop'
-  | 'greenpr'
-  | 'overthinker'
-  | 'subagent'
-  | 'trashmountain'
-  | 'flakytest'
 export type PickupKind =
   | 'tokens'
   | 'tokens_small'

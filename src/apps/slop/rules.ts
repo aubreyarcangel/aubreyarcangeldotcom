@@ -9,7 +9,7 @@ import {
   startFlickers,
   updateProblems,
 } from './actors.ts'
-import type { Areas } from './actors.ts'
+import type { AlertingKind, Areas } from './actors.ts'
 import { DEG, MESSAGE_TICS, MSG, say, TAU, TIC_RATE } from './common.ts'
 import { blocksPlayer, occupiesTile } from './presence.ts'
 import { giveTokens, giveTool, selectTool, updateTool } from './tools.ts'
@@ -453,7 +453,8 @@ export type GameEvent =
   | { type: 'toolMissed'; tool: ToolId }
   | { type: 'toolChanged'; tool: ToolId }
   | { type: 'outOfTokens' }
-  | { type: 'alerted'; kind: ProblemKind; actor: number }
+  /** Only kinds whose spec `alerts` raise it. */
+  | { type: 'alerted'; kind: AlertingKind; actor: number }
   | { type: 'attack'; kind: ProblemKind; actor: number; hit: boolean }
   | { type: 'pain'; kind: ProblemKind; actor: number }
   | { type: 'resolved'; kind: ProblemKind; actor: number }

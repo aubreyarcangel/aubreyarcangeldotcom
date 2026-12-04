@@ -7,7 +7,8 @@
 import { getArt } from './art.ts'
 import type { Surface } from './art.ts'
 import { getSprites } from './sprites.ts'
-import type { PickupKind, ProblemKind, ToolKind } from './sprites.ts'
+import type { ProblemKind } from './rules.ts'
+import type { PickupKind, ToolKind } from './sprites.ts'
 
 export type SpriteKey =
   | `problem:${ProblemKind}`

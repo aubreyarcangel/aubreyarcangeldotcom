@@ -32,49 +32,6 @@ export const crossedLowContext = (before: number, after: number) => before >= LO
 export const DAMAGE_FLASH_MAX = 60
 
 const SPEED = 1 / 65536
-/** Static numbers per kind of problem. Speeds are tiles per tic. */
-export const PROBLEM_SPECS: Record<
-  ProblemKind,
-  { hp: number; chaseSpeed: number; points: number; dropsTokens: boolean; opensDoors: boolean; feelsPain: boolean }
-> = {
-  slop: { hp: 25, chaseSpeed: 1536 * SPEED, points: 100, dropsTokens: true, opensDoors: true, feelsPain: true },
-  hallucination: { hp: 50, chaseSpeed: 2560 * SPEED, points: 400, dropsTokens: true, opensDoors: true, feelsPain: true },
-  loop: { hp: 1, chaseSpeed: 3000 * SPEED, points: 200, dropsTokens: false, opensDoors: false, feelsPain: false },
-  greenpr: { hp: 40, chaseSpeed: 2048 * SPEED, points: 300, dropsTokens: true, opensDoors: true, feelsPain: true },
-  // Half Slop's pace, and it does not flinch: a tool hit never cuts its wind-up short.
-  overthinker: { hp: 150, chaseSpeed: 768 * SPEED, points: 500, dropsTokens: true, opensDoors: true, feelsPain: false },
-  // Drops tokens only as the last of its pack to be resolved (see damageProblem).
-  subagent: { hp: 15, chaseSpeed: 2048 * SPEED, points: 100, dropsTokens: true, opensDoors: true, feelsPain: true },
-  trashmountain: { hp: 600, chaseSpeed: 0, points: 5000, dropsTokens: true, opensDoors: false, feelsPain: false },
-  flakytest: { hp: 40, chaseSpeed: 1536 * SPEED, points: 250, dropsTokens: true, opensDoors: true, feelsPain: true },
-}
-/**
- * Sub-agents whose spawn tiles are at most this many tiles apart on both
- * axes, in the same area, are one pack (and so is anyone near any of them).
- */
-export const PACK_RANGE = 3
-
-/** A disguised Green PR shows itself when the player comes within this many tiles. */
-export const REVEAL_TILES = 2
-
-/** Context the Overthinker's one heavy hit takes, when it lands. */
-export const OVERTHINK_HIT = 25
-
-/** Trash Mountain spawns a slop this often (tics) from half its starting value up... */
-export const BOSS_SPAWN_TICS = 6 * TIC_RATE
-/** ...and this often below half, when it also throws files. */
-export const BOSS_SPAWN_TICS_HALF = 4 * TIC_RATE
-/** Most slop of its own it keeps alive at once. */
-export const BOSS_MAX_SPAWNED = 4
-/** Chance (of 256) per thinking tic below half that it throws files when it has a clear line. */
-export const BOSS_THROW_CHANCE = 3
-/** Context a thrown file takes: this plus 0..7. */
-export const BOSS_THROW_DAMAGE = 6
-/**
- * Half the width, in tiles, of a problem drawn wider than one tile (Trash
- * Mountain is drawn TRASH_SCALE tiles wide): aiming anywhere on its body counts.
- */
-export const BODY_HALF_WIDTH: Partial<Record<ProblemKind, number>> = { trashmountain: 0.8 }
 
 /** One frame of a problem's animation. `act` fires as the step ends. */
 interface Step {
@@ -102,7 +59,103 @@ const OVERTHINK_WALK: readonly Step[] = [
   st(PONDER_FRAME + 1, 24),
   st(PONDER_FRAME + 2, 24),
 ]
-const walkFor = (a: Actor) => (a.kind === 'overthinker' ? OVERTHINK_WALK : WALK)
+
+/** Delays (tics) from sensing the player to noticing them. */
+const SLOW_REACTION = (game: Game) => 1 + (rnd(game) >> 2)
+const QUICK_REACTION = (game: Game) => 1 + (rnd(game) >> 3)
+
+/** Static facts about one kind of problem. Every field is required, so a new kind has to answer each one. */
+interface ProblemSpec {
+  hp: number
+  /** Tiles per tic. */
+  chaseSpeed: number
+  points: number
+  dropsTokens: boolean
+  opensDoors: boolean
+  feelsPain: boolean
+  /** Raises an `alerted` event (and so its sound) when it notices the player. */
+  alerts: boolean
+  /** Comes in packs that notice together (see packsOf). */
+  inPacks: boolean
+  /** Tics from sensing the player to noticing them; may draw from the generator. */
+  reaction: (game: Game) => number
+  walk: readonly Step[]
+  /** Runs on each thinking step once it has noticed the player. */
+  think: (game: Game, a: Actor) => void
+  /** Extra halvings of a ranged attack's damage, for problems with a light touch. */
+  rangedSoften: number
+  /**
+   * Half the width, in tiles, of a body drawn wider than one tile (Trash
+   * Mountain is drawn TRASH_SCALE tiles wide): aiming anywhere on it counts.
+   */
+  bodyHalfWidth: number
+}
+
+/** Static facts per kind of problem. */
+export const PROBLEM_SPECS = {
+  slop: {
+    hp: 25, chaseSpeed: 1536 * SPEED, points: 100, dropsTokens: true, opensDoors: true, feelsPain: true,
+    alerts: true, inPacks: false, reaction: SLOW_REACTION, walk: WALK, think: thinkChase, rangedSoften: 0, bodyHalfWidth: 0,
+  },
+  // Confident and quiet about it: no alert, and always a 2-tic reaction.
+  hallucination: {
+    hp: 50, chaseSpeed: 2560 * SPEED, points: 400, dropsTokens: true, opensDoors: true, feelsPain: true,
+    alerts: false, inPacks: false, reaction: () => 2, walk: WALK, think: thinkChase, rangedSoften: 0, bodyHalfWidth: 0,
+  },
+  loop: {
+    hp: 1, chaseSpeed: 3000 * SPEED, points: 200, dropsTokens: false, opensDoors: false, feelsPain: false,
+    alerts: true, inPacks: false, reaction: QUICK_REACTION, walk: WALK, think: thinkLoop, rangedSoften: 0, bodyHalfWidth: 0,
+  },
+  greenpr: {
+    hp: 40, chaseSpeed: 2048 * SPEED, points: 300, dropsTokens: true, opensDoors: true, feelsPain: true,
+    alerts: true, inPacks: false, reaction: QUICK_REACTION, walk: WALK, think: thinkChase, rangedSoften: 0, bodyHalfWidth: 0,
+  },
+  // Half Slop's pace, and it does not flinch: a tool hit never cuts its wind-up short.
+  overthinker: {
+    hp: 150, chaseSpeed: 768 * SPEED, points: 500, dropsTokens: true, opensDoors: true, feelsPain: false,
+    alerts: true, inPacks: false, reaction: QUICK_REACTION, walk: OVERTHINK_WALK, think: thinkChase, rangedSoften: 0, bodyHalfWidth: 0,
+  },
+  // Drops tokens only as the last of its pack to be resolved (see damageProblem).
+  subagent: {
+    hp: 15, chaseSpeed: 2048 * SPEED, points: 100, dropsTokens: true, opensDoors: true, feelsPain: true,
+    alerts: true, inPacks: true, reaction: QUICK_REACTION, walk: WALK, think: thinkChase, rangedSoften: 2, bodyHalfWidth: 0,
+  },
+  trashmountain: {
+    hp: 600, chaseSpeed: 0, points: 5000, dropsTokens: true, opensDoors: false, feelsPain: false,
+    alerts: true, inPacks: false, reaction: QUICK_REACTION, walk: WALK, think: thinkBoss, rangedSoften: 0, bodyHalfWidth: 0.8,
+  },
+  flakytest: {
+    hp: 40, chaseSpeed: 1536 * SPEED, points: 250, dropsTokens: true, opensDoors: true, feelsPain: true,
+    alerts: true, inPacks: false, reaction: SLOW_REACTION, walk: WALK, think: thinkChase, rangedSoften: 0, bodyHalfWidth: 0,
+  },
+} satisfies Record<ProblemKind, ProblemSpec>
+
+/** The kinds that raise an `alerted` event when they notice the player. */
+export type AlertingKind = { [K in ProblemKind]: (typeof PROBLEM_SPECS)[K]['alerts'] extends true ? K : never }[ProblemKind]
+const alerts = (kind: ProblemKind): kind is AlertingKind => PROBLEM_SPECS[kind].alerts
+/**
+ * Sub-agents whose spawn tiles are at most this many tiles apart on both
+ * axes, in the same area, are one pack (and so is anyone near any of them).
+ */
+export const PACK_RANGE = 3
+
+/** A disguised Green PR shows itself when the player comes within this many tiles. */
+export const REVEAL_TILES = 2
+
+/** Context the Overthinker's one heavy hit takes, when it lands. */
+export const OVERTHINK_HIT = 25
+
+/** Trash Mountain spawns a slop this often (tics) from half its starting value up... */
+export const BOSS_SPAWN_TICS = 6 * TIC_RATE
+/** ...and this often below half, when it also throws files. */
+export const BOSS_SPAWN_TICS_HALF = 4 * TIC_RATE
+/** Most slop of its own it keeps alive at once. */
+export const BOSS_MAX_SPAWNED = 4
+/** Chance (of 256) per thinking tic below half that it throws files when it has a clear line. */
+export const BOSS_THROW_CHANCE = 3
+/** Context a thrown file takes: this plus 0..7. */
+export const BOSS_THROW_DAMAGE = 6
+
 const PAIN: readonly Step[] = [st(0, 10)]
 const ATTACK: Record<ProblemKind, readonly Step[]> = {
   slop: [st(0, 20), st(1, 20, false, 'ranged'), st(0, 20)],
@@ -115,8 +168,6 @@ const ATTACK: Record<ProblemKind, readonly Step[]> = {
   trashmountain: [st(0, 20), st(1, 16, false, 'throw'), st(1, 10), st(0, 14)],
   flakytest: [st(0, 20), st(1, 20, false, 'ranged'), st(0, 20)],
 }
-/** Extra halvings of a ranged attack's damage, for problems with a light touch. */
-const RANGED_SOFTEN: Partial<Record<ProblemKind, number>> = { subagent: 2 }
 const RESOLVING: Record<ProblemKind, readonly Step[]> = {
   slop: [st(0, 15), st(1, 15), st(2, 15)],
   hallucination: [st(0, 11), st(1, 11), st(2, 11)],
@@ -131,7 +182,7 @@ const RESOLVING: Record<ProblemKind, readonly Step[]> = {
 function stepsFor(a: Actor): readonly Step[] | null {
   switch (a.state) {
     case 'walk':
-      return walkFor(a)
+      return PROBLEM_SPECS[a.kind].walk
     case 'attack':
       return ATTACK[a.kind]
     case 'pain':
@@ -328,20 +379,21 @@ export function playerSees(game: Game, a: Actor): boolean {
 // ---------------------------------------------------------------- spawn
 
 /**
- * Pack per spawn: sub-agents in the same area within PACK_RANGE of a pack
- * mate share a pack, numbered by its first spawn in map order; -1 for every
- * other kind. A lone sub-agent is a pack of one.
+ * Pack per spawn: problems of a kind that comes in packs (sub-agents), in
+ * the same area within PACK_RANGE of a pack mate of their kind, share a pack,
+ * numbered by its first spawn in map order; -1 for every other kind. A lone
+ * one is a pack of one.
  */
 export function packsOf(level: Level, areas: Areas): number[] {
   const n = level.size
   const area = (s: Level['spawns'][number]) => areas.of[Math.floor(s.y) * n + Math.floor(s.x)]
-  const pack = level.spawns.map((s, i) => (s.type === 'subagent' ? i : -1))
+  const pack = level.spawns.map((s, i) => (PROBLEM_SPECS[s.type].inPacks ? i : -1))
   const root = (i: number): number => (pack[i] === i ? i : (pack[i] = root(pack[i])))
   level.spawns.forEach((s, i) => {
-    if (s.type !== 'subagent') return
+    if (!PROBLEM_SPECS[s.type].inPacks) return
     for (let j = 0; j < i; j++) {
       const o = level.spawns[j]
-      if (o.type !== 'subagent' || area(o) !== area(s)) continue
+      if (o.type !== s.type || area(o) !== area(s)) continue
       if (tileGap(Math.floor(s.x), Math.floor(s.y), Math.floor(o.x), Math.floor(o.y)) > PACK_RANGE) continue
       const [a, b] = [root(i), root(j)]
       pack[Math.max(a, b)] = Math.min(a, b)
@@ -432,8 +484,7 @@ export function notice(game: Game, a: Actor): void {
     a.dist = 0
   }
   enter(a, 'walk')
-  // Hallucinations are confident and quiet about it.
-  if (a.kind !== 'hallucination') game.events.push({ type: 'alerted', kind: a.kind, actor: indexOf(game, a) })
+  if (alerts(a.kind)) game.events.push({ type: 'alerted', kind: a.kind, actor: indexOf(game, a) })
   for (const o of packMates(game, a)) notice(game, o)
 }
 
@@ -734,7 +785,7 @@ function thinkStand(game: Game, a: Actor): void {
   }
   if (!game.areaLinked[a.area]) return
   if (!game.noise && !problemSees(game, a)) return
-  a.reaction = a.kind === 'slop' || a.kind === 'flakytest' ? 1 + (rnd(game) >> 2) : a.kind === 'hallucination' ? 2 : 1 + (rnd(game) >> 3)
+  a.reaction = PROBLEM_SPECS[a.kind].reaction(game)
 }
 
 // ---------------------------------------------------------------- Trash Mountain
@@ -828,7 +879,7 @@ function rangedAttack(game: Game, a: Actor): void {
   const chance = (running ? 160 : 256) - gap * (playerSees(game, a) ? 16 : 8)
   const hit = rnd(game) < chance
   game.events.push({ type: 'attack', kind: a.kind, actor: indexOf(game, a), hit })
-  if (hit) hurtPlayer(game, rnd(game) >> ((gap < 2 ? 2 : gap < 4 ? 3 : 4) + (RANGED_SOFTEN[a.kind] ?? 0)), a)
+  if (hit) hurtPlayer(game, rnd(game) >> ((gap < 2 ? 2 : gap < 4 ? 3 : 4) + PROBLEM_SPECS[a.kind].rangedSoften), a)
 }
 
 /**
@@ -896,15 +947,13 @@ function updateProblem(game: Game, a: Actor): void {
       // Attacks and pain both go back to working the problem.
       a.state = 'walk'
       a.step = 0
-      steps = walkFor(a)
+      steps = PROBLEM_SPECS[a.kind].walk
     }
     a.tics += steps[a.step].tics
     a.frame = steps[a.step].frame
   }
   if (steps[a.step].think) {
-    if (a.kind === 'loop') thinkLoop(game, a)
-    else if (a.kind === 'trashmountain') thinkBoss(game, a)
-    else thinkChase(game, a)
+    PROBLEM_SPECS[a.kind].think(game, a)
   }
 }
 

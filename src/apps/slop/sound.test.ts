@@ -52,11 +52,11 @@ describe('event to effect', () => {
     )
   })
 
-  it('keeps the hallucination silent when it notices the player', () => {
+  // A hallucination raises no alert at all (problems.test.ts), so it has no alert sound.
+  it('maps problem alerts', () => {
     assert.deepEqual(
       names([
         { type: 'alerted', kind: 'slop', actor: 0 },
-        { type: 'alerted', kind: 'hallucination', actor: 0 },
         { type: 'alerted', kind: 'loop', actor: 0 },
       ]),
       ['slopAlert', 'loopAlert'],

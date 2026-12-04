@@ -4,6 +4,7 @@
  * from the injected player (sfx.ts) and storage, so it runs under node:test.
  */
 import { crossedLowContext } from './actors.ts'
+import type { AlertingKind } from './actors.ts'
 import type { GameEvent, PickupKind, ProblemKind, ToolId } from './rules.ts'
 
 /** Every effect sfx.ts can play, grouped as on the audition page. */
@@ -108,10 +109,9 @@ const PICKUP: Record<PickupKind, SfxName> = {
   tool_evals: 'pickupTool',
   tool_verifier: 'pickupTool',
 }
-/** null: a hallucination is silent when it notices you, by design. Sub-agents share the loop's beeps. */
-const ALERT: Record<ProblemKind, SfxName | null> = {
+/** Only kinds that raise an alert have one; a hallucination is silent, by design. Sub-agents share the loop's beeps. */
+const ALERT: Record<AlertingKind, SfxName> = {
   slop: 'slopAlert',
-  hallucination: null,
   loop: 'loopAlert',
   // A Green PR dropping its disguise borrows the slop's groan.
   greenpr: 'slopAlert',
@@ -153,13 +153,12 @@ export function placeSound(scene: Scene, x: number, y: number): { gain: number; 
  */
 export function cuesFor(e: GameEvent, scene: Scene): Cue[] {
   /** Placed at (x, y), never fainter than `floor`; unplaced if the position is unknown. */
-  const at = (name: SfxName | null, x: number | undefined, y: number | undefined, floor = 0): Cue[] => {
-    if (!name) return []
+  const at = (name: SfxName, x: number | undefined, y: number | undefined, floor = 0): Cue[] => {
     if (x === undefined || y === undefined) return [{ name, gain: 1, pan: 0 }]
     const { gain, pan } = placeSound(scene, x, y)
     return [{ name, gain: Math.max(floor, gain), pan }]
   }
-  const atActor = (name: SfxName | null, i: number, floor = 0) => at(name, scene.actors[i]?.x, scene.actors[i]?.y, floor)
+  const atActor = (name: SfxName, i: number, floor = 0) => at(name, scene.actors[i]?.x, scene.actors[i]?.y, floor)
   const own = (name: SfxName, gain = 1): Cue[] => [{ name, gain, pan: 0 }]
 
   switch (e.type) {
