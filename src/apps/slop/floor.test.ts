@@ -126,7 +126,6 @@ describe('level 1 pickups', () => {
   const lv = LEVEL1
   const count = (item: PickupKind) => lv.pickups.filter((p) => p.item === item).length
   const idx = (p: Point) => Math.floor(p.y) * lv.size + Math.floor(p.x)
-  const all = reachable(lv, lv.start, { approval: true, api: true })
   // The two secret rooms sit behind the push walls: shut while the walls stay put.
   const sealed = reachable(lv, lv.start, { approval: true, api: true }, { pushWalls: false })
   const inSecret = (p: Point) => !sealed[idx(p)]
@@ -144,8 +143,7 @@ describe('level 1 pickups', () => {
     assert.equal(g.problemsTotal, lv.spawns.length)
   })
 
-  it('everything is reachable with the keys; the two secret rooms only by pushing their walls', () => {
-    for (const p of lv.pickups) assert.equal(all[idx(p)], 1, `${p.item} at ${p.x},${p.y}`)
+  it('the two secret rooms are only reachable by pushing their walls', () => {
     const hidden = lv.pickups.filter(inSecret)
     assert.deepEqual(hidden.map((p) => p.item).sort(), ['gpu', 'tool_verifier'])
     // ...and the two hidden items are in different secret rooms, each next to a push wall.
@@ -154,18 +152,12 @@ describe('level 1 pickups', () => {
     const rooms = hidden.map(nearSecret)
     assert.ok(rooms.every((r) => r >= 0))
     assert.notEqual(rooms[0], rooms[1])
-    for (const s of lv.spawns) assert.ok(!inSecret(s), 'no problems in secrets')
   })
 
   it('the eval suite is past the first locked door', () => {
     const evals = lv.pickups.find((p) => p.item === 'tool_evals')!
     assert.equal(reachable(lv, lv.start, {})[idx(evals)], 0)
     assert.equal(reachable(lv, lv.start, { approval: true })[idx(evals)], 1)
-  })
-
-  it('pickups never share a tile with a key, a spawn or the start', () => {
-    const taken = new Set([...lv.keys, ...lv.spawns, lv.start].map(idx))
-    for (const p of lv.pickups) assert.ok(!taken.has(idx(p)), `${p.item} at ${p.x},${p.y}`)
   })
 })
 
@@ -174,7 +166,6 @@ describe('level 2 layout', () => {
   const n = lv.size
   const count = (item: PickupKind) => lv.pickups.filter((p) => p.item === item).length
   const idx = (p: Point) => Math.floor(p.y) * n + Math.floor(p.x)
-  const all = reachable(lv, lv.start, { approval: true, api: true })
   const sealed = reachable(lv, lv.start, { approval: true, api: true }, { pushWalls: false })
   const inSecret = (p: Point) => !sealed[idx(p)]
 
@@ -189,10 +180,8 @@ describe('level 2 layout', () => {
     assert.equal(lv.parSeconds, 140)
   })
 
-  it('everything is reachable with the keys; the floppy disk and SKILL.md only by pushing walls', () => {
-    for (const p of [...lv.pickups, ...lv.keys, ...lv.spawns]) assert.equal(all[idx(p)], 1, `${p.x},${p.y}`)
+  it('the floppy disk and SKILL.md are only reachable by pushing walls', () => {
     assert.deepEqual(lv.pickups.filter(inSecret).map((p) => p.item).sort(), ['floppy', 'skill'])
-    for (const s of lv.spawns) assert.ok(!inSecret(s), 'no problems in secrets')
   })
 
   it('places the new problems: two packs of three, an Overthinker, two Green PRs and Trash Mountain', () => {
@@ -220,15 +209,6 @@ describe('level 2 layout', () => {
     assert.equal(reachable(lv, lv.start, {})[idx(evals)], 1)
   })
 
-  it('the Approval, then the API key, then DEPLOY, each behind the one before', () => {
-    const key = (k: KeyId) => idx(lv.keys.find((e) => e.key === k)!)
-    const beside = (r: Uint8Array) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => r[(lv.exit.y + dy) * n + lv.exit.x + dx])
-    const none = reachable(lv, lv.start, {})
-    const approval = reachable(lv, lv.start, { approval: true })
-    assert.deepEqual([none[key('approval')], none[key('api')], approval[key('api')]], [1, 0, 1])
-    assert.deepEqual([beside(none), beside(approval), beside(all)], [false, false, true])
-  })
-
   it('keeps the release room clear in front of DEPLOY (room for the finale)', () => {
     for (let y = lv.exit.y + 1; y <= lv.exit.y + 5; y++)
       for (let x = lv.exit.x - 3; x <= lv.exit.x + 3; x++) {
@@ -237,11 +217,6 @@ describe('level 2 layout', () => {
         assert.ok(![...lv.pickups, ...lv.keys].some(at), `item at ${x},${y}`)
       }
   })
-
-  it('pickups never share a tile with a key, a spawn or the start', () => {
-    const taken = new Set([...lv.keys, ...lv.spawns, lv.start].map(idx))
-    for (const p of lv.pickups) assert.ok(!taken.has(idx(p)), `${p.item} at ${p.x},${p.y}`)
-  })
 })
 
 describe('level 3 layout', () => {
@@ -249,7 +224,6 @@ describe('level 3 layout', () => {
   const n = lv.size
   const count = (item: PickupKind) => lv.pickups.filter((p) => p.item === item).length
   const idx = (p: Point) => Math.floor(p.y) * n + Math.floor(p.x)
-  const all = reachable(lv, lv.start, { approval: true, api: true })
   const sealed = reachable(lv, lv.start, { approval: true, api: true }, { pushWalls: false })
   const inSecret = (p: Point) => !sealed[idx(p)]
 
@@ -264,10 +238,8 @@ describe('level 3 layout', () => {
     assert.equal(lv.parSeconds, 110)
   })
 
-  it('everything is reachable with the keys; the floppy disk and SKILL.md only by pushing walls', () => {
-    for (const p of [...lv.pickups, ...lv.keys, ...lv.spawns]) assert.equal(all[idx(p)], 1, `${p.x},${p.y}`)
+  it('the floppy disk and SKILL.md are only reachable by pushing walls', () => {
     assert.deepEqual(lv.pickups.filter(inSecret).map((p) => p.item).sort(), ['floppy', 'skill'])
-    for (const s of lv.spawns) assert.ok(!inSecret(s), 'no problems in secrets')
   })
 
   it('holds every kind of problem: eight Flaky Tests, two packs of three, two Overthinkers, three Green PRs, Trash Mountain', () => {
@@ -296,19 +268,33 @@ describe('level 3 layout', () => {
     const evals = lv.pickups.find((p) => p.item === 'tool_evals')!
     assert.equal(reachable(lv, lv.start, {})[idx(evals)], 1)
   })
+})
 
-  it('the Approval, then the API key, then DEPLOY, each behind the one before', () => {
-    const key = (k: KeyId) => idx(lv.keys.find((e) => e.key === k)!)
-    const beside = (r: Uint8Array) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => r[(lv.exit.y + dy) * n + lv.exit.x + dx])
-    const none = reachable(lv, lv.start, {})
-    const approval = reachable(lv, lv.start, { approval: true })
-    assert.deepEqual([none[key('approval')], none[key('api')], approval[key('api')]], [1, 0, 1])
-    assert.deepEqual([beside(none), beside(approval), beside(all)], [false, false, true])
-  })
+describe('every floor', () => {
+  FLOORS.forEach(({ level: lv }, i) => {
+    const n = lv.size
+    const idx = (p: Point) => Math.floor(p.y) * n + Math.floor(p.x)
+    const all = reachable(lv, lv.start, { approval: true, api: true })
+    const sealed = reachable(lv, lv.start, { approval: true, api: true }, { pushWalls: false })
 
-  it('pickups never share a tile with a key, a spawn or the start', () => {
-    const taken = new Set([...lv.keys, ...lv.spawns, lv.start].map(idx))
-    for (const p of lv.pickups) assert.ok(!taken.has(idx(p)), `${p.item} at ${p.x},${p.y}`)
+    it(`floor ${i + 1}: everything is reachable with the keys, and no problem is sealed in a secret room`, () => {
+      for (const p of [...lv.pickups, ...lv.keys, ...lv.spawns]) assert.equal(all[idx(p)], 1, `${p.x},${p.y}`)
+      for (const s of lv.spawns) assert.ok(sealed[idx(s)], `no problems in secrets, but one is at ${s.x},${s.y}`)
+    })
+
+    it(`floor ${i + 1}: pickups never share a tile with a key, a spawn or the start`, () => {
+      const taken = new Set([...lv.keys, ...lv.spawns, lv.start].map(idx))
+      for (const p of lv.pickups) assert.ok(!taken.has(idx(p)), `${p.item} at ${p.x},${p.y}`)
+    })
+
+    it(`floor ${i + 1}: the Approval, then the API key, then DEPLOY, each behind the one before`, () => {
+      const key = (k: KeyId) => idx(lv.keys.find((e) => e.key === k)!)
+      const beside = (r: Uint8Array) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => r[(lv.exit.y + dy) * n + lv.exit.x + dx])
+      const none = reachable(lv, lv.start, {})
+      const approval = reachable(lv, lv.start, { approval: true })
+      assert.deepEqual([none[key('approval')], none[key('api')], approval[key('api')]], [1, 0, 1])
+      assert.deepEqual([beside(none), beside(approval), beside(all)], [false, false, true])
+    })
   })
 })
 
