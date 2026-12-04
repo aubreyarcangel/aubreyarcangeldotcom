@@ -5,7 +5,7 @@ The owner-approved spec for Slop 3D (`src/apps/slop/`). Every section above "App
 ## Scope
 
 - Names: `Slop 3D`; file `SLOP3D.EXE`; MS-DOS Prompt command `slop3d`, alias `slop`; app id `slop`.
-- A 320x200 canvas. Two floors (Floor 1, The Harness; Floor 2, The Software Factory) and one difficulty level.
+- A 320x200 canvas. Three floors (Floor 1, The Harness; Floor 2, The Software Factory; Floor 3, Production) and one difficulty level.
 - Health is CONTEXT, 0 to 100; at 0 the floor restarts. Ammo is TOKENS: start 8, max 99. Treasure is GPUs. COST is a cosmetic running counter (cents per token: Linter 0, Unit Test 2, Eval Suite 3, Formal Verifier 5).
 - Four tools in slots 1 to 4: Linter (close range, no tokens), Unit Test, Eval Suite, Formal Verifier (one token per use each). The player starts with the Linter and the Unit Test. The Eval Suite works on every problem in its aim cone at once, each at full effect; the other tools work on the nearest one.
 - Problems are "resolved" into a tidy file with a green tick:
@@ -22,12 +22,13 @@ The owner-approved spec for Slop 3D (`src/apps/slop/`). Every section above "App
   - GPU: +100 points. Floppy disk: +500 points.
   - Eval Suite and Formal Verifier: the tool plus 6 tokens. A tool already owned while tokens are at 99 stays on the floor.
   - Approval key and API key open their doors.
-- The exit is the DEPLOY wall switch; it always works. Flipping it opens the tally: time against the floor's par (Floor 1 180 s, Floor 2 140 s), Resolved (the problems placed on the floor), GPUs and Secrets ratios (+10000 each at 100%), +500 per whole second under par, score and best. "Next Floor" goes on to the next floor; on the last floor it is disabled.
+- The exit is the DEPLOY wall switch; it always works. Flipping it opens the tally: time against the floor's par (Floor 1 180 s, Floor 2 140 s, Floor 3 110 s), Resolved (the problems placed on the floor), GPUs and Secrets ratios (+10000 each at 100%), +500 per whole second under par, score and best. "Next Floor" goes on to the next floor; on the last floor it is disabled.
 - Floors:
   - Next Floor carries over the score (with the tally's bonuses), tokens, tools and the tool chosen. Context carries over too, raised to at least 50. Keys and power-ups stay behind; GPUs and COST count per floor.
   - When the context window is exceeded, and on Retry Floor, the floor starts over with what it began with.
   - Records keep a best score per floor (the run total at the end of that floor).
   - Floor 2 is a build pipeline: intake, assembly lines, parts store, build hall, QA lab, API-key office, staging and the release room with DEPLOY. Its Eval Suite is by the assembly lines' door; its two secrets hold a floppy disk and SKILL.md. Besides Floor 1's three kinds of problem it has a pack of Sub-agents in the assembly lines and another in the build hall, an Overthinker among the QA lab's benches, Green PRs in the parts store and the API-key office (both past the Eval Suite), and Trash Mountain alone in the release room, in view from the API-key door; DEPLOY works whether or not it is resolved.
+  - Floor 3, Production, is the live system and the last floor: the on-call bridge (start), the production hall (a loop around a central bank of racks), the change board with the Approval, the canary cages, the secrets vault with the API key, the incident room, the release booth and the rollout ramp, which ends at DEPLOY. Its Eval Suite is in the production hall; its two secrets hold a floppy disk and SKILL.md. It has every kind of problem: Flaky Tests across the floor, Green PRs in the change board, the canary cages and the vault, an Overthinker in the canary cages and another in the incident room, a pack of Sub-agents in the vault and another in the incident room, and Trash Mountain back in the incident room, in view from both doors in; DEPLOY works whether or not it is resolved.
 - An AI pair partner: a face in the status bar that gets more cheerful as more of the floor is resolved (a third, two thirds, counting the problems placed on the floor), winces when hurt, looks worried at low context, smiles after a resolve and at the end; and one-liners for the cues below.
 - Phone controls: a left pad (move and turn, push to the edge to run), CHECK, USE, TOOL, SOUND and `?` buttons. A new touch on the pad or CHECK always takes it over, so a lift the phone never reports cannot leave either stuck; when that touch lifts, a finger still on the control takes it back as it moves.
 - The game pauses on window blur, a hidden tab, minimize, open help and Esc.
@@ -89,7 +90,7 @@ Transient messages (`MSG` in `common.ts`):
 | Context drops below 25 | `LOW CONTEXT` |
 | Sound toggled in play | `SOUND ON` / `SOUND OFF` |
 
-Wall art: the approval door reads `APPROVE? (Y/N)`; the exit switch reads `DEPLOY`; Floor 2's pipeline panels read `BLD` `TST` `SHP`.
+Wall art: the approval door reads `APPROVE? (Y/N)`; the exit switch reads `DEPLOY`; Floor 2's pipeline panels read `BLD` `TST` `SHP`; Floor 3's hall walls read `PROD`.
 
 Paused (Esc, blur, hidden tab, minimize): `PAUSED`.
 
@@ -126,15 +127,15 @@ A Win95 error dialog with the partner's blank face as its icon.
 
 A Win95 dialog in mixed case, outside the bitmap font.
 
-- Title bar: `Floor 1 Complete - The Harness` (`Floor N Complete - <Floor Name>`); `Floor 2 Complete - The Software Factory`
-- Heading: `Deployment successful.`, then the floor's model line: Floor 1 `MODEL: NUMBER ONE THIS WEEK`, Floor 2 `MODEL: NEW, IMPROVED, BETA`
+- Title bar: `Floor 1 Complete - The Harness` (`Floor N Complete - <Floor Name>`); `Floor 2 Complete - The Software Factory`, `Floor 3 Complete - Production`
+- Heading: `Deployment successful.`, then the floor's model line: Floor 1 `MODEL: NUMBER ONE THIS WEEK`, Floor 2 `MODEL: NEW, IMPROVED, BETA`, Floor 3 `MODEL: STILL NUMBER ONE`
 - Rows: `Time (par 3:00)` `2:41`; `Resolved` `100%`; `GPUs` `4/5  80%`; `Secrets` `1/2  50%`; `Under budget bonus` `+1000`; `Score`; `Best` (the best score at the end of this floor), with ` New best!` after a new best. A ratio at 100% shows its `+10000` beside it.
 - Rating:
   - Everything resolved, all GPUs, all secrets, at or under par: `Perfect. Nothing left to review.`
   - Time shows exactly par: `On par. Exactly as estimated.`
   - Under par: `Under par. Standup will be short.`
   - Over par: `Over par. The estimate was optimistic.`
-- Buttons: `Next Floor` (has focus; disabled on the last floor), `Retry Floor` (has focus on the last floor). On the last floor, under them: `More floors coming soon.`
+- Buttons: `Next Floor` (has focus; disabled on the last floor), `Retry Floor` (has focus on the last floor). On the last floor, under them: `That's every floor. Production is stable. For now.`
 
 ## Help panel
 
@@ -202,10 +203,11 @@ No-canvas message: `Slop 3D needs canvas support. Try a newer browser.`
 
 In `README.md`:
 
-**Slop 3D** (SLOP3D.EXE) is a small first-person raycaster game, styled as a 1992 DOS-era corridor crawler and hosted as a window on the Windows 95 desktop of this site. You play the on-call engineer in a data center, tidying up AI failure modes (Slop, Hallucinations, Runaway Loops and, on Floor 2, Sub-agents, Overthinkers, Green PRs and the boss, Trash Mountain) over two floors, The Harness and The Software Factory, alongside an AI pair partner who gets happier as the floor gets cleaner. Nothing is harmed: problems are resolved into a tidy file with a green tick. Tools (Linter, Unit Test, Eval Suite, Formal Verifier) spend tokens, context is your health, and the exit is a wall switch labeled DEPLOY. It runs on a 320x200 canvas, supports keyboard and touch, starts with sound off, and pauses when the window loses focus. The jokes are about bugs, not about AI being bad. Press H or F1, or the ? button, for in-game help.
+**Slop 3D** (SLOP3D.EXE) is a small first-person raycaster game, styled as a 1992 DOS-era corridor crawler and hosted as a window on the Windows 95 desktop of this site. You play the on-call engineer in a data center, tidying up AI failure modes (Slop, Hallucinations, Runaway Loops and, from Floor 2, Sub-agents, Overthinkers, Green PRs and the boss, Trash Mountain, then Flaky Tests on Floor 3) over three floors, The Harness, The Software Factory and Production, alongside an AI pair partner who gets happier as the floor gets cleaner. Nothing is harmed: problems are resolved into a tidy file with a green tick. Tools (Linter, Unit Test, Eval Suite, Formal Verifier) spend tokens, context is your health, and the exit is a wall switch labeled DEPLOY. It runs on a 320x200 canvas, supports keyboard and touch, starts with sound off, and pauses when the window loses focus. The jokes are about bugs, not about AI being bad. Press H or F1, or the ? button, for in-game help.
 
 ## Approved, not built yet
 
 Owner-approved content for later work. Its absence from the game is expected, not a bug.
 
-- Floor 3, with the model line `MODEL: STILL NUMBER ONE`.
+- Nothing at the moment.
+

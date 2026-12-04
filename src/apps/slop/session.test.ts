@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test'
 import { DIRS } from './rules.ts'
 import { LEVEL1 } from './level1.ts'
 import { LEVEL2 } from './level2.ts'
+import { LEVEL3 } from './level3.ts'
 import type { SfxName, Sound } from './sound.ts'
 import { startSession } from './session.ts'
 import type { Session, SessionEnv, TallyView } from './session.ts'
@@ -142,7 +143,7 @@ describe('session floors', () => {
     assert.deepEqual(env.played.at(-1), 'menuStart')
   })
 
-  it("Floor 2's tally has no Next Floor, and Retry Floor restarts Floor 2 as it began", () => {
+  it("Floor 2's tally offers Next Floor; Retry Floor restarts Floor 2 as it began", () => {
     const s = env.session()
     deploy(env)
     s.next()
@@ -150,19 +151,32 @@ describe('session floors', () => {
     s.game.player.tokens = 0
     deploy(env)
     const t = env.tallies.at(-1)!
-    assert.deepEqual([t.floor, t.floorName, t.hasNextFloor, t.model], [2, 'The Software Factory', false, 'MODEL: NEW, IMPROVED, BETA'])
+    assert.deepEqual([t.floor, t.floorName, t.hasNextFloor, t.model], [2, 'The Software Factory', true, 'MODEL: NEW, IMPROVED, BETA'])
     s.retry()
     assert.deepEqual([s.floor, s.tallyOpen, s.game.phase], [2, false, 'playing'])
     assert.equal(s.game.source, LEVEL2)
     assert.deepEqual([s.game.score, s.game.player.tokens], [start.score, start.tokens])
   })
 
-  it('Next Floor does nothing on the last floor', () => {
+  it("Floor 3 follows Floor 2, and its tally, the last, has no Next Floor", () => {
     const s = env.session()
     deploy(env)
     s.next()
     deploy(env)
     s.next()
-    assert.deepEqual([s.floor, s.game.phase], [2, 'complete'])
+    assert.deepEqual([s.floor, s.game.phase], [3, 'playing'])
+    assert.equal(s.game.source, LEVEL3)
+    deploy(env)
+    const t = env.tallies.at(-1)!
+    assert.deepEqual([t.floor, t.floorName, t.hasNextFloor, t.model], [3, 'Production', false, 'MODEL: STILL NUMBER ONE'])
+  })
+
+  it('Next Floor does nothing on the last floor', () => {
+    const s = env.session()
+    for (let k = 0; k < 3; k++) {
+      deploy(env)
+      s.next()
+    }
+    assert.deepEqual([s.floor, s.game.phase], [3, 'complete'])
   })
 })

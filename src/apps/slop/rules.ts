@@ -89,6 +89,8 @@ export const WALL = {
   deploy: 8,
   pipeline: 9,
   lab: 10,
+  hall: 11,
+  noc: 12,
 } as const
 export type WallId = (typeof WALL)[keyof typeof WALL]
 
@@ -125,6 +127,7 @@ export type DoorState = 'closed' | 'opening' | 'open' | 'closing'
  *   '#'  panel wall    'R' rack         'C'  crate stack   'B' bay wall
  *   'K'  conveyor      'O' office       'V'  vault         'E' DEPLOY switch (exit)
  *   'P'  pipeline panel                 'Q'  QA lab tiles
+ *   'H'  production hall                'N'  incident room monitors
  *   '*'  secret push wall: looks like the walls beside it; Use slides it away 2 tiles
  *   'D'  door          'Y' Approval door   'I' API-key door
  *        (vertical if the tiles north and south are walls, horizontal if east and west are)
@@ -153,6 +156,8 @@ const WALL_CHARS: Record<string, WallId> = {
   E: WALL.deploy,
   P: WALL.pipeline,
   Q: WALL.lab,
+  H: WALL.hall,
+  N: WALL.noc,
 }
 const DOOR_CHARS: Record<string, Lock> = { D: null, Y: 'approval', I: 'api' }
 const KEY_CHARS: Record<string, KeyId> = { a: 'approval', k: 'api' }
