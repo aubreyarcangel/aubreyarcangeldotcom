@@ -1,0 +1,20 @@
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;background:#070e18;font:14px Arial;overscroll-behavior:none}
+body .slop{background:radial-gradient(ellipse,#143542,#040910);touch-action:none}
+.slop:focus-visible:after{display:none}
+.slop-stage canvas{image-rendering:auto;box-shadow:0 0 70px #00e5ff17}
+.slop:not(.slop--overlay) .slop-controls{background:#081323;box-shadow:0 -1px #334358;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+.slop .slop-controls .slop-btn,.slop .slop-helpbtn,.slop .slop-controls .slop-pad{border:1px solid #608b9d;background:#102134dd;color:#e2ffff;border-radius:16px;box-shadow:inset 0 1px #ffffff20;font:bold 13px Arial}
+.slop .slop-controls .slop-pad{border-radius:50%;background:radial-gradient(#224458,#0a1625ce)}
+.slop .slop-nub{background:#7df2e1;box-shadow:0 0 22px #17e4d574}
+.slop .slop-controls .slop-btn--fire{background:#5bffdc;color:#09222d;letter-spacing:2px}
+.slop .slop-controls .slop-btn[data-down]{background:#ffb451;color:#111}
+.slop .slop-helpbtn{width:32px;height:32px;right:8px;top:8px}
+.slop .slop-nub{border-radius:50%}
+.slop-arrow{filter:invert(1)}
+@media(orientation:portrait){
+.slop.slop--narrow .slop-stage{flex:1;aspect-ratio:auto;background:transparent}
+.slop:not(.slop--overlay) .slop-controls{min-height:min(31dvh,275px)}
+.slop .slop-pad{--pad:min(41vw,172px)}
+.slop .slop-buttons{max-width:44vw}
+}
