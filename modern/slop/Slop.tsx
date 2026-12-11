@@ -51,8 +51,8 @@ export function Slop() {
   const overlayControls = touch && !portrait
   // The session holds which dialogs are up and reports each change here.
   const [{ tally, help }, setDialogs] = useState(NO_DIALOGS)
-  // Off unless turned on before; no audio is created until a key press or tap.
-  const [sound] = useState(() => createSound(createSfx()))
+  // Start audio on the first gesture and honor the saved preference.
+  const [sound] = useState(() => createSound(createSfx(),undefined,true))
   const [soundOn, setSoundOn] = useState(() => sound.enabled())
   useEffect(() => () => sound.dispose(), [sound])
   const [noCanvas, setNoCanvas] = useState(false)
@@ -90,11 +90,12 @@ export function Slop() {
     const canvas = canvasRef.current!
     const fit = () => {
       const r = stage.getBoundingClientRect()
-      const s = Math.min(r.width / SCREEN_W, r.height / SCREEN_H)
+      const viewHeight=touch&&portrait?SCREEN_W:SCREEN_H
+      const s = Math.min(r.width / SCREEN_W, r.height / viewHeight)
       // Whole-number scales stay crisp; maximized and touch views fill instead.
       const scale = fill || s < 1 ? s : Math.floor(s)
       const w = Math.max(1, Math.floor(SCREEN_W * scale))
-      const h = Math.max(1, Math.floor(SCREEN_H * scale))
+      const h = Math.max(1, Math.floor(viewHeight * scale))
       canvas.style.width = `${w}px`
       canvas.style.height = `${h}px`
       const above = (r.height - h) / 2
@@ -107,7 +108,7 @@ export function Slop() {
     ro.observe(stage)
     fit()
     return () => ro.disconnect()
-  }, [fill])
+  }, [fill,portrait,touch])
 
   /** Hand an input to the session, if there is one. */
   const send = (act: (s: Session) => void) => {

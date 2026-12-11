@@ -40,6 +40,7 @@ export interface SfxPlayer {
    * within about a second (else it is dropped). Only the latest `then` waits;
    * stopAll() leaves it, dispose() drops it.
    */
+  score?(events:readonly GameEvent[],health:number):void
   unlock(then?: () => void): void
   stopAll(): void
   /** Close the audio context; a later unlock() makes a new one. */
@@ -303,8 +304,9 @@ export interface Sound {
   dispose(): void
 }
 
-export function createSound(player: SfxPlayer, store: Store | undefined = defaultStore()): Sound {
+export function createSound(player: SfxPlayer, store: Store | undefined = defaultStore(), firstRun=false): Sound {
   let on = loadSoundOn(store)
+  try {if(firstRun&&store?.getItem(SOUND_KEY)==null)on=true}catch{ /* keep preference */ }
   const mapper = createSoundMapper()
   return {
     enabled: () => on,
@@ -336,6 +338,7 @@ export function createSound(player: SfxPlayer, store: Store | undefined = defaul
     },
     frame(events, scene, contextBefore, now) {
       if (!on) return
+      player.score?.(events,scene.player.context)
       for (const c of mapper.frame(events, scene, contextBefore, now)) player.play(c.name, c)
     },
     stopAll: () => player.stopAll(),

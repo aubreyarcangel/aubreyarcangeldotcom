@@ -1,3 +1,5 @@
+import { panels } from './atlas.ts'
+import { compose } from './studio.ts'
 /**
  * Draws a Slop 3D frame into a 320x200 pixel buffer: raycast walls and doors,
  * z-buffered world sprites, the held tool, full-view tint flashes, the HUD
@@ -173,7 +175,7 @@ export function blankHud(): Hud {
   }
 }
 
-export function createPainter(base?: Uint32Array): Painter {
+export function createPainter(): Painter {
   const art = getArt()
   const status = surface(SCREEN_W, STATUS_H)
   const zbuf = new Float64Array(SCREEN_W)
@@ -187,7 +189,6 @@ export function createPainter(base?: Uint32Array): Painter {
 
   const paint = (frame: Surface, world: RenderWorld, extras: ViewExtras, _overlay: Overlay) => {
     castWalls(frame, world, art, zbuf)
-    base?.set(frame.px)
     const n = extras.sprites.length
     if (n > order.length) {
       order = new Int32Array(n * 2)
@@ -252,7 +253,7 @@ function rgb(r:number,g:number,b:number){
  return 0xff000000|Math.min(255,Math.max(0,r))|Math.min(255,g)<<8|Math.min(255,b)<<16
 }
 function castWalls(frame: Surface, world: RenderWorld, art: Art, zbuf: Float64Array, scale=1): void {
-  const px = frame.px, width=frame.w, height=VIEW_H*scale
+  const px = frame.px, width=frame.w, height=scale===1?VIEW_H:frame.h
   const half = (height / 2) * width
   px.fill(CEILING, 0, half)
   px.fill(FLOOR, half, height * width)
@@ -375,42 +376,41 @@ function castWalls(frame: Surface, world: RenderWorld, art: Art, zbuf: Float64Ar
     const s = ((dark ? 0.7 : 1) * Math.max(0.45, 1 - dist / 16) * 256) | 0
     const y0 = Math.max(0, Math.floor(top))
     const y1 = Math.min(height, Math.ceil(top + lh))
-    const step = 64 / lh
-    if(scale>1){
-      for(let j=0;j<y0;j++){
-        const depth=PROJ*scale/(height-2*j-1)
-        const fx=posX+rx*depth, fy=posY+ry*depth
-        const a=Math.abs(fx-Math.floor(fx)-.5), b=Math.abs(fy-Math.floor(fy)-.5)
-        const seam=Math.max(a,b)
-        const lit=((Math.floor(fx)+Math.floor(fy))&1)===0
-        const tube=lit && a<.31 && b<.064
-        const glow=lit?1/(1+120*b*b+14*a*a):0
-        const fog=1/(1+depth*.19)
-        const noise=((Math.floor(fx*240)*17^Math.floor(fy*240)*23)&7)
-        const trim=seam>.491?-.53:seam>.483?.26:0
-        const v=(1+trim)*fog
-        const floor=v*(34+noise+glow*88)
-        const ceil=v*(24+noise+glow*90)
-        px[j*width+x]=tube?0xfffaffdc:rgb(ceil*.55,ceil+6,ceil*1.16+13)
-        px[(height-1-j)*width+x]=rgb(floor*.66+4,floor+10,floor*1.16+18)
-      }
+    if(scale===1){
+      let ty=(y0+.5-top)*64/lh
+      for(let y=y0;y<y1;y++,ty+=64/lh)px[y*width+x]=shadePx(tex.px[Math.max(0,Math.min(63,ty|0))*64+tx],s)
+      continue
     }
-    let ty = (y0 + 0.5 - top) * step
-    const tp = tex.px
-    for (let y = y0; y < y1; y++, ty += step) {
-      const t = ty < 0 ? 0 : ty > 63 ? 63 : ty | 0
-      const raw=tp[t*64+tx]
-      if(scale===1){px[y*width+x]=shadePx(raw,s);continue}
-      const h=ty/64
-      const border=Math.min(u,1-u,h,1-h)
-      const strip=h>.06&&h<.073&&u>.08&&u<.92
-      const glow=1/(1+600*(h-.066)**2)
-      const occlusion=Math.min(1,.44+border*8)
-      const grain=((Math.floor(ty*4)*13^Math.floor(u*256)*7)&7)-3
-      const power=Math.max(raw&255,raw>>8&255,raw>>16&255)
-      const light=(power>210?1.15:s/256*(1.08+.33*glow))*occlusion
-      const cool=glow*48+Math.min(21,dist*2)+grain
-      px[y*width+x]=strip?0xffecff84:rgb((raw&255)*light+cool*.19,(raw>>8&255)*light+cool,(raw>>16&255)*light+cool*1.22+6)
+    // Texture samples and wet surface reflections share the same ray.
+    const map=panels.get(tex)!
+    const col=Math.max(0,Math.min(511,u*512|0))
+    const light=(dark?.88:1.07)/(1+.042*dist)
+    const haze=Math.min(34,dist*2.4)
+    for(let y=y0;y<y1;y++){
+      const row=Math.max(0,Math.min(511,(y+.5-top)*512/lh|0))
+      const raw=map[row*512+col]
+      const v=light*Math.min(1,.48+Math.min(row,511-row)*.009)
+      px[y*width+x]=rgb((raw&255)*v+haze*.22,(raw>>8&255)*v+haze*.72,(raw>>16&255)*v+haze)
+    }
+    for(let j=0;j<y0;j++){
+      const depth=PROJ*scale/(height-2*j-1)
+      const fx=posX+rx*depth, fy=posY+ry*depth
+      const a=Math.abs(fx-Math.floor(fx)-.5), b=Math.abs(fy-Math.floor(fy)-.5)
+      const seam=Math.max(a,b)
+      const lit=((Math.floor(fx)+Math.floor(fy))&1)===0
+      const tube=lit && a<.36 && b<.039
+      const glow=lit?1/(1+160*b*b+10*a*a):0
+      const fog=1/(1+depth*.14)
+      const noise=((Math.floor(fx*270)*17^Math.floor(fy*270)*23)&7)
+      const v=(seam>.494?.24:seam>.488?1.5:1)*fog
+      const floor=v*(17+noise+glow*64)
+      const ceil=v*(16+noise+glow*137)
+      const row=511-((y0-j)*512/lh|0)-noise*2
+      const r=row>0?map[row*512+col]:0
+      const m=v*.65*Math.max(0,1-(y0-j)/lh)
+      const conduit=a>.405&&a<.45
+      px[j*width+x]=tube?0xfffffbe1:conduit?0xff15100c:rgb(ceil*.47,ceil+5,ceil*1.3+14)
+      px[(height-1-j)*width+x]=seam>.463&&seam<.471&&lit?0xff2089ea:rgb(floor*.5+4+(r&255)*m,floor+7+(r>>8&255)*m,floor*1.32+13+(r>>16&255)*m)
     }
   }
 }
@@ -894,75 +894,39 @@ function drawStatus(s: Surface, hud: Hud, art: Art): void {
 
 function modern(ctx:CanvasRenderingContext2D):Renderer{
   const k=matchMedia('(pointer:coarse)').matches?2:3
-  const w=SCREEN_W*k,h=SCREEN_H*k
+  const portrait=matchMedia('(pointer:coarse) and (orientation:portrait)')
+  const w=SCREEN_W*k
+  let h=portrait.matches?w:SCREEN_H*k
   ctx.canvas.width=w;ctx.canvas.height=h
-  const buffer=document.createElement('canvas')
-  buffer.width=SCREEN_W;buffer.height=SCREEN_H
-  const layer=buffer.getContext('2d')!
-  const img=layer.createImageData(SCREEN_W,SCREEN_H)
-  const frame={w:SCREEN_W,h:SCREEN_H,px:new Uint32Array(img.data.buffer)}
-  const base=new Uint32Array(frame.px.length)
-  const painter=createPainter(base)
-  const bg=ctx.createImageData(w,VIEW_H*k)
-  const scene={w,h:VIEW_H*k,px:new Uint32Array(bg.data.buffer)}
+  let bg=ctx.createImageData(w,h)
+  const scene={w,h,px:new Uint32Array(bg.data.buffer)}
   const z=new Float64Array(w)
-  const vignette=ctx.createRadialGradient(w/2,h*.4,w*.1,w/2,h*.4,w*.59)
-  vignette.addColorStop(0,'#030d2000');vignette.addColorStop(1,'#0308189a')
-  function present(){
-    layer.putImageData(img,0,0)
-    ctx.imageSmoothingEnabled=false
-    ctx.drawImage(buffer,0,0,w,h)
-  }
+  let last=''
   return {
     draw(world,overlay,extras,over){
-      painter.paint(frame,world,extras,overlay)
-      over?.(frame)
-      if(extras.hurtFlash || extras.pickupFlash){
-        const mask={w:SCREEN_W,h:SCREEN_H,px:base}
-        tintView(mask,HURT,Math.min(1,extras.hurtFlash)*.42)
-        tintView(mask,PICKUP,Math.min(1,extras.pickupFlash)*.28)
+      const newHeight=portrait.matches?w:SCREEN_H*k
+      if(h!==newHeight){
+        ctx.canvas.height=h=newHeight
+        bg=ctx.createImageData(w,h)
+        scene.h=h
+        scene.px=new Uint32Array(bg.data.buffer)
+        last=''
       }
-      castWalls(scene,world,getArt(),z,k)
+      const p=world.player
+      const signature=[extras.hud.floor,p.x,p.y,p.angle,world.exitOn,...world.doors.map(d=>d.steps)].join(',')
+      if(last!==signature||world.pushwall){
+        castWalls(scene,world,getArt(),z,k)
+        last=world.pushwall?'':signature
+      }
       ctx.putImageData(bg,0,0)
-      ctx.fillStyle=vignette;ctx.fillRect(0,0,w,scene.h)
-      if(extras.hurtFlash || extras.pickupFlash){
-        ctx.fillStyle='rgba(240,64,26,'+Math.min(1,extras.hurtFlash)*.42+')'
-        ctx.fillRect(0,0,w,scene.h)
-        ctx.fillStyle='rgba(255,231,160,'+Math.min(1,extras.pickupFlash)*.28+')'
-        ctx.fillRect(0,0,w,scene.h)
-      }
-      for(let i=0;i<SCREEN_W*VIEW_H;i++)if(frame.px[i]===base[i])frame.px[i]=0
-      present();dashboard(ctx,extras.hud,k,buffer)
+      if(extras.toolView)compose(ctx,world as import('./rules.ts').Game,extras,z,!!over)
     },
-    present(paint){paint(frame);present()}
+    present(){
+      ctx.fillStyle='#080e19';ctx.fillRect(0,0,w,h)
+      ctx.textAlign='center';ctx.fillStyle='#ff8040';ctx.font='900 '+w*.08+'px Arial'
+      ctx.fillText('CONTEXT EXCEEDED',w/2,h*.49)
+      ctx.fillStyle='#daffff';ctx.font='bold '+w*.026+'px monospace'
+      ctx.fillText('TAP OR PRESS A KEY TO RETRY',w/2,h*.62)
+    }
   }
-}
-
-function dashboard(c:CanvasRenderingContext2D,h:Hud,k:number,source:HTMLCanvasElement){
- c.save()
- c.scale(k,k);c.translate(0,160)
- c.fillStyle='#06111e';c.fillRect(0,0,320,40)
- c.fillStyle='#346078';c.fillRect(0,0,320,.6)
- c.textAlign='center'
- function cell(id:BoxId,label:string,value:string,color='#edffff'){
-  const w=BOX[id],x=LAYOUT[id]+w/2
-  c.fillStyle='#95baca';c.font='bold 6px Arial'
-  c.fillText(label,x,12,w-3)
-  c.fillStyle=color;c.font='bold 12px Arial';c.fillText(value,x,28,w-4)
- }
- cell('floor','FLOOR',String(h.floor))
- cell('score','SCORE',String(h.score))
- cell('tokens','TOKENS',String(h.tokens),'#ffce75')
- cell('context','CONTEXT',h.context+'%',h.context<25?'#ff775d':'#5cffe5')
- c.fillRect(LAYOUT.context+4,32,(BOX.context-8)*h.context/100,1.5)
- cell('gpus','GPUs',h.gpus+'/'+h.gpusTotal)
- cell('cost','COST','$'+(h.costCents/100).toFixed(2))
- cell('tool',h.toolName,'')
- function crop(x:number,y:number,w:number,height:number){
-  c.drawImage(source,x,160+y,w,height,x,y,w,height)
- }
- crop(LAYOUT.face+2,5,32,32)
- crop(LAYOUT.keys+3,6,8,29)
- crop(LAYOUT.tool+4,14,27,20)
- c.restore()
 }

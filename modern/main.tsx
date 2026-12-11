@@ -1,4 +1,11 @@
-import {createRoot} from 'react-dom/client'
-import {Slop} from './dist/src/apps/slop/Slop'
+import { loadArt } from './dist/src/apps/slop/atlas'
+import { createRoot } from 'react-dom/client'
+import { Slop } from './dist/src/apps/slop/Slop'
 import './modern.css'
-createRoot(document.body).render(<Slop/>)
+loadArt()
+  .then(() => {
+    createRoot(document.body).render(<Slop />)
+  })
+  .catch(() => {
+    document.body.textContent = 'Art failed to load. Reload to retry.'
+  })

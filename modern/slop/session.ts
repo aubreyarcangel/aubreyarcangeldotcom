@@ -372,7 +372,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
   /** Present a full screen, unless the canvas already shows that very picture. */
   const showScreen = (which: FullScreen, o: ScreenOpts, draw: (dst: Surface, o: ScreenOpts) => void) => {
     const k = screenKey(which, which==="title" ? {...o,blink:true} : o)
-    if (k === shownScreen) return
+    if (k === shownScreen && !(typeof window!=="undefined" && window.matchMedia?.("(pointer:coarse)").matches && (canvas.height===canvas.width)!==window.matchMedia("(orientation:portrait)").matches)) return
     if(which==="title" && typeof HTMLCanvasElement!=="undefined" && canvas instanceof HTMLCanvasElement){
       const extras=buildExtras(s.game,s.ui)
       renderer.draw(s.game,none,{...extras,toolView:null})
