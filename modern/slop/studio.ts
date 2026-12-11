@@ -1,3 +1,5 @@
+import { readLog, nearby } from './log.ts'
+import { failure, floors } from './universe.ts'
 import { units, collectible, gear, names, accents, toolColors } from './atlas.ts'
 import { isShown, isDisguised } from './presence.ts'
 import type { Game, Actor, Entity } from './rules.ts'
@@ -107,6 +109,27 @@ function creature(c: C, a: Actor, t: number) {
     c.restore()
   }
   if (attack || pain) glow(c, 0, 0, 0.76, pain ? '#ffffffbc' : '#ff3500d0')
+  if (a.alerted && !dying) {
+    c.save()
+    c.scale(0.001, 0.001)
+    const [name, bug, warning] = failure[i]
+    const status =
+      i === 7
+        ? Math.sin(9 * t) > 0
+          ? 'PASS'
+          : 'FAIL'
+        : i === 4
+          ? 'THINKING  ' + Math.floor(t * 420) + ' TOK'
+          : attack
+            ? warning
+            : bug
+    const y = -s * 505 - 57
+    c.fillStyle = '#030b18df'
+    c.fillRect(-326, y - 100, 652, 132)
+    label(c, name, 0, y - 46, 57, color, 'center', 614)
+    label(c, status, 0, y + 11, 44, ice, 'center', 614)
+    c.restore()
+  }
   c.rotate(pain ? -0.16 : i === 2 ? t * 1.5 : Math.sin(t * (a.state === 'walk' ? 12 : 3)) * 0.052)
   if (dying) {
     const p = (a.frame + 1) / 4
@@ -137,6 +160,21 @@ function creature(c: C, a: Actor, t: number) {
         )
       }
       c.globalAlpha = 1
+    }
+    if (i === 0 || i === 5 || i === 6) {
+      c.save()
+      c.scale(0.001, 0.001)
+      const lines =
+        i === 0 ? ['TODO', 'nil', 'FIXME'] : i === 5 ? ['fork()', 'await', 'fork()'] : ['v1.old', 'v2.old', 'v3.old']
+      for (let j = 0; j < 3; j++) {
+        const phase = (t * 0.68 + j / 3) % 1
+        c.globalAlpha = 1 - phase
+        label(c, lines[j], (j % 2 ? -1 : 1) * (180 + phase * 145), 164 - phase * 396, 40, color)
+      }
+      c.restore()
+    }
+    if (i === 7) {
+      glow(c, Math.sin(t * 9) > 0 ? -0.15 : 0.15, 0, 0.41, Math.sin(t * 9) > 0 ? '#39ff7b7a' : '#ff343482')
     }
     if (pain || attack) sparks(c, t * 3, 17, color)
     if (attack || a.alerted) {
@@ -212,12 +250,42 @@ function tool(c: C, g: Game, v: ViewExtras, t: number, pad: number) {
     c.save()
     c.globalCompositeOperation = 'lighter'
     c.strokeStyle = color
-    c.lineWidth = 9
+    c.lineWidth = 5
     c.shadowBlur = 22
     c.shadowColor = color
     c.beginPath()
-    c.moveTo(44, 42 + pad * 0.65)
-    c.lineTo(480 - x, 300 - y)
+    const tx = 480 - x,
+      ty = 300 - y
+    c.moveTo(65, 42 + pad * 0.65)
+    c.lineTo(tx, ty)
+    if (i === 0) {
+      c.lineTo(tx - 133, ty)
+      c.lineTo(tx + 133, ty)
+      c.lineTo(108, 50 + pad * 0.65)
+    } else if (i === 1) {
+      for (const [dx, dy] of [
+        [-79, 0],
+        [-22, 0],
+        [-9, 18],
+        [4, -45],
+        [14, 10],
+        [22, 0],
+        [77, 0],
+      ])
+        c.lineTo(tx + dx, ty + dy)
+    } else if (i === 2) {
+      for (let n = -2; n <= 2; n++) {
+        c.moveTo(tx - 72, ty + n * 32)
+        c.lineTo(tx + 72, ty + n * 32)
+        c.moveTo(tx + n * 32, ty - 72)
+        c.lineTo(tx + n * 32, ty + 72)
+      }
+    } else {
+      for (let n = 0; n < 11; n++) {
+        const a = t * 3 + n * 2.51
+        c.lineTo(tx + Math.cos(a) * 98, ty + Math.sin(a) * 98)
+      }
+    }
     c.stroke()
     c.lineWidth = 3
     c.strokeStyle = ice
@@ -231,6 +299,18 @@ function tool(c: C, g: Game, v: ViewExtras, t: number, pad: number) {
   c.restore()
   c.save()
   c.translate(480, 300)
+  if (frame >= 0) {
+    c.fillStyle = '#02101cee'
+    c.fillRect(-113, 80, 226, 30)
+    label(
+      c,
+      ['LINT  /  SCANNING', 'ASSERT  /  RUNNING', 'EVAL  /  SAMPLING', 'PROOF  /  CHECKING'][i],
+      0,
+      101,
+      17,
+      color,
+    )
+  }
   ring(c, 12, color + '99', 1.6)
   c.fillStyle = ice
   for (let j = 0; j < 4; j++) {
@@ -314,6 +394,15 @@ export function compose(c: C, g: Game, v: ViewExtras, z: Float64Array, paused: b
   c.save()
   c.scale(c.canvas.width / 960, c.canvas.width / 960)
   c.translate(0, pad)
+  const floor = floors[v.hud.floor - 1]
+  // A flickering warning wash and drifting dust build toward Production.
+  if (v.hud.floor > 1) glow(c, 480, 45, 470, floor.color + (v.hud.floor === 3 && Math.sin(t * 4) > 0 ? '66' : '25'))
+  for (let j = 0; j < 43; j++) {
+    const x = (j * 647 + Math.sin(t + j) * 18) % 960
+    const y = ((j * 479 - t * 19 + 96000) % 960) - 180
+    c.fillStyle = floor.color + '80'
+    c.fillRect(x, y, 1 + (j % 2), 1 + (j % 2))
+  }
   environment(c, g, z, t)
   const edge = c.createRadialGradient(480, 300, 152, 480, 300, 560)
   edge.addColorStop(0, '#020a1400')
@@ -322,6 +411,34 @@ export function compose(c: C, g: Game, v: ViewExtras, z: Float64Array, paused: b
   c.fillRect(0, -pad, 960, 600 + 2 * pad)
   tool(c, g, v, t, pad)
   hud(c, v, pad)
+  const file = readLog(g)
+  if (file) {
+    c.fillStyle = '#05111af5'
+    c.fillRect(158, 136, 644, 135)
+    c.fillStyle = floor.color
+    c.fillRect(158, 136, 5, 135)
+    label(c, file[0], 480, 171, 20, floor.color)
+    label(c, file[1], 480, 212, 23, ice, 'center', 605)
+    label(c, file[2], 480, 244, 23, ice, 'center', 605)
+  } else if (nearby(g)) {
+    c.fillStyle = '#031220ea'
+    c.fillRect(315, 340, 330, 40)
+    label(
+      c,
+      matchMedia('(pointer:coarse)').matches ? 'USE  /  READ INCIDENT' : '[E]  READ INCIDENT',
+      480,
+      367,
+      20,
+      mint,
+    )
+  }
+  if (t < 6 && !v.hud.message && !file) {
+    const words = floor.notice.split('. ')
+    const subtitle = t < 2.7 ? words[0] + '.' : words.slice(1).join('. ')
+    c.fillStyle = '#051120ee'
+    c.fillRect(144, 69 - pad, 672, 42)
+    label(c, 'PA  /  ' + subtitle, 480, 96 - pad, 19, floor.color, 'center', 644)
+  }
   if (paused) {
     c.fillStyle = '#040b1cc7'
     c.fillRect(0, -pad, 960, 600 + 2 * pad)

@@ -1,3 +1,4 @@
+import {openLog,clearLog} from './log.ts'
 import {title} from './title.ts'
 /**
  * The Slop 3D session: the mutable game state and the frame loop around it
@@ -466,6 +467,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
   }
 
   const begin = () => {
+    clearLog(s.game)
     s.mode = 'game'
     still.reset()
     s.clock.acc = 0
@@ -555,6 +557,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
   }
   const use = () => {
     if (!gate()) return
+    if(openLog(s.game)){sound.play('toolSwitch');return}
     s.useQueued = true
     kick()
   }

@@ -522,10 +522,10 @@ export function createSfx(Ctor?: AudioCtor): SfxPlayer {
       if (fresh || c.state !== 'running') warmUp(c)
       runWaiting(c)
     },
-    score(events,health){
+    score(events,health,floor,tic){
       if(!ctx||!input||ctx.state!=='running'||!ctx.createStereoPanner)return
       music??=soundtrack(ctx,input)
-      music.update(events,health)
+      music.update(events,health,floor,tic)
     },
     play(name, opts) {
       const c = ctx

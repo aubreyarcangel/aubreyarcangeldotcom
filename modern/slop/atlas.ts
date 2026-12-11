@@ -17,7 +17,7 @@ export const names = [
   'trashmountain',
   'flakytest',
 ]
-export const accents = ['#ff581f', '#d087ff', '#56faff', '#d1ff50', '#f969bf', '#ff5158', '#ffa228', '#65a0ff']
+export const accents = ['#ff581f', '#d087ff', '#56faff', '#58ff88', '#f969bf', '#ff5158', '#ffa228', '#65a0ff']
 export const toolColors = ['#ff9c30', '#55ffed', '#d887ff', '#ffda57']
 export function sheet(n: number) {
   const c = document.createElement('canvas')
@@ -42,30 +42,43 @@ export async function loadArt() {
       const c = sheet(size)
       if (idx === 0) {
         const [x, y, r, b] = [
-          [0, 0, 171, 142],
-          [181, 0, 321, 141],
-          [329, 0, 490, 144],
-          [7, 143, 149, 300],
-          [155, 142, 332, 300],
-          [322, 145, 490, 274],
-          [0, 301, 164, 490],
-          [165, 301, 328, 490],
-          [331, 308, 490, 490],
+          [0, 0, 222, 160],
+          [228, 0, 381, 164],
+          [383, 0, 520, 161],
+          [25, 161, 165, 320],
+          [180, 164, 350, 315],
+          [358, 170, 520, 310],
+          [0, 321, 191, 520],
+          [191, 315, 345, 520],
+          [354, 324, 520, 520],
         ][i]
         const f = size / Math.max(r - x, b - y)
         c.drawImage(
           img,
-          (x * img.width) / 490,
-          (y * img.height) / 490,
-          ((r - x) * img.width) / 490,
-          ((b - y) * img.height) / 490,
+          (x * img.width) / 520,
+          (y * img.height) / 520,
+          ((r - x) * img.width) / 520,
+          ((b - y) * img.height) / 520,
           (size - (r - x) * f) / 2,
           size - (b - y) * f,
           (r - x) * f,
           (b - y) * f,
         )
+      } else if (idx === 1) {
+        const y = i < 2 ? 0 : 248
+        c.drawImage(
+          img,
+          (i % 2) * w,
+          (y * img.height) / 520,
+          w,
+          ((i < 2 ? 248 : 272) * img.height) / 520,
+          0,
+          0,
+          size,
+          size,
+        )
       } else c.drawImage(img, (i % grid) * w, Math.floor(i / grid) * h, w, h, 0, 0, size, size)
-      if (idx === 2) {
+      if (idx === 2 || idx === 4) {
         rooms.push(c.canvas)
         continue
       }

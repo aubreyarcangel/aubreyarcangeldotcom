@@ -1,3 +1,4 @@
+import {floorIndex} from './universe.ts'
 /**
  * Slop 3D sound layer, minus the synthesis: which effect each game event
  * plays and how loud, the on/off switch and its saved setting. Pure apart
@@ -40,7 +41,7 @@ export interface SfxPlayer {
    * within about a second (else it is dropped). Only the latest `then` waits;
    * stopAll() leaves it, dispose() drops it.
    */
-  score?(events:readonly GameEvent[],health:number):void
+  score?(events:readonly GameEvent[],health:number,floor:number,tic:number):void
   unlock(then?: () => void): void
   stopAll(): void
   /** Close the audio context; a later unlock() makes a new one. */
@@ -54,6 +55,8 @@ export interface Cue extends PlayOpts {
 
 /** The little of the game the mapper looks at. `Game` fits it. */
 export interface Scene {
+  level?: {name:string}
+  tic?: number
   player: { x: number; y: number; angle: number; context: number }
   actors: readonly { x: number; y: number }[]
   /** Door tiles (x, y are tile indexes, as in `Level.doors`). */
@@ -338,7 +341,7 @@ export function createSound(player: SfxPlayer, store: Store | undefined = defaul
     },
     frame(events, scene, contextBefore, now) {
       if (!on) return
-      player.score?.(events,scene.player.context)
+      player.score?.(events,scene.player.context,floorIndex(scene.level?.name??""),scene.tic??0)
       for (const c of mapper.frame(events, scene, contextBefore, now)) player.play(c.name, c)
     },
     stopAll: () => player.stopAll(),

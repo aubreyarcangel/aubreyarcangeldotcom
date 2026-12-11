@@ -1,12 +1,16 @@
-# Slop 3D Modern Edition
+# Slop 3D Modern Edition • Night Shift
 
 Download [the standalone game](../public/slop-modern/index.html) and open it in a current browser, or visit `/slop-modern/index.html` on a local preview. This edition keeps its own saved records and sound preference. The original Windows desktop app stays separate.
 
 Use WASD to move, E to interact, F to check and H for help. M toggles sound. On phones, tap to start and use the thumb pad and buttons. Rotate to landscape for a wider display.
 
-## Presentation
+## Night Shift
 
-The renderer casts the existing maps at a higher resolution, including sliding doors, hidden walls and reflected light on floor panels. It combines these surfaces with illustrated billboards, warning arcs, foreground tools and a responsive HUD. The four generated WebP atlases in `assets/` hold problems, tools, environment textures and collectibles. The build embeds them in the standalone HTML. The Web Audio score reacts to nearby action and remaining context.
+You are the last human on call. Ship by Monday. The three original floors now tell the story of an increasingly automated organization. Start at the Harness, cross the Software Factory and reach Production. Each floor has a different announcement, score, lighting and set of incident notes. Approach a wall display and press E or USE when prompted. The first memo is two panels left of the opening door.
+
+The original raycast maps support a hardware-accelerated Three.js layer for overhead signs, pipes, framing and lights. A depth mask keeps those details behind walls. The base renderer remains playable without WebGL 2. Illustrated enemies and tools use two-dimensional art with animated diagnostic effects. The gameplay rules and collision maps are unchanged.
+
+The five generated WebP atlases contain the cast, tools, wall textures, pickups and floor views. The three MP3 announcements use the synthetic Flite SLT voice with a filtered echo. Audio and art are embedded for offline play.
 
 ## Build and test
 
