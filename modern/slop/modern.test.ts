@@ -40,3 +40,21 @@ it('starts the score on a fresh installation and respects a saved mute', () => {
   createSound(player, store, true).frame([], game, 100, 50)
   assert.equal(frames, 1)
 })
+
+import { FLOORS } from './floors.ts'
+import { nearby, readLog, openLog } from './log.ts'
+import { floorIndex } from './universe.ts'
+it('leaves access doors alone and lets a player inspect each shift’s notice board', () => {
+  FLOORS.forEach(({ level }, i) => {
+    assert.equal(floorIndex(level.name), i)
+    const g = newGame(level)
+    g.player.y = [51.5, 50.5, 50.5][i]
+    assert.equal(openLog(g), false)
+    g.player.x -= 2
+    assert.ok(nearby(g))
+    assert.ok(openLog(g))
+    assert.ok(readLog(g))
+    g.tic += 420
+    assert.equal(readLog(g), undefined)
+  })
+})

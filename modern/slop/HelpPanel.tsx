@@ -44,7 +44,7 @@ function Entry({ entry }: { entry: HelpEntry }) {
         {entry.name}
         {entry.badge && <span className='help-badge'>{entry.badge}</span>}
       </dt>
-      <dd>{entry.description.replace(' Sound is off by default.', '')}</dd>
+      <dd>{['USE', 'Space or E'].includes(entry.name) ? 'Open doors, read wall displays and flip DEPLOY.' : entry.description.replace(' Sound is off by default.', '')}</dd>
     </div>
   )
 }

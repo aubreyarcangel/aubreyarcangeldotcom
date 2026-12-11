@@ -1,3 +1,5 @@
+import {plant} from './plant.ts'
+import {skin} from './decor.ts'
 import { panels } from './atlas.ts'
 import { compose } from './studio.ts'
 /**
@@ -252,7 +254,7 @@ export function createRenderer(ctx: Context2D): Renderer {
 function rgb(r:number,g:number,b:number){
  return 0xff000000|Math.min(255,Math.max(0,r))|Math.min(255,g)<<8|Math.min(255,b)<<16
 }
-function castWalls(frame: Surface, world: RenderWorld, art: Art, zbuf: Float64Array, scale=1): void {
+function castWalls(frame: Surface, world: RenderWorld, art: Art, zbuf: Float64Array, scale=1,floor=0): void {
   const px = frame.px, width=frame.w, height=scale===1?VIEW_H:frame.h
   const half = (height / 2) * width
   px.fill(CEILING, 0, half)
@@ -382,7 +384,8 @@ function castWalls(frame: Surface, world: RenderWorld, art: Art, zbuf: Float64Ar
       continue
     }
     // Texture samples and wet surface reflections share the same ray.
-    const map=panels.get(tex)!
+    const tile=lv.walls[my*n+mx]
+    const map=(tile&&tex===art.walls[tile]?skin(floor,mx,my,tile)?.pixels:null)??panels.get(tex)!
     const col=Math.max(0,Math.min(511,u*512|0))
     const light=(dark?.88:1.07)/(1+.042*dist)
     const haze=Math.min(34,dist*2.4)
@@ -403,14 +406,14 @@ function castWalls(frame: Surface, world: RenderWorld, art: Art, zbuf: Float64Ar
       const fog=1/(1+depth*.14)
       const noise=((Math.floor(fx*270)*17^Math.floor(fy*270)*23)&7)
       const v=(seam>.494?.24:seam>.488?1.5:1)*fog
-      const floor=v*(17+noise+glow*64)
+      const ground=v*(17+noise+glow*64)
       const ceil=v*(16+noise+glow*137)
       const row=511-((y0-j)*512/lh|0)-noise*2
       const r=row>0?map[row*512+col]:0
       const m=v*.65*Math.max(0,1-(y0-j)/lh)
       const conduit=a>.405&&a<.45
-      px[j*width+x]=tube?0xfffffbe1:conduit?0xff15100c:rgb(ceil*.47,ceil+5,ceil*1.3+14)
-      px[(height-1-j)*width+x]=seam>.463&&seam<.471&&lit?0xff2089ea:rgb(floor*.5+4+(r&255)*m,floor+7+(r>>8&255)*m,floor*1.32+13+(r>>16&255)*m)
+      px[j*width+x]=tube?[0xfffffbe1,0xff80ceff,0xff3535ff][floor]:conduit?0xff15100c:rgb(ceil*.47,ceil+5,ceil*1.3+14)
+      px[(height-1-j)*width+x]=seam>.463&&seam<.471&&lit?0xff2089ea:rgb(ground*[.5,1.3,1.7][floor]+4+(r&255)*m,ground*(floor===2?.44:1)+7+(r>>8&255)*m,ground*[1.32,.81,.63][floor]+13+(r>>16&255)*m)
     }
   }
 }
@@ -893,6 +896,10 @@ function drawStatus(s: Surface, hud: Hud, art: Art): void {
 }
 
 function modern(ctx:CanvasRenderingContext2D):Renderer{
+  let layer:ReturnType<typeof plant>
+  try{layer=plant()}catch{ /* Hardware acceleration is optional. */ }
+  const backdrop=document.createElement('canvas')
+  const cache=backdrop.getContext('2d')!
   const k=matchMedia('(pointer:coarse)').matches?2:3
   const portrait=matchMedia('(pointer:coarse) and (orientation:portrait)')
   const w=SCREEN_W*k
@@ -904,6 +911,7 @@ function modern(ctx:CanvasRenderingContext2D):Renderer{
   let last=''
   return {
     draw(world,overlay,extras,over){
+      if(!extras.toolView)return
       const newHeight=portrait.matches?w:SCREEN_H*k
       if(h!==newHeight){
         ctx.canvas.height=h=newHeight
@@ -915,10 +923,13 @@ function modern(ctx:CanvasRenderingContext2D):Renderer{
       const p=world.player
       const signature=[extras.hud.floor,p.x,p.y,p.angle,world.exitOn,...world.doors.map(d=>d.steps)].join(',')
       if(last!==signature||world.pushwall){
-        castWalls(scene,world,getArt(),z,k)
+        castWalls(scene,world,getArt(),z,k,extras.hud.floor-1)
+        if(backdrop.width!==w||backdrop.height!==h){backdrop.width=w;backdrop.height=h}
+        cache.putImageData(bg,0,0)
+        if(layer)try{layer(cache,world as import('./rules.ts').Game,extras.hud.floor-1)}catch{layer=undefined}
         last=world.pushwall?'':signature
       }
-      ctx.putImageData(bg,0,0)
+      ctx.drawImage(backdrop,0,0)
       if(extras.toolView)compose(ctx,world as import('./rules.ts').Game,extras,z,!!over)
     },
     present(){

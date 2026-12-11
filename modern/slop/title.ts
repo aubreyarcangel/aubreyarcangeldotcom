@@ -6,7 +6,7 @@ export function title(c: CanvasRenderingContext2D, touch: boolean, sound: boolea
   c.scale(c.canvas.width / 960, c.canvas.width / 960)
   const tall = c.canvas.width === c.canvas.height
   if (tall) {
-    c.drawImage(rooms[3], 35, 36, 442, 440, 0, 0, 960, 960)
+    c.drawImage(rooms[4], 35, 36, 442, 440, 0, 0, 960, 960)
     c.fillStyle = '#030c19a1'
     c.fillRect(0, 0, 960, 960)
     glow(c, 480, 470, 475, '#fa431bdb')
@@ -32,7 +32,7 @@ export function title(c: CanvasRenderingContext2D, touch: boolean, sound: boolea
     c.restore()
     return
   }
-  c.drawImage(rooms[3], 37, 80, 438, 322, 0, 0, 960, 600)
+  c.drawImage(rooms[4], 37, 80, 438, 322, 0, 0, 960, 600)
   const wash = c.createLinearGradient(0, 0, 900, 300)
   wash.addColorStop(0, '#030914fe')
   wash.addColorStop(0.48, '#03111ae0')
@@ -48,7 +48,7 @@ export function title(c: CanvasRenderingContext2D, touch: boolean, sound: boolea
   b.addColorStop(1, '#020914')
   c.fillStyle = b
   c.fillRect(0, 390, 960, 210)
-  label(c, '//  INCIDENT RESPONSE     01', 51, 99, 17, '#63ffdf', 'left')
+  label(c, '∞   SLOP SYSTEMS    /    NIGHT SHIFT', 51, 99, 17, '#63ffdf', 'left')
   c.save()
   c.translate(40, 248)
   c.transform(1, 0, -0.12, 1, 0, 0)
@@ -62,7 +62,7 @@ export function title(c: CanvasRenderingContext2D, touch: boolean, sound: boolea
     c.fillText('3D', 293, i)
   }
   c.restore()
-  label(c, 'Tidy the data center. Ship.', 50, 300, 23, '#d4e9f7', 'left')
+  label(c, 'Last human on call. Ship by Monday.', 50, 300, 20, '#d4e9f7', 'left')
   c.fillStyle = '#6fffe1'
   c.beginPath()
   c.roundRect(50, 369, 316, 68, 10)
