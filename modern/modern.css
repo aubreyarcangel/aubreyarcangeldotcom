@@ -1,20 +1,144 @@
-*{box-sizing:border-box}
-body{margin:0;height:100dvh;display:flex;background:#070e18;font:14px Arial;overscroll-behavior:none}
-body .slop{background:radial-gradient(ellipse,#143542,#040910);touch-action:none}
-.slop:focus-visible:after{display:none}
-.slop-stage canvas{image-rendering:auto;box-shadow:0 0 70px #00e5ff17}
-.slop:not(.slop--overlay) .slop-controls{background:#081323;box-shadow:0 -1px #334358;padding-bottom:max(14px,env(safe-area-inset-bottom))}
-.slop .slop-controls .slop-btn,.slop .slop-helpbtn,.slop .slop-controls .slop-pad{border:1px solid #608b9d;background:#102134dd;color:#e2ffff;border-radius:16px;box-shadow:inset 0 1px #ffffff20;font:bold 13px Arial}
-.slop .slop-controls .slop-pad{border-radius:50%;background:radial-gradient(#224458,#0a1625ce)}
-.slop .slop-nub{background:#7df2e1;box-shadow:0 0 22px #17e4d574}
-.slop .slop-controls .slop-btn--fire{background:#5bffdc;color:#09222d;letter-spacing:2px}
-.slop .slop-controls .slop-btn[data-down]{background:#ffb451;color:#111}
-.slop .slop-helpbtn{width:32px;height:32px;right:8px;top:8px}
-.slop .slop-nub{border-radius:50%}
-.slop-arrow{filter:invert(1)}
-@media(orientation:portrait){
-.slop.slop--narrow .slop-stage{flex:1;aspect-ratio:auto;background:transparent}
-.slop:not(.slop--overlay) .slop-controls{min-height:min(31dvh,275px)}
-.slop .slop-pad{--pad:min(41vw,172px)}
-.slop .slop-buttons{max-width:44vw}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  height: 100dvh;
+  display: flex;
+  background: #070e18;
+  font: 14px Arial;
+  overscroll-behavior: none;
+}
+body .slop {
+  background: radial-gradient(ellipse, #143542, #040910);
+  touch-action: none;
+}
+.slop:focus-visible:after {
+  display: none;
+}
+.slop-stage canvas {
+  image-rendering: auto;
+  box-shadow: 0 0 70px #00e5ff17;
+}
+.slop:not(.slop--overlay) .slop-controls {
+  background: #081323;
+  box-shadow: 0 -1px #334358;
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+}
+.slop .slop-controls .slop-btn,
+.slop .slop-helpbtn,
+.slop .slop-controls .slop-pad {
+  border: 1px solid #608b9d;
+  background: #102134dd;
+  color: #e2ffff;
+  border-radius: 16px;
+  box-shadow: inset 0 1px #ffffff20;
+  font: bold 13px Arial;
+}
+.slop .slop-controls .slop-pad {
+  border-radius: 50%;
+  background: radial-gradient(#224458, #0a1625ce);
+}
+.slop .slop-nub {
+  background: #7df2e1;
+  box-shadow: 0 0 22px #17e4d574;
+}
+.slop .slop-controls .slop-btn--fire {
+  background: #5bffdc;
+  color: #09222d;
+  letter-spacing: 2px;
+}
+.slop .slop-controls .slop-btn[data-down] {
+  background: #ffb451;
+  color: #111;
+}
+.slop .slop-helpbtn {
+  width: 32px;
+  height: 32px;
+  right: 8px;
+  top: 8px;
+}
+.slop .slop-nub {
+  border-radius: 50%;
+}
+.slop-arrow {
+  filter: invert(1);
+}
+@media (orientation: portrait) {
+  .slop.slop--narrow .slop-stage {
+    flex: 1;
+    aspect-ratio: auto;
+    background: transparent;
+  }
+  .slop:not(.slop--overlay) .slop-controls {
+    min-height: min(31dvh, 275px);
+  }
+  .slop .slop-pad {
+    --pad: min(41vw, 172px);
+  }
+  .slop .slop-buttons {
+    max-width: 44vw;
+  }
+}
+.slop .help,
+.slop .tally {
+  background: #0d1c2d;
+  color: #f5faff;
+  font: 14px/1.45 Arial;
+  box-shadow: 0 20px 100px #000b;
+  border: 1px solid #356175;
+  border-radius: 14px;
+  padding: 9px;
+  width: min(560px, 96vw);
+}
+.slop .help-scroll,
+.slop .tally-rows {
+  background: #071220;
+  box-shadow: none;
+  border-radius: 9px;
+  padding: 12px;
+  touch-action: pan-y;
+}
+.slop .help-title,
+.slop .tally-title {
+  background: transparent;
+  color: #67ffe2;
+  font: bold 17px monospace;
+  padding: 8px;
+}
+.slop .help-entry {
+  padding: 9px;
+  border-color: #203446;
+}
+.slop .help-entry--art {
+  grid-template-columns: 76px 1fr;
+}
+.slop .help-art {
+  width: 72px;
+  height: 72px;
+  image-rendering: auto;
+  background: none;
+}
+.slop .help-entry dd,
+.slop .tally-model,
+.slop .tally-note {
+  color: #afc3da;
+}
+.slop .help button,
+.slop .tally button {
+  background: #213747;
+  box-shadow: none;
+  color: white;
+  padding: 6px 10px;
+  border-radius: 6px;
+  margin: 2px;
+}
+.slop .help button[aria-selected='true'],
+.slop .tally button:enabled {
+  background: #67ffe2;
+  color: #091723;
+}
+.slop .help button:focus-visible,
+.slop .tally button:focus-visible {
+  outline: 2px solid orange;
 }
