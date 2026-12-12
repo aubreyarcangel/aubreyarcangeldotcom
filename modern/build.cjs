@@ -32,8 +32,16 @@ const licenses = ['three','react','react-dom','scheduler'].map(pkg =>
   fs.readFileSync('node_modules/' + pkg + '/LICENSE','utf8').trim()
 ).join('\n')
 const script = read('.js').replace(/[ \t]+$/gm, '').replaceAll('</script', '<\\/script')
+// This standalone page bypasses the site shell. Keep its GA4 tag and hostname guard in sync.
+const site = fs.readFileSync('../index.html', 'utf8')
+const analytics = site.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi)
+  ?.find(tag => tag.includes('www.googletagmanager.com/gtag/js'))
+if (!analytics) throw new Error('Missing GA4 tag in site index.html')
+
 fs.mkdirSync('../public/slop-modern', { recursive: true })
 fs.writeFileSync(
   '../public/slop-modern/index.html',
-  `<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Slop 3D • Modern Edition</title><style>${read('.css')}</style><body><script>${script}</script></body><!--\n${licenses}\n--></html>`,
+  `<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Slop 3D • Modern Edition</title>
+${analytics}
+<style>${read('.css')}</style><body><script>${script}</script></body><!--\n${licenses}\n--></html>`,
 )
