@@ -191,12 +191,23 @@ export function Slop() {
   }
   const onKeyUp = (e: KeyboardEvent<HTMLDivElement>) => send((s) => s.hold(e.code, false))
 
+  const drag = useRef<{id:number;x:number}|null>(null)
+  const onViewPointerMove = (e:PointerEvent<HTMLCanvasElement>)=>{
+    const finger=drag.current
+    if(!finger||e.pointerId!==finger.id)return
+    sessionRef.current?.swipe((e.clientX-finger.x)*Math.PI/e.currentTarget.clientWidth)
+    finger.x=e.clientX
+  }
   const onViewPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     const s = sessionRef.current
     if (!s) return
     // A tap starts the game or resumes it, and so does a left click, which in
     // play also fires. Other mouse buttons only resume.
-    if (e.pointerType !== 'mouse') return s.press()
+    if (e.pointerType !== 'mouse') {
+      s.press()
+      drag.current={id:e.pointerId,x:e.clientX}
+      return
+    }
     if (e.button !== 0) return s.press(false)
     if (!s.fire('mouse', true)) return
     const canvas = e.currentTarget
@@ -215,7 +226,10 @@ export function Slop() {
       }
     }
   }
-  const onViewPointerUp = () => send((s) => s.fire('mouse', false))
+  const onViewPointerUp = (e:PointerEvent<HTMLCanvasElement>)=>{
+    if(drag.current?.id===e.pointerId)drag.current=null
+    if(e.pointerType==='mouse')send((s) => s.fire('mouse', false))
+  }
 
   /** Touch controls: the session decides what each may do (on the title or retry screen any of them starts). */
   const controls: ControlHandlers = {
@@ -271,6 +285,7 @@ export function Slop() {
           width={SCREEN_W}
           height={SCREEN_H}
           onPointerDown={onViewPointerDown}
+          onPointerMove={onViewPointerMove}
           onPointerUp={onViewPointerUp}
           onPointerCancel={onViewPointerUp}
         />

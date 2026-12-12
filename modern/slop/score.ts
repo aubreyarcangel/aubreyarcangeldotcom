@@ -18,11 +18,14 @@ export function soundtrack(c: AudioContext, output: GainNode) {
     lastTic = 0,
     announcement: AudioBufferSourceNode | undefined
   let stopped = false
+  let generation = 0
   function announce(id: number) {
+    const request = ++generation
+    announcement?.stop()
     const bytes = Uint8Array.from(atob(RADIO[id]), (letter) => letter.charCodeAt(0))
     c.decodeAudioData(bytes.buffer)
       .then((data) => {
-        if (stopped || previous !== id) return
+        if (stopped || generation !== request) return
         const voice = c.createBufferSource()
         const amp = c.createGain()
         amp.gain.value = 3.2
@@ -70,11 +73,14 @@ export function soundtrack(c: AudioContext, output: GainNode) {
       if (previous !== floor || tic < lastTic) {
         previous = floor
         step = 0
-        announcement?.stop()
         if (tic < 90 && typeof RADIO !== 'undefined') announce(floor)
       }
       lastTic = tic
       for (const e of events) {
+        if (floor === 0 && typeof RADIO !== 'undefined') {
+          if (e.type === 'secret') announce(3)
+          if (e.type === 'key' && e.key === 'approval') announce(4)
+        }
         if (e.type === 'attack' || e.type === 'alerted') {
           alert = now + 5
           const f = [118, 415, 294, 220, 74, 583, 48, 344][names.indexOf(e.kind)]

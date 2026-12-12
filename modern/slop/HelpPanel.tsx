@@ -1,3 +1,4 @@
+import {graphics,chooseLite} from './quality.ts'
 import {units,names,gear,collectible} from './atlas.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
@@ -75,6 +76,7 @@ const FOCUSABLE = 'button:not(:disabled):not([tabindex="-1"]), [tabindex="0"]'
 
 export function HelpPanel({ onClose, touch }: HelpPanelProps) {
   const sections = helpSectionsFor(touch)
+  const [lite,setLite]=useState(graphics.lite)
   const [active, setActive] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -159,9 +161,11 @@ export function HelpPanel({ onClose, touch }: HelpPanelProps) {
           ))}
         </div>
         <div id='help-panel' className='help-scroll' role='tabpanel' aria-labelledby={`help-tab-${section.id}`} tabIndex={0}>
+          {active===0&&<p>{touch?'Swipe the view to turn. ':''}The Harness uses 3D on supported devices. Choose Lite for the illustrated renderer.</p>}
           <Content section={section} />
         </div>
         <div className='help-buttons'>
+          <button type="button" disabled={!graphics.available} onClick={()=>{chooseLite(!lite);setLite(!lite)}}>{!graphics.available?'Lite (no WebGL)':lite?'Use 3D':'Use Lite'}</button>
           <button ref={closeRef} type='button' data-initial-focus onClick={onClose}>
             Close
           </button>

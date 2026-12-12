@@ -58,3 +58,43 @@ it('leaves access doors alone and lets a player inspect each shift’s notice bo
     assert.equal(readLog(g), undefined)
   })
 })
+
+import { hint, report, broadcast, clearLog } from './log.ts'
+import { sight } from './visibility.ts'
+import { stepTic, idleInput } from './rules.ts'
+
+it('reveals the cache route in order and keeps the original secret interaction', () => {
+  const g = newGame(LEVEL1)
+  const use = (x: number) => {
+    g.player.x = x
+    g.player.y = 52
+    assert.ok(openLog(g))
+  }
+  use(8.5)
+  assert.match(hint(g)!, /VERIFY/)
+  use(4.5)
+  assert.match(hint(g)!, /MATCH BADGE/)
+  use(8.5)
+  assert.match(hint(g)!, /CACHE ROUTE/)
+  Object.assign(g.player, { x: 19.5, y: 53.5, angle: 0 })
+  assert.match(hint(g)!, /EAST/)
+  assert.equal(openLog(g), false)
+  stepTic(g, { ...idleInput(), use: true })
+  assert.ok(g.pushwall)
+  report(g)
+  assert.equal(hint(g), undefined)
+  assert.match(broadcast(g)!, /Unlisted/)
+  clearLog(g)
+  assert.equal(broadcast(g), undefined)
+})
+it('includes the cold aisle in the 3D visibility mask only when its door opens', () => {
+  const g = newGame(LEVEL1)
+  const mask = new Uint8Array(g.level.walls.length)
+  const index = (y: number) => y * g.level.size + 6
+  sight(g, mask)
+  assert.equal(mask[index(50)], 2)
+  assert.equal(mask[index(48)], 0)
+  g.doors[g.level.doorAt[index(50)]].steps = 64
+  sight(g, mask)
+  assert.equal(mask[index(48)], 2)
+})
