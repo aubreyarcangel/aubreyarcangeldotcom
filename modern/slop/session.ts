@@ -1,4 +1,4 @@
-import {openLog,clearLog} from './log.ts'
+import {openLog,clearLog,report} from './log.ts'
 import {title} from './title.ts'
 /**
  * The Slop 3D session: the mutable game state and the frame loop around it
@@ -77,6 +77,7 @@ export interface Session {
   press(starts?: boolean): void
   /** A movement, run or tool key (by `e.code`) goes down or up. */
   hold(code: string, down: boolean): void
+  swipe(radians:number):void
   /**
    * The touch pad: forward and turn, each -1..1, and whether it is pushed far enough to run. All zero is a release.
    * `fresh` marks a new touch; a touch already down moves in play but never starts or resumes.
@@ -344,6 +345,7 @@ export function startSession(env: SessionEnv): (() => void) | null {
   const handleEvents = (contextBefore: number) => {
     const g = s.game
     noteEvents(s.ui, g)
+    report(g)
     for (const e of g.events) {
       if (e.type === 'resolved') cue('resolved')
       else if (e.type === 'alerted' && e.kind === 'trashmountain') cue('bossSighted')
@@ -628,6 +630,9 @@ export function startSession(env: SessionEnv): (() => void) | null {
     },
     press,
     hold,
+    swipe(radians){
+      if(playing()&&!paused()){s.mouseTurn+=radians;s.lastInputAt=performance.now()}
+    },
     move,
     fire,
     use,

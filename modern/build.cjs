@@ -17,7 +17,7 @@ const result = buildSync({
   write: false,
   define: {
     RADIO: JSON.stringify(
-      ['harness', 'factory', 'production'].map((name) => fs.readFileSync('assets/' + name + '.mp3').toString('base64')),
+      ['harness', 'factory', 'production', 'unlisted', 'granted'].map((name) => fs.readFileSync('assets/' + name + '.mp3').toString('base64')),
     ),
     IMAGES: JSON.stringify(
       [0, 1, 2, 3, 4].map(

@@ -1,3 +1,5 @@
+import {graphics} from './quality.ts'
+import {harness} from './harness.ts'
 import {plant} from './plant.ts'
 import {skin} from './decor.ts'
 import { panels } from './atlas.ts'
@@ -897,7 +899,7 @@ function drawStatus(s: Surface, hud: Hud, art: Art): void {
 
 function modern(ctx:CanvasRenderingContext2D):Renderer{
   let layer:ReturnType<typeof plant>
-  try{layer=plant()}catch{ /* Hardware acceleration is optional. */ }
+  let floorOne:ReturnType<typeof harness> | null
   const backdrop=document.createElement('canvas')
   const cache=backdrop.getContext('2d')!
   const k=matchMedia('(pointer:coarse)').matches?2:3
@@ -919,6 +921,18 @@ function modern(ctx:CanvasRenderingContext2D):Renderer{
         scene.h=h
         scene.px=new Uint32Array(bg.data.buffer)
         last=''
+      }
+      if(extras.hud.floor===1&&!graphics.lite&&floorOne!==null){
+        try{
+          if(!floorOne)floorOne=harness()??null
+          graphics.available=!!floorOne
+          if(floorOne?.(ctx,world as import('./rules.ts').Game,extras)){
+            compose(ctx,world as import('./rules.ts').Game,extras,z,!!over,true)
+            return
+          }
+        }catch(error){console.warn('3D unavailable',error);floorOne=null;graphics.available=false}
+      }else if(extras.hud.floor!==1&&!layer){
+        try{layer=plant()}catch{ /* WebGL is optional */ }
       }
       const p=world.player
       const signature=[extras.hud.floor,p.x,p.y,p.angle,world.exitOn,...world.doors.map(d=>d.steps)].join(',')

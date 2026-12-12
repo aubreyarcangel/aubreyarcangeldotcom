@@ -1,4 +1,5 @@
-import { readLog, nearby } from './log.ts'
+import { aimTargets } from './tools.ts'
+import { readLog, nearby, hint, broadcast } from './log.ts'
 import { failure, floors } from './universe.ts'
 import { units, collectible, gear, names, accents, toolColors } from './atlas.ts'
 import { isShown, isDisguised } from './presence.ts'
@@ -231,7 +232,7 @@ function environment(c: C, g: Game, z: Float64Array, t: number) {
     c.restore()
   }
 }
-function tool(c: C, g: Game, v: ViewExtras, t: number, pad: number) {
+function tool(c: C, g: Game, v: ViewExtras, t: number, pad: number, solid = false) {
   const i = v.hud.activeTool,
     color = toolColors[i],
     frame = g.player.toolFrame
@@ -245,7 +246,7 @@ function tool(c: C, g: Game, v: ViewExtras, t: number, pad: number) {
     c.rotate(-0.08)
   }
   glow(c, 70, 70, 145, color + '41')
-  c.drawImage(gear[i], 0, pad * 0.65, 385 + pad * 0.52, 385 + pad * 0.52)
+  if (!solid) c.drawImage(gear[i], 0, pad * 0.65, 385 + pad * 0.52, 385 + pad * 0.52)
   if (firing) {
     c.save()
     c.globalCompositeOperation = 'lighter'
@@ -388,7 +389,7 @@ function hud(c: C, v: ViewExtras, pad: number) {
   }
   c.restore()
 }
-export function compose(c: C, g: Game, v: ViewExtras, z: Float64Array, paused: boolean) {
+export function compose(c: C, g: Game, v: ViewExtras, z: Float64Array, paused: boolean, solid = false) {
   const t = g.tic / 70
   const pad = ((960 * c.canvas.height) / c.canvas.width - 600) / 2
   c.save()
@@ -403,14 +404,24 @@ export function compose(c: C, g: Game, v: ViewExtras, z: Float64Array, paused: b
     c.fillStyle = floor.color + '80'
     c.fillRect(x, y, 1 + (j % 2), 1 + (j % 2))
   }
-  environment(c, g, z, t)
+  if (!solid) environment(c, g, z, t)
   const edge = c.createRadialGradient(480, 300, 152, 480, 300, 560)
   edge.addColorStop(0, '#020a1400')
   edge.addColorStop(1, v.hurtFlash ? '#ef2600af' : v.pickupFlash ? '#ffd14080' : '#02071cb0')
   c.fillStyle = edge
   c.fillRect(0, -pad, 960, 600 + 2 * pad)
-  tool(c, g, v, t, pad)
+  tool(c, g, v, t, pad, solid)
   hud(c, v, pad)
+  if (solid) {
+    const target = aimTargets(g)[0]
+    if (target && target.ahead < 9) {
+      const id = names.indexOf(target.actor.kind)
+      c.fillStyle = '#041123dd'
+      c.fillRect(313, 112 - pad, 334, 47)
+      label(c, failure[id][0], 480, 133 - pad, 19, accents[id])
+      label(c, failure[id][1], 480, 151 - pad, 14, ice)
+    }
+  }
   const file = readLog(g)
   if (file) {
     c.fillStyle = '#05111af5'
@@ -432,12 +443,19 @@ export function compose(c: C, g: Game, v: ViewExtras, z: Float64Array, paused: b
       mint,
     )
   }
-  if (t < 6 && !v.hud.message && !file) {
+  const direction = hint(g)
+  if (direction) {
+    c.fillStyle = '#07131cee'
+    c.fillRect(181, 459, 598, 39)
+    label(c, direction, 480, 486, 18, '#ffca52', 'center', 555)
+  }
+  const line = broadcast(g)
+  if ((line || t < 6) && !v.hud.message && !file) {
     const words = floor.notice.split('. ')
     const subtitle = t < 2.7 ? words[0] + '.' : words.slice(1).join('. ')
     c.fillStyle = '#051120ee'
     c.fillRect(144, 69 - pad, 672, 42)
-    label(c, 'PA  /  ' + subtitle, 480, 96 - pad, 19, floor.color, 'center', 644)
+    label(c, 'PA  /  ' + (line || subtitle), 480, 96 - pad, 19, floor.color, 'center', 644)
   }
   if (paused) {
     c.fillStyle = '#040b1cc7'
